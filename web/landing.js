@@ -30,7 +30,7 @@ function onScroll() {
   if (pin) p = at.reduce((n, [top], i) => (top - y < h * 0.68 ? i : n), 0);
   truck?.setProgress(p, !!pin);
   document.body.classList.toggle('past', !!pin && pin.bottom < 60);
-  document.body.classList.toggle('night', (p > 0.5 && p < 1.5) || (small.matches && deskTop < 60)); // the lights go down for the failed delivery
+  document.body.classList.toggle('night', p > 0.5 && p < 1.5); // the lights drop further for the failed delivery
   // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
   route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));

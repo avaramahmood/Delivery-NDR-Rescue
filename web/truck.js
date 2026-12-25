@@ -49,23 +49,23 @@ const topArt = () => canvas(900, 900, (g, w, h) => { board(g, w, h); g.fillStyle
 const tapeArt = () => canvas(1024, 128, (g, w, h) => { g.fillStyle = '#131417'; g.fillRect(0, 0, w, h); g.fillStyle = BLUE; g.fillRect(0, 8, w, 6); g.fillRect(0, h - 14, w, 6); for (let x = 20; x < w; x += 256) { g.font = `800 50px ${SANS}`; g.fillStyle = 'rgba(255,255,255,.92)'; g.textBaseline = 'middle'; g.fillText('dellivery', x, h / 2 + 2); } });
 
 // a lit strip: wide blue spill, tighter glow, then a near-white core
-const blade = (g, x1, x2, y) => { line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.22)', 54, 60); line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.6)', 20, 36); line(g, [[x1, y], [x2, y]], '#3f7bff', 13, 16); line(g, [[x1, y], [x2, y]], '#dbe6ff', 5); };
-// plain black sides: soft studio shading, panel seams, the name, one light blade
+const blade = (g, x1, x2, y) => { line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.22)', 54, 60); line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.6)', 20, 36); line(g, [[x1, y], [x2, y]], '#1450ff', 20, 14); line(g, [[x1, y], [x2, y]], '#6f9aff', 4); };
+// plain white sides: soft studio shading, panel seams, the name, one light blade
 const livery = () => canvas(2048, 872, (g, w, h) => {
-  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(255,255,255,.13)'); shade.addColorStop(0.35, 'rgba(255,255,255,.02)'); shade.addColorStop(0.8, 'rgba(0,0,0,.10)'); shade.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
+  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(255,255,255,.22)'); shade.addColorStop(0.4, 'rgba(255,255,255,0)'); shade.addColorStop(0.8, 'rgba(16,22,40,.05)'); shade.addColorStop(1, 'rgba(16,22,40,.24)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(16,22,40,.13)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
   blade(g, -40, w + 40, 701);
-  g.font = `800 300px ${SANS}`; g.letterSpacing = '-14px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('dellivery', w / 2, 370); g.letterSpacing = '0px';
+  g.font = `800 300px ${SANS}`; g.letterSpacing = '-14px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText('dellivery', w / 2, 370); g.letterSpacing = '0px';
 });
 const cabBlade = () => canvas(1024, 160, (g, w) => blade(g, 60, w - 60, 80));
 const underArt = () => canvas(256, 512, (g) => { g.scale(1, 2); const r = g.createRadialGradient(128, 128, 30, 128, 128, 126); r.addColorStop(0, 'rgba(47,107,255,.95)'); r.addColorStop(0.55, 'rgba(47,107,255,.45)'); r.addColorStop(1, 'rgba(47,107,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
 // warehouse concrete, drawn as marks over the page background: slab joints, mottling and tyre scuffs, fading outwards
 const floorArt = () => canvas(2048, 2048, (g, w) => {
   const u = w / 20, c = w / 2;
-  for (let i = 0; i < 260; i++) { const x = rnd(i) * w, y = rnd(i + 0.4) * w, r = (0.2 + rnd(i + 0.8) * 1.1) * u, m = g.createRadialGradient(x, y, 0, x, y, r); m.addColorStop(0, rnd(i + 0.6) > 0.5 ? 'rgba(20,22,28,.05)' : 'rgba(255,255,255,.10)'); m.addColorStop(1, 'rgba(128,128,128,0)'); g.fillStyle = m; g.fillRect(x - r, y - r, r * 2, r * 2); }
-  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(20,22,28,${0.04 + rnd(i + 0.2) * 0.1})`; g.fillRect(rnd(i + 0.1) * w, rnd(i + 0.5) * w, 2, 2); }
-  for (let k = -3; k <= 3; k++) for (const v of [0, 1]) { const a = c + (k * 3.2 + 1.6) * u; g.fillStyle = 'rgba(20,22,28,.24)'; v ? g.fillRect(a, 0, 3, w) : g.fillRect(0, a, w, 3); g.fillStyle = 'rgba(255,255,255,.4)'; v ? g.fillRect(a + 3, 0, 2, w) : g.fillRect(0, a + 3, w, 2); }
-  for (const s of [-1, 1]) for (let n = 0; n < 3; n++) { g.strokeStyle = 'rgba(20,22,28,.055)'; g.lineWidth = 0.2 * u; g.beginPath(); g.moveTo(c + (s + n * 0.05) * u, c + (4 - n) * u); g.bezierCurveTo(c + s * u, c, c + (s + n * 0.1) * u, c - 4 * u, c + (s + n * 0.9) * u, c - 9 * u); g.stroke(); }
+  for (let i = 0; i < 260; i++) { const x = rnd(i) * w, y = rnd(i + 0.4) * w, r = (0.2 + rnd(i + 0.8) * 1.1) * u, m = g.createRadialGradient(x, y, 0, x, y, r); m.addColorStop(0, rnd(i + 0.6) > 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(210,220,245,.055)'); m.addColorStop(1, 'rgba(128,128,128,0)'); g.fillStyle = m; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(215,222,240,${0.03 + rnd(i + 0.2) * 0.09})`; g.fillRect(rnd(i + 0.1) * w, rnd(i + 0.5) * w, 2, 2); }
+  for (let k = -3; k <= 3; k++) for (const v of [0, 1]) { const a = c + (k * 3.2 + 1.6) * u; g.fillStyle = 'rgba(215,222,240,.17)'; v ? g.fillRect(a, 0, 3, w) : g.fillRect(0, a, w, 3); g.fillStyle = 'rgba(0,0,0,.4)'; v ? g.fillRect(a + 3, 0, 2, w) : g.fillRect(0, a + 3, w, 2); }
+  for (const s of [-1, 1]) for (let n = 0; n < 3; n++) { g.strokeStyle = 'rgba(215,222,240,.035)'; g.lineWidth = 0.2 * u; g.beginPath(); g.moveTo(c + (s + n * 0.05) * u, c + (4 - n) * u); g.bezierCurveTo(c + s * u, c, c + (s + n * 0.1) * u, c - 4 * u, c + (s + n * 0.9) * u, c - 9 * u); g.stroke(); }
   g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(c, c, 3 * u, c, c, 9.6 * u); m.addColorStop(0, '#000'); m.addColorStop(0.5, 'rgba(0,0,0,.7)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, w, w);
 });
 // floor tape: flat colour, lightly scuffed and worn through at the edges
@@ -74,8 +74,8 @@ const blueTape = () => canvas(1024, 48, (g, w, h) => { g.fillStyle = '#2f6bff'; 
 const hazardTape = () => canvas(2048, 96, (g, w, h) => { g.fillStyle = '#f6f6f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#131417'; for (let x = -h; x < w; x += 128) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 64, h); g.lineTo(x + 64 + h, 0); g.lineTo(x + h, 0); g.fill(); } wear(g, w, h); });
 const chipArt = (t, time) => canvas(768, 256, (g, w, h) => {
   g.font = `600 78px ${SANS}`; const tw = Math.min(w - 30, Math.max(300, g.measureText(t).width + 88)), x = (w - tw) / 2;
-  g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = '#111216'; g.beginPath(); g.roundRect(x, 24, tw, 190, [34, 34, 6, 34]); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 5; g.strokeStyle = BLUE; g.stroke();
-  text(g, t, x + 42, 126, 78, 600, '#fff', 'left', tw - 80); text(g, time, x + tw - 92, 188, 34, 500, '#a9adb6', 'right'); for (const d of [0, 17]) line(g, [[x + tw - 78 + d, 176], [x + tw - 68 + d, 187], [x + tw - 50 + d, 163]], '#5c8bff', 5);
+  g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(x, 24, tw, 190, [34, 34, 6, 34]); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 5; g.strokeStyle = BLUE; g.stroke();
+  text(g, t, x + 42, 126, 78, 600, INK, 'left', tw - 80); text(g, time, x + tw - 92, 188, 34, 500, '#666971', 'right'); for (const d of [0, 17]) line(g, [[x + tw - 78 + d, 176], [x + tw - 68 + d, 187], [x + tw - 50 + d, 163]], '#5c8bff', 5);
 });
 
 function roundRect(w, h, r) {
@@ -123,7 +123,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   // a studio of softboxes, baked once into reflections: this is what makes the paint read as paint
   const studio = new THREE.Scene(), glowBox = (w, h, x, y, z, k, c = '#fff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); studio.add(m); };
   studio.background = new THREE.Color('#3c3e44');
-  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.5, 0, 2.4, 14, 7, '#4d86ff');
+  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.4, 0, 2.4, 14, 3, '#4d86ff');
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(studio, 0.035).texture; pm.dispose();
 
   const key = new THREE.DirectionalLight('#fff', 2.2); key.position.set(2.6, 12, 4); key.castShadow = true;
@@ -143,7 +143,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { lay(blueMat, 0.42, 0.08, sx * 0.76 + 0.69, 4.47 + sz * 0.7, false); lay(blueMat, 0.42, 0.08, sx * 0.93 + 0.69, 4.47 + sz * 0.53, true, 0.005); }
   const cool = new THREE.PointLight('#2f62ff', 0, 12, 1.3); cool.position.set(-3.6, 2.6, 5); scene.add(cool);
 
-  const paint = new THREE.MeshPhysicalMaterial({ color: '#1a1c20', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#f7f6f3', roughness: 0.36, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.8 });
   const trim = new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.5, metalness: 0.35 });
   const rubber = new THREE.MeshStandardMaterial({ color: '#0c0c0d', roughness: 0.92 });
   const alloy = new THREE.MeshStandardMaterial({ color: '#b9bcc4', roughness: 0.28, metalness: 0.95 });
@@ -185,7 +185,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
 
   const hinge = new THREE.Group(); hinge.position.set(0, Y0 + H - 0.04, back + 0.03); body.add(hinge);
   add(slab(W - 0.04, H - 0.06, 0.07, 0.18), paint, 0, -(H - 0.06) / 2, 0, hinge);
-  flat(decal('dellivery', 210, '#ffffff'), 1.7, 0.425, 0, -0.62, 0.04, 0, hinge);
+  flat(decal('dellivery', 210, INK), 1.7, 0.425, 0, -0.62, 0.04, 0, hinge);
   for (const s of [-1, 1]) { add(slab(0.05, 0.62, 0.03, 0.02, 0.006), tail, s * 0.99, -1.23, 0.045, hinge, false); add(new THREE.CylinderGeometry(0.014, 0.014, 1.9, 10), alloy, s * 0.82, -1.03, 0.055, hinge, false); for (const y of [-0.3, -1.0, -1.72]) add(slab(0.1, 0.05, 0.05, 0.01, 0.005), trim, s * 0.82, y, 0.06, hinge, false); }
   add(slab(0.34, 0.07, 0.05, 0.03, 0.01), alloy, 0, -1.3, 0.06, hinge, false); add(slab(0.8, 0.24, 0.03, 0.03, 0.006), trim, 0, -1.8, 0.03, hinge, false);
   for (let i = 0; i < 5; i++) add(slab(W - 0.5, 0.05, 0.03, 0.01, 0.006), trim, 0, -0.35 - i * 0.36, -0.05, hinge, false);
@@ -211,7 +211,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   const cabLight = cabBlade(); for (const s of [-1, 1]) paintOver.push(flat(cabLight, 1.9, 0.3, s * 1.112, 0.86, -1.0, s * Math.PI / 2, cab, { toneMapped: false }).material);
   add(slab(W - 0.7, 0.018, 0.03, 0.006, 0.004), beam, 0, 0.62, -2.075, cab, false);
   add(slab(W - 0.55, 0.3, 0.04, 0.05), trim, 0, 0.3, -2.07, cab, false); for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(W - 0.75, 0.012, 0.02), alloy, 0, 0.21 + i * 0.06, -2.095, cab, false); add(slab(1.5, 0.05, 0.3, 0.02, 0.01), trim, 0, 2.38, -0.7, cab); for (let i = 0; i < 5; i++) add(slab(0.09, 0.03, 0.03, 0.01, 0.005), beam, -0.56 + i * 0.28, 2.385, -0.86, cab, false);
-  flat(decal('dellivery', 200, '#fff'), 0.9, 0.225, 0, 0.9, -2.085, Math.PI, cab);
+  flat(decal('dellivery', 200, INK), 0.9, 0.225, 0, 0.9, -2.085, Math.PI, cab);
   const head = new THREE.SpotLight('#eef4ff', 0, 14, 0.5, 0.9, 1.2); head.position.set(0, 1.1, -back - 2.1); head.target.position.set(0, 0, -back - 9); body.add(head, head.target);
 
   const wheels = [], seg = lite ? 36 : 64, V2 = (x, y) => new THREE.Vector2(x, y);
@@ -240,11 +240,11 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
 
   // ------------------------------------------------------------------ story keyframes, one per section
   const K = [
-    { cam: [5.9, 2.4, 16.6], look: [0.12, 1.6, -0.3], turn: -0.62, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 0, chip: 0, night: 0, go: 0, skin: 'plain' },
-    { cam: [1.6, 1.8, 12.4], look: [0, 1.45, 1.6], turn: -0.12, gate: 1, par: [0.15, 0.435, 4.5], ins: 0, spin: 0.3, chip: 0, night: 1, go: 0, skin: 'fail' },
-    { cam: [0.2, 2.2, 13.6], look: [0, 1.85, 2.4], turn: 0.1, gate: 1, par: [0, 1.75, 4.3], ins: 0, spin: 6.03, chip: 1, night: 0, go: 0, skin: 'fail' },
-    { cam: [-1.2, 2.2, 18.5], look: [0.75, 1.5, 0.2], turn: -2.5, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 0, skin: 'ok' },
-    { cam: [-0.4, 1.9, 13.8], look: [0, 1.5, 0], turn: -1.85, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 15, skin: 'ok' },
+    { cam: [5.9, 2.4, 16.6], look: [0.12, 1.6, -0.3], turn: -0.62, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 0, chip: 0, night: 0.5, go: 0, skin: 'plain' },
+    { cam: [1.6, 1.8, 12.4], look: [0, 1.45, 1.6], turn: -0.12, gate: 1, par: [0.15, 0.435, 4.5], ins: 0, spin: 0.3, chip: 0, night: 0.82, go: 0, skin: 'fail' },
+    { cam: [0.2, 2.2, 13.6], look: [0, 1.85, 2.4], turn: 0.1, gate: 1, par: [0, 1.75, 4.3], ins: 0, spin: 6.03, chip: 1, night: 0.45, go: 0, skin: 'fail' },
+    { cam: [-1.2, 2.2, 18.5], look: [0.75, 1.5, 0.2], turn: -2.5, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0.5, go: 0, skin: 'ok' },
+    { cam: [-0.4, 1.9, 13.8], look: [0, 1.5, 0], turn: -1.85, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0.5, go: 15, skin: 'ok' },
   ];
   let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0, out = 0, lastT = 0, timed = false, band = false; const look = new THREE.Vector3();
 
@@ -269,8 +269,8 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     rolled += (go - lastGo) / 0.5; lastGo = go; for (const w of wheels) w.rotation.x = -rolled;
     const gate = L('gate'); hinge.rotation.x = -gate * 1.78; bay.intensity = gate * (3 + night * 9); inside.emissiveIntensity = 0.12 + gate * 0.3; strip.visible = gate > 0.02;
     // lights go down when the delivery fails, and come back when the customer answers
-    key.intensity = lerp(2.2, 0.35, night); scene.environmentIntensity = lerp(1, 0.32, night); floor.material.opacity = lerp(0.34, 0.6, night); renderer.toneMappingExposure = lerp(1.05, 1, night);
-    cool.intensity = night * 14; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; blueMat.color.setScalar(lerp(1, 0.75, night)); hazardMat.color.setScalar(lerp(1, 0.5, night)); concrete.opacity = lerp(1, 0.35, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.85, night) + blink * 0.6);
+    key.intensity = lerp(3, 0.7, night); scene.environmentIntensity = lerp(1, 0.32, night); floor.material.opacity = lerp(0.34, 0.6, night); renderer.toneMappingExposure = lerp(1.05, 1, night);
+    cool.intensity = Math.max(0, night - 0.5) * 24; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; blueMat.color.setScalar(lerp(1, 0.75, night)); hazardMat.color.setScalar(lerp(1, 0.5, night)); concrete.opacity = lerp(1, 0.35, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.85, night) + blink * 0.6);
     under.material.opacity = lerp(0.38, 0.95, night) + blink * 0.3;
     { const r = hinge.rotation.x, ay = Y0 + H - 0.95, by = hinge.position.y - 0.8 * Math.cos(r), bz = hinge.position.z - 0.8 * Math.sin(r), dy = by - ay, dz = bz - back + 0.06, n = Math.hypot(dy, dz); for (const m of struts) { m.visible = gate > 0.15; m.position.set(m.userData.s * 0.99, ay + dy / 2, back - 0.06 + dz / 2); m.scale.y = n; m.rotation.x = Math.atan2(dz, dy); } }
     tail.emissiveIntensity = 1.6 + night * 2.4 + blink * 5; tailGlow.intensity = (0.35 + blink * 6) * (1 - gate); beam.emissiveIntensity = 2 + blink * 6; head.intensity = (i === 3 ? 18 : 0) + blink * 40;
