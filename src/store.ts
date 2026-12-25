@@ -307,7 +307,7 @@ export class Store {
   }
 
   writesForNdr(awb: string, ndrId: string): Promise<WriteRow[]> {
-    return this.many<WriteRow>('SELECT * FROM writes WHERE awb = ? AND ndr_id = ? ORDER BY created_at', [awb, ndrId]);
+    return this.many<WriteRow>('SELECT * FROM writes WHERE awb = ? AND ndr_id = ? ORDER BY created_at, rowid', [awb, ndrId]);
   }
 
   writesByStatus(status: WriteStatus): Promise<WriteRow[]> {

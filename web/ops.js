@@ -30,6 +30,9 @@ const OPS_REASON = {
   pincode_unresolved: 'Three pincodes were rejected. The address needs a human.',
   blocked_already_scheduled: 'A different re-attempt is already booked for this NDR.',
   blocked_rto_confirmed: 'The return was already confirmed.',
+  keeps_postponing: 'The customer keeps postponing. Four slots were offered; a person may do better.',
+  wrong_number: 'The person says this is a wrong number. Check the phone number with the brand.',
+  callback_requested: 'The customer asked for a phone call.',
 };
 const EVENT_LABEL = {
   NDR_RECEIVED: 'NDR received from TMS',
@@ -59,6 +62,14 @@ const EVENT_LABEL = {
   AGENT_ABSTAINED: "Bot didn't understand",
   CUSTOMER_MESSAGE_DURING_TAKEOVER: 'Customer wrote during takeover',
   CHANGE_REQUESTED_AFTER_RESOLUTION: 'Customer asked to change a booked outcome',
+  MODEL_CLASSIFIED: 'Intent model consulted',
+  SLOT_PROPOSED: 'Slot proposed to the customer',
+  WRONG_NUMBER_REPORTED: 'Customer says wrong number',
+  CALLBACK_REQUESTED: 'Customer asked for a call',
+  VOICE_CALL_PLACED: 'Voice call placed',
+  VOICE_CALL_FAILED: 'Voice call failed',
+  VOICE_CALL_ANSWERED: 'Voice call answered',
+  VOICE_INPUT: 'Customer answered on the call',
 };
 
 const S = {
@@ -322,6 +333,25 @@ function renderControls(c) {
   } else if (c.state !== 'opted_out') {
     box.append(el('button', { class: 'btn btn-ink', type: 'button', text: 'Take over this chat', onclick: () => act(`/takeover`, {}, 'You have taken over this chat') }));
   }
+  if (can('agent') && c.state !== 'opted_out') {
+    box.append(
+      el('button', {
+        class: 'btn',
+        type: 'button',
+        text: 'Call the customer',
+        onclick: async () => {
+          try {
+            await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/call`, { method: 'POST', body: {} });
+            toast('Calling the customer now. Their keypad or spoken answers will show up in this chat.');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+          S.sig.detail = null;
+          refresh();
+        },
+      }),
+    );
+  }
   box.append(el('a', { class: 'btn btn-quiet', href: `/chat?c=${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: "Open the customer's view" }));
 }
 
@@ -445,6 +475,10 @@ function renderTimeline(events, writes) {
     if (e.type === 'NDR_RECEIVED') bits.push(`${REASONS[d.reason] ?? d.reason}, attempt ${d.attempt_no}${d.remark ? `: "${d.remark}"` : ''}`);
     if (d.pincode) bits.push(`pincode ${d.pincode} (${d.verdict})`);
     if (d.provider !== undefined) bits.push(d.provider ? `${d.provider}: ${d.intent?.intent} (${Math.round((d.intent?.confidence ?? 0) * 100)}%), ${d.ms} ms` : 'no provider answered');
+    if (e.type === 'MODEL_CLASSIFIED') bits.push(`${d.intent} (${Math.round((d.confidence ?? 0) * 100)}%)${d.used ? '' : ', below the gate, not used'}`);
+    if (e.type === 'SLOT_PROPOSED') bits.push(`${d.date} ${d.slot}, because ${String(d.reason).replace('_', ' ')}`);
+    if (d.trigger) bits.push(`trigger: ${String(d.trigger).replace('_', ' ')}`);
+    if (d.digits) bits.push(`pressed ${d.digits}`);
     if (d.user) bits.push(`by ${d.user}`);
     if (d.id) bits.push(`entry "${d.id}"`);
     if (d.key) bits.push(`key ${String(d.key).slice(0, 14)}…`);
@@ -528,6 +562,8 @@ $('health').addEventListener('click', async () => {
         el('dt', { text: 'TMS responses' }), el('dd', { text: Object.entries(h.tms.byStatus).map(([k, v]) => `${k === '0' ? 'network error' : k}: ${v}`).join(', ') || 'none yet' }),
         el('dt', { text: 'Writes' }), el('dd', { text: `${Object.entries(h.writes).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}; ${h.unconfirmedWrites} waiting for confirmation` }),
         el('dt', { text: 'Language model' }), el('dd', { text: h.config.llmProviders.length ? h.config.llmProviders.join(', then ') : 'off (rules only)' }),
+        el('dt', { text: 'Intent model' }), el('dd', { text: h.config.intentModel ? `loaded, ${Math.round((h.config.intentModel.goldTestAccuracy ?? 0) * 100)}% on held-out sample conversations` : 'not loaded' }),
+        el('dt', { text: 'Voice calls' }), el('dd', { text: h.config.voiceCalls ? 'on (Twilio)' : 'off (set TWILIO_* to enable)' }),
         el('dt', { text: 'Reminder' }), el('dd', { text: `after ${h.config.reminderAfterMin} min, hand-off ${h.config.handoffAfterMin} min later` }),
         el('dt', { text: 'Opt-out scope' }), el('dd', { text: h.config.optOutScope }),
         el('dt', { text: 'Server up since' }), el('dd', { text: new Date(h.startedAt).toLocaleString() }),

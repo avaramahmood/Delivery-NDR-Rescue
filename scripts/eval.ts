@@ -12,6 +12,7 @@ import { Agent } from '../src/agent/engine.ts';
 import { PolicyKb } from '../src/agent/kb.ts';
 import { IntentClassifier } from '../src/agent/llm.ts';
 import { BrandRegistry } from '../src/brands.ts';
+import { IntentModel } from '../src/agent/intentModel.ts';
 import { loadConfig } from '../src/config.ts';
 import { addDays, istToday } from '../src/agent/dates.ts';
 import { promiseViolation } from '../src/safety/guard.ts';
@@ -43,6 +44,8 @@ const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
 const classifier = USE_LLM ? IntentClassifier.fromConfig(config.llm) : null;
 if (USE_LLM && !classifier) throw new Error('--llm given but no LLM provider configured in .env');
 const kb = PolicyKb.load();
+// same as production: the trained intent model sits between the rules and the LLM
+const intentModel = args.has('--no-model') ? null : IntentModel.loadDefault();
 const brands = BrandRegistry.load();
 
 const norm = (s: string | undefined | null) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -66,6 +69,7 @@ async function runCase(c: Case): Promise<Result> {
     brands,
     kb,
     classifier,
+    intentModel,
     config: { reminderAfterMs: REMINDER_MS, handoffAfterMs: HANDOFF_MS, optOutScope: 'shipment', opsContact: '1800-202-0505' },
   });
   const ndr = tms.addNdr({

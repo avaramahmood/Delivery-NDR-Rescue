@@ -8,6 +8,18 @@ import { createHash } from 'node:crypto';
 import type { Store, WriteRow } from '../store.ts';
 import type { Shipment, WriteAction, WritePayload } from '../schemas.ts';
 import { TmsError, type TmsApi } from './client.ts';
+import { istToday } from '../agent/dates.ts';
+
+/** Hour (IST) after which a slot is certainly over. Our assumption: the brief names slots but not hours. */
+const SLOT_OVER_AT: Record<string, number> = { morning: 13, afternoon: 17, evening: 22 };
+
+export function slotHasPassed(payload: Record<string, unknown>, now: Date): boolean {
+  const today = istToday(now);
+  const date = String(payload.date);
+  if (date !== today) return date < today;
+  const hour = new Date(now.getTime() + 330 * 60_000).getUTCHours();
+  return hour >= (SLOT_OVER_AT[String(payload.slot)] ?? 24);
+}
 
 export type WriteContext = { conversationId: string | null; awb: string; ndrId: string; traceId?: string; actor?: 'agent' | 'ops' };
 
@@ -53,8 +65,11 @@ export class WriteExecutor {
   /** writes currently on the wire, so a concurrent duplicate waits for the same result instead of re-sending */
   private readonly running = new Map<string, Promise<WriteResult>>();
 
-  constructor(store: Store) {
+  private readonly now: () => Date;
+
+  constructor(store: Store, now: () => Date = () => new Date()) {
     this.store = store;
+    this.now = now;
   }
 
   execute<A extends WriteAction>(
@@ -78,9 +93,19 @@ export class WriteExecutor {
     ctx: WriteContext,
     action: WriteAction,
     payload: unknown,
-    key: string,
+    baseKey: string,
     opts: { supersede?: boolean },
   ): Promise<WriteResult> {
+    // Changing A -> B -> A must send three different keys, or the TMS replays its first answer and stays on B.
+    // So a change after an earlier success carries a revision; repeating the current choice is still a duplicate.
+    const done = (await this.store.writesForNdr(ctx.awb, ctx.ndrId)).filter((w) => w.action === action && w.status === 'succeeded');
+    const current = done.at(-1);
+    const key =
+      current && canonical(current.payload) === canonical(payload)
+        ? current.key
+        : done.length === 0
+          ? baseKey
+          : idempotencyKey(ctx.awb, ctx.ndrId, action, { payload, revision: done.length });
     const event = (type: string, detail: Record<string, unknown>) =>
       this.store.addEvent({ conversation_id: ctx.conversationId, awb: ctx.awb, type, actor: ctx.actor ?? 'agent', detail, trace_id: ctx.traceId });
 
@@ -126,7 +151,7 @@ export class WriteExecutor {
   }
 
   /** Re-drive writes whose outcome is unknown. Returns the ones now confirmed. */
-  async retryUnconfirmed(tmsFor: (w: WriteRow) => TmsApi | undefined): Promise<WriteRow[]> {
+  async retryUnconfirmed(tmsFor: (w: WriteRow) => TmsApi | undefined, onFailed?: (w: WriteRow) => Promise<void>): Promise<WriteRow[]> {
     const recovered: WriteRow[] = [];
     for (const w of await this.store.writesByStatus('unconfirmed')) {
       const tms = tmsFor(w);
@@ -145,11 +170,19 @@ export class WriteExecutor {
       } catch {
         // fall through and re-send with the same key
       }
+      // It hasn't landed. Never book a slot that has already gone by.
+      if (w.action === 'reattempt' && slotHasPassed(w.payload, this.now())) {
+        const expired = await this.store.saveWrite({ ...w, status: 'rejected', error_code: 'SLOT_PASSED', error_message: 'slot passed while the TMS was unavailable' });
+        await event('TMS_WRITE_REJECTED', { action: w.action, key: w.key, code: 'SLOT_PASSED' });
+        await onFailed?.(expired);
+        continue;
+      }
       const row = { ...w, attempts: w.attempts + 1 };
       const p = this.send(tms, row, event);
       this.running.set(w.key, p);
       const result = await p.finally(() => this.running.delete(w.key));
       if (result.ok) recovered.push((await this.store.getWrite(w.key))!);
+      else if (!result.retryable) await onFailed?.((await this.store.getWrite(w.key))!);
     }
     return recovered;
   }

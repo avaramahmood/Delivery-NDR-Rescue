@@ -34,6 +34,12 @@ export type Parsed = {
   wrongNumber?: boolean;
   callMe?: boolean;
   statusAsk?: boolean;
+  /** relative to the slot on offer: "a day later" = 1, "same day" = 0 */
+  dayShift?: number;
+  /** calendar day of the month: "30 tarikh" */
+  dayOfMonth?: number;
+  /** "yes, but only if my husband agrees": not a yes */
+  conditional?: boolean;
 };
 
 const any = (text: string, patterns: RegExp[]) => patterns.some((p) => p.test(text));
@@ -48,7 +54,7 @@ const SMS_WORDS: Record<string, string> = {
   merko: 'mujhe', mereko: 'mujhe', mko: 'mujhe', mujhko: 'mujhe', plz: 'please', pls: 'please', dont: "don't",
   cant: "can't", wont: "won't", im: "i'm", aayga: 'aayega', ayega: 'aayega', aaega: 'aayega', bhai: 'bhai',
 };
-function smsNormalize(text: string): string {
+export function smsNormalize(text: string): string {
   return text.replace(/[A-Za-z0-9']+/g, (w) => SMS_WORDS[w.toLowerCase()] ?? w);
 }
 
@@ -99,6 +105,11 @@ const DISCOUNT = [
 ];
 
 const REFUSE = [
+  /\b(already\s+(bought|purchased|got)|no\s+use\s+(now|anymore)|changed\s+my\s+mind)\b/i,
+  /\b(rehne\s+do|mood\s+nahi|nahi\s+(lene|lenge|lunga|lungi)|(dukaan|dukan|shop|market|bahar)\s+se\s+(le|khareed|kharid))\b/i,
+  /(रहने दो|दुकान से ले|बाज़ार से ले)/,
+  /(தேவையில்ல|வாங்கிட்டேன்)/,
+  /\b(venam|vendam|thevai\s*illa)\b/i,
   /\b(never|not|didn'?t|did\s+not|haven'?t|have\s+not)\s+(even\s+)?order(ed)?\b/i,
   /\b(don'?t|dont|do\s+not|no\s+longer)\s+(want|need)\b(?!\s+to\b)/i,
   /\b(cancel|send\s+it\s+back|take\s+it\s+back|not\s+interested)\b/i,
@@ -121,6 +132,8 @@ const PREPAID = [
 ];
 
 const YES = [
+  /(👍|👌|✅|🆗)/u,
+  /\b(seri|sari\s+vaanga|aama|aamaam)\b/i,
   /\b(yes|yeah|yep|yup|correct|right|ok|okay|sure|confirm(ed)?|fine|go\s+ahead|perfect|absolutely|proceed)\b/i,
   /\b(haan|haa|han|ha|ji|sahi|theek|thik|bilkul|kar\s+do|kardo|chalega)\b/i,
   /(हाँ|हां|सही|ठीक|बिल्कुल)/,
@@ -128,6 +141,7 @@ const YES = [
   /(ஆம்|ஆமா|சரி|ஓகே)/,
 ];
 const NO = [
+  /👎/u,
   /\b(no|nope|nah|wrong|incorrect)\b/i,
   /\bnot\s+(correct|right)\b/i,
   /\b(nahi|nahin|galat)\b/i,
@@ -136,16 +150,16 @@ const NO = [
 ];
 
 const SLOT_PATTERNS: Record<Slot, RegExp[]> = {
-  morning: [/\b(morning|subah|subha|savere)\b/i, /(सुबह|सवेरे)/, /காலை/],
-  afternoon: [/\b(afternoon|noon|dopahar|dopehar|lunch\s*time)\b/i, /दोपहर/, /(மதியம்|பிற்பகல்)/],
-  evening: [/\b(evening|night|tonight|shaam|sham|raat)\b/i, /(शाम|रात)/, /(மாலை|சாயங்காலம்|இரவு)/],
+  morning: [/\b(morning|subah|subha|savere|kaalai\w*|kalaila|before\s+(lunch|noon))\b/i, /(सुबह|सवेरे)/, /காலை/],
+  afternoon: [/\b(afternoon|(?<!before\s)noon|dopahar|dopehar|lunch\s*time|after\s+lunch|mathiyam|madhiyam)\b/i, /दोपहर/, /(மதியம்|பிற்பகல்)/],
+  evening: [/\b(evening|night|tonight|shaam|sham|raat|maalai\w*|saayangaalam|sayangalam)\b/i, /(शाम|रात)/, /(மாலை|சாயங்காலம்|இரவு)/],
 };
 
 const DAY_PATTERNS: [number, RegExp[]][] = [
   // longest phrases first: "day after tomorrow" contains "tomorrow", நாளை மறுநாள் contains நாளை
   [2, [/\b(day\s+after\s+tomorrow|overmorrow|parso|parson|parsoon)\b/i, /परसों/, /(நாளை\s*மறுநாள்|மறுநாள்)/]],
-  [1, [/\b(tomorrow|tmrw|tmr|kal)\b/i, hiWord('कल'), /நாளை/]],
-  [0, [/\b(today|tonight|this\s+(morning|afternoon|evening)|aaj)\b/i, hiWord('आज'), /(இன்று|இன்னைக்கு|இன்றைக்கு)/]],
+  [1, [/\b(tomorrow|tmrw|tmr|kal|naalaiku|nalaiku|naalai|nalai)\b/i, hiWord('कल'), /நாளை/]],
+  [0, [/\b(today|tonight|this\s+(morning|afternoon|evening)|aaj|innaiku|innaikku|inniku)\b/i, hiWord('आज'), /(இன்று|இன்னைக்கு|இன்றைக்கு)/]],
 ];
 
 const WEEKDAYS: [number, RegExp][] = [
@@ -176,14 +190,47 @@ const DAY_NEGATIONS: RegExp[] = [
   /\b(today|tonight|tomorrow)\s+(?:is\s+|will\s+be\s+|won'?t\s+be\s+)?(?:not|no|isn'?t)\b/i,
   /\b(aaj|kal|parso)\s+(?:to\s+|toh\s+|bhi\s+)?(?:nahi|mat|na)\b/i,
   /\b(?:nahi|mat)\s+(aaj|kal|parso)\b/i,
+  /\b(innaiku|innaikku|inniku|naalaiku|nalaiku)\s+(?:mudiyathu|mudiyadhu|venam|vendam|illa)\b/i,
   /(आज|कल|परसों)\s*(?:तो\s*)?(?:नहीं|मत)/,
   /(இன்று|நாளை)\s*(?:வேண்டாம்|இல்லை|முடியாது)/,
 ];
 const DAY_WORD_OFFSET: [RegExp, number][] = [
   [/^(day after tomorrow|parso|परसों)$/i, 2],
-  [/^(tomorrow|kal|कल|நாளை)$/i, 1],
-  [/^(today|tonight|aaj|आज|இன்று)$/i, 0],
+  [/^(tomorrow|kal|कल|நாளை|naalaiku|nalaiku)$/i, 1],
+  [/^(today|tonight|aaj|आज|இன்று|innaiku|innaikku|inniku)$/i, 0],
 ];
+
+// Relative to the offer already on the table ("make it a day later", "us din shaadi hai, uske agle din")
+const DAY_LATER = [/\b(a|one|1)\s+day\s+(later|after)\b|\bnext\s+day\b|\bday\s+after\s+(that|it)\b/i, /\b(uske\s+)?agle\s+din\b|\bek\s+din\s+baad\b/i, /(अगले दिन|बाद वाले दिन|एक दिन बाद)/, /(அடுத்த நாள்|மறு நாள்)/];
+const DAY_EARLIER = [/\b(a|one|1)\s+day\s+(earlier|before)\b/i, /\bek\s+din\s+pehle\b/i, /एक दिन पहले/, /ஒரு நாள் முன்/];
+const SAME_DAY = [/\bsame\s+day\b/i, /\b(wahi\s+din|din\s+wahi|usi\s+din)\b/i, /(वही दिन|दिन वही|उसी दिन)/, /அதே நாள்/];
+const DAY_OF_MONTH = /(?<!\d)(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:of\s+)?(?:tarikh|tareekh|taarikh|dec(?:ember)?\b|jan(?:uary)?\b|तारीख|दिसंबर|जनवरी|தேதி|டிசம்பர்|ஜனவரி)/i;
+
+// A yes with a condition attached is not a yes
+const CONDITIONAL = [
+  /\b(only\s+if|but\s+if|unless|depends|let\s+me\s+(ask|check)|(have|need)\s+to\s+ask|will\s+ask|after\s+asking)\b/i,
+  /\b(agar|puch\s*kar|pooch\s*kar|puchke|poochke|puchna\s+padega)\b/i,
+  /(अगर|पूछकर|पूछ कर|पूछना पड़ेगा)/,
+  /(கேட்டுட்டு|கேட்டு சொல்|கேட்கணும்)/,
+];
+// "don't cancel" is the opposite of a refusal
+const KEEP_ORDER = [/\b(don'?t|do\s+not|never|not)\s+(?:want\s+to\s+)?(cancel|return)\b/i, /\bcancel\s+(mat|nahi)\b/i, /(रद्द|कैंसल)\s*(मत|नहीं)/, /ரத்து\s*(வேண்டாம்|செய்யாதீர்கள்)/];
+const PAYMENT_DOUBT = /\b(safe|secure|genuine|fraud|scam|how|kaise|asli)\b|(सुरक्षित|कैसे|असली)|(பாதுகாப்|எப்படி)/i;
+
+const REAL_WORDS_NEAR_STOP = new Set(['shop', 'step', 'top', 'stoop', 'slop', 'atop', 'stow', 'spot', 'sto', 'tops', 'soap']);
+/** One-word message that is STOP with a typo or spacing: "STPO", "s t o p", "stopp". */
+function mistypedStop(text: string): boolean {
+  const w = text.toLowerCase().replace(/[^a-z]/g, '');
+  if (w === 'stop') return true;
+  if (!/^[\W_]*[a-z]+[\W_]*$/i.test(text) || w.length < 3 || w.length > 5 || REAL_WORDS_NEAR_STOP.has(w)) return false;
+  if (w.length === 4) {
+    const diff = [0, 1, 2, 3].filter((i) => w[i] !== 'stop'[i]);
+    if (diff.length === 1) return true;
+    return diff.length === 2 && diff[1] === diff[0] + 1 && w[diff[0]] === 'stop'[diff[1]] && w[diff[1]] === 'stop'[diff[0]];
+  }
+  const [long, short] = w.length > 4 ? [w, 'stop'] : ['stop', w];
+  return [...long].some((_, i) => long.slice(0, i) + long.slice(i + 1) === short);
+}
 
 const POSTPONE = [
   /\b(busy|sleepy|sleeping|tired|not\s+now|later|some\s+other\s+time|another\s+time|out\s+of\s+(town|station)|in\s+a\s+meeting|at\s+work|travell?ing)\b/i,
@@ -230,10 +277,11 @@ export function parseMessage(raw: string): Parsed {
   const words = text.split(/\s+/).filter(Boolean);
   // a short message with a standalone "stop" ("please stop it") is an opt-out, unless it is abuse
   // ("stop wasting my time") or clearly about something else ("bus stop")
-  const shortStop = /\bstop\b/i.test(text) && words.length <= 4 && !abusive && !/\bbus\s+stop\b/i.test(text);
+  const shortStop = mistypedStop(text) || /\bstop\b/i.test(text) && words.length <= 4 && !abusive && !/\bbus\s+stop\b/i.test(text);
   const optOut = OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES) || shortStop;
   const discountAsk = any(text, DISCOUNT);
-  const wantsPrepaid = any(text, PREPAID);
+  // "is it safe to pay online?" asks about paying, it doesn't switch the payment
+  const wantsPrepaid = any(text, PREPAID) && !(/\?\s*$/.test(text) && PAYMENT_DOUBT.test(text));
   const no = any(text, NO);
 
   const slots = SLOTS.filter((s) => any(text, SLOT_PATTERNS[s]));
@@ -271,10 +319,15 @@ export function parseMessage(raw: string): Parsed {
   }
 
   const address = parseAddress(text);
-  const postpone = any(text, POSTPONE);
+  // the "later" in "a day later" moves the slot, it doesn't put us off
+  const postpone = any(text, POSTPONE) && !any(text, DAY_LATER);
   const unsure = any(text, UNSURE);
   // a nahi/not that belongs to "pata nahi", "abhi nahi" or a ruled-out day is not a no to our proposal
-  const saysNo = no && !postpone && !unsure && notDay === undefined;
+  const keepOrder = any(text, KEEP_ORDER);
+  const conditional = any(text, CONDITIONAL);
+  const dayShift = any(text, DAY_LATER) ? 1 : any(text, DAY_EARLIER) ? -1 : any(text, SAME_DAY) ? 0 : undefined;
+  const dom = text.match(DAY_OF_MONTH);
+  const saysNo = no && !postpone && !unsure && !keepOrder && !conditional && notDay === undefined;
   const wrongNumber = any(text, WRONG_NUMBER);
   const noteMatch = NOTE.map((re) => text.match(re)).find(Boolean);
   const note = noteMatch ? noteMatch[0].trim().slice(0, 120) : undefined;
@@ -284,7 +337,10 @@ export function parseMessage(raw: string): Parsed {
     abusive,
     discountAsk,
     // "pay online instead of cash" is not a refusal; a discount demand is handled separately
-    refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid && !wrongNumber,
+    refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid && !wrongNumber && !keepOrder,
+    ...(dayShift !== undefined ? { dayShift } : {}),
+    ...(dom ? { dayOfMonth: Number(dom[1]) } : {}),
+    ...(conditional ? { conditional } : {}),
     ...(notDay !== undefined ? { notDay } : {}),
     ...(postpone ? { postpone } : {}),
     ...(unsure ? { unsure } : {}),
@@ -294,9 +350,9 @@ export function parseMessage(raw: string): Parsed {
     ...(any(text, CALL_ME) ? { callMe: true } : {}),
     ...(any(text, STATUS_ASK) ? { statusAsk: true } : {}),
     wantsPrepaid,
-    wantsDelivery,
+    wantsDelivery: wantsDelivery || keepOrder,
     offTopic,
-    yes: any(text, YES) && !no,
+    yes: any(text, YES) && !no && !conditional,
     no: saysNo,
     ...(dayOffset !== undefined ? { dayOffset } : {}),
     ...(weekday !== undefined && dayOffset === undefined ? { weekday } : {}),

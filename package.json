@@ -13,7 +13,9 @@
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
     "eval": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/eval.ts",
     "typecheck": "tsc --noEmit",
-    "smoke": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/smoke-live.ts"
+    "smoke": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/smoke-live.ts",
+    "gen-data": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/gen-intent-data.ts",
+    "train": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/train-intent.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

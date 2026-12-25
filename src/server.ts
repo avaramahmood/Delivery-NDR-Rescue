@@ -12,7 +12,8 @@ import type { Config } from './config.ts';
 import type { Store, Conversation } from './store.ts';
 import type { WriteExecutor } from './tms/writer.ts';
 import { TmsError, type TmsApi } from './tms/client.ts';
-import { Agent, NotFoundError, PolicyError } from './agent/engine.ts';
+import { Agent, NotFoundError, PolicyError, type VoiceDialer } from './agent/engine.ts';
+import { menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
 import type { Poller } from './poller.ts';
 import { EvalStartBody, MessageBody, OpsActionBody, SandboxNdrBody, ROLES, type Role } from './schemas.ts';
 import { issueToken, verifyToken, checkPassword, hasRole, type Session } from './auth.ts';
@@ -33,6 +34,10 @@ export type AppDeps = {
   obs?: Observability;
   brands?: BrandRegistry;
   llmProviders?: string[];
+  voice?: VoiceDialer | null;
+  /** Twilio auth token, to verify X-Twilio-Signature on voice webhooks */
+  voiceAuthToken?: string;
+  modelInfo?: Record<string, unknown> | null;
 };
 
 type Req = Request & { traceId?: string; session?: Session | null };
@@ -285,6 +290,8 @@ export function createApp(d: AppDeps) {
           reminderAfterMin: d.config.agent.reminderAfterMs / 60_000,
           handoffAfterMin: d.config.agent.handoffAfterMs / 60_000,
           optOutScope: d.config.agent.optOutScope,
+          voiceCalls: !!d.voice,
+          intentModel: d.modelInfo ?? null,
         },
       });
     }),
@@ -330,6 +337,72 @@ export function createApp(d: AppDeps) {
     authed('admin'),
     asyncH(async (_req, res) => {
       res.json(d.poller ? await d.poller.pollOnce() : { error: 'poller disabled' });
+    }),
+  );
+
+  // ---------------------------------------------------------------- voice (Twilio webhooks + ops-initiated call)
+  app.use('/api/voice', express.urlencoded({ extended: false, limit: '32kb' }));
+  const gatherUrl = (id: string) => `${d.config.publicUrl}/api/voice/gather?c=${encodeURIComponent(id)}&t=${voiceToken(d.config.sessionSecret, id)}`;
+  const voiceConversation = async (req: Req, res: Response): Promise<Conversation | null> => {
+    const id = String(req.query.c ?? '');
+    if (!checkVoiceToken(d.config.sessionSecret, id, req.query.t as string | undefined)) {
+      res.status(403).type('text/plain').send('forbidden');
+      return null;
+    }
+    const sig = req.header('x-twilio-signature');
+    if (sig && d.voiceAuthToken && twilioSignature(d.voiceAuthToken, `${d.config.publicUrl}${req.originalUrl}`, (req.body ?? {}) as Record<string, string>) !== sig) {
+      res.status(403).type('text/plain').send('bad signature');
+      return null;
+    }
+    const c = await d.store.getConversation(id);
+    if (!c) {
+      res.status(404).type('text/plain').send('not found');
+      return null;
+    }
+    return c;
+  };
+
+  app.post(
+    '/api/voice/twiml',
+    asyncH(async (req, res) => {
+      const c = await voiceConversation(req, res);
+      if (!c) return;
+      res.type('text/xml');
+      if (c.state === 'opted_out') return void res.send(hangupTwiml(c.language));
+      await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: 'VOICE_CALL_ANSWERED', actor: 'customer', trace_id: req.traceId });
+      res.send(menuTwiml(c.language, { brand: c.brand }, gatherUrl(c.id)));
+    }),
+  );
+
+  app.post(
+    '/api/voice/gather',
+    asyncH(async (req, res) => {
+      const c = await voiceConversation(req, res);
+      if (!c) return;
+      res.type('text/xml');
+      const body = (req.body ?? {}) as Record<string, string>;
+      const text = body.Digits ? digitsToText(c.language, body.Digits, c.state) : (body.SpeechResult ?? '').trim();
+      if (!text) return void res.send(replyTwiml(c.language, [], { gatherUrl: gatherUrl(c.id), menu: true }));
+      await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: 'VOICE_INPUT', actor: 'customer', detail: body.Digits ? { digits: body.Digits } : { speech: true }, trace_id: req.traceId });
+      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId);
+      const after = (await d.store.getConversation(c.id))!;
+      if (after.state === 'awaiting_confirm') return void res.send(replyTwiml(after.language, replies, { gatherUrl: gatherUrl(c.id), confirm: true }));
+      if (after.state === 'awaiting_reply') return void res.send(replyTwiml(after.language, replies, { gatherUrl: gatherUrl(c.id), menu: true }));
+      res.send(replyTwiml(after.language, replies, {}));
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/call',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      if (!d.voice) return void res.status(503).json({ error: 'Voice calls are not configured (TWILIO_* env vars).' });
+      if (c.state === 'opted_out') return void res.status(422).json({ error: 'Customer opted out. Calling is blocked.' });
+      const ok = await d.voice.call(c, c.language);
+      await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: ok ? 'VOICE_CALL_PLACED' : 'VOICE_CALL_FAILED', actor: 'ops', detail: { trigger: 'ops', user: req.session!.user } });
+      res.status(ok ? 200 : 502).json({ ok });
     }),
   );
 
@@ -406,7 +479,7 @@ export function createTick(d: AppDeps) {
           if (!w.conversation_id) return d.opsTms ?? undefined;
           const key = keys.get(w.conversation_id);
           return key ? d.tmsFor(key) : undefined;
-        });
+        }, (w) => d.agent.onWriteFailed(w));
         for (const w of recovered) await d.agent.onWriteRecovered(w);
         out.recoveredWrites = recovered.length;
       } catch (e) {

@@ -38,6 +38,13 @@
     .composer input { flex: 1; min-height: 46px; border-radius: 999px; border: 2px solid var(--line); padding: 0 16px; background: var(--white); }
     .composer input:focus { border-color: var(--teal); outline: none; }
     .composer .btn { border-radius: 999px; min-width: 80px; }
+    .icon-btn { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--teal); background: var(--white); color: var(--teal); display: grid; place-items: center; cursor: pointer; transition: transform 120ms var(--ease-quick), background-color 120ms var(--ease-quick); }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn svg { width: 20px; height: 20px; }
+    .icon-btn.listening { background: var(--pink); border-color: var(--ink); color: var(--white); }
+    .speaker { margin-left: auto; width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: transparent; color: var(--white); display: grid; place-items: center; cursor: pointer; }
+    .speaker[aria-pressed="true"] { background: var(--marigold); color: var(--ink); border-color: var(--ink); }
+    .speaker svg { width: 18px; height: 18px; }
     .notice { padding: 14px 16px; text-align: center; color: var(--mute); font-size: 14px; border-top: 2px dotted var(--line); }
   </style>
 </head>
@@ -46,6 +53,9 @@
     <header class="top">
       <div class="avatar" aria-hidden="true">D</div>
       <div class="who"><strong id="title">Dellivery</strong><span id="status">Delivery updates</span></div>
+      <button class="speaker" id="speaker" type="button" aria-pressed="false" aria-label="Read replies aloud" title="Read replies aloud" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      </button>
     </header>
     <div class="fringe" aria-hidden="true"></div>
     <section class="thread" id="thread" aria-live="polite" aria-label="Messages"></section>
@@ -53,6 +63,9 @@
     <form class="composer" id="composer">
       <label for="text" style="position:absolute;left:-9999px">Message</label>
       <input id="text" autocomplete="off" maxlength="2000" placeholder="Type a message">
+      <button class="icon-btn" id="mic" type="button" aria-label="Speak your reply" title="Speak your reply" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+      </button>
       <button class="btn btn-primary" id="send" type="submit">Send</button>
     </form>
   </main>
@@ -93,6 +106,7 @@
       b.append(linkify(m.text));
       if (m.sender !== 'system') b.append(el('span', { class: 'time', text: clock(m.at) }));
       thread.append(b);
+      if (animate && (m.sender === 'agent' || m.sender === 'ops')) speak(m.text);
     }
 
     function renderChips(c) {
@@ -161,6 +175,69 @@
         status.textContent = conv?.mode === 'human' ? 'A team member is here' : 'Delivery updates';
         if (document.getElementById('composer')) input.focus();
       }
+    }
+
+    // ---------------------------------------------------------------- voice mode (Web Speech API, in the browser)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const mic = document.getElementById('mic');
+    const speaker = document.getElementById('speaker');
+    const LISTEN_LANG = { en: 'en-IN', hinglish: 'en-IN', hi: 'hi-IN', ta: 'ta-IN' };
+    const LISTENING = { en: 'listening…', hinglish: 'sun rahe hain…', hi: 'सुन रहे हैं…', ta: 'கேட்கிறது…' };
+    let voiceOn = false;
+    let recognizer = null;
+
+    function pickVoice(lang) {
+      const want = LISTEN_LANG[lang] ?? 'en-IN';
+      const voices = speechSynthesis.getVoices();
+      return voices.find((v) => v.lang === want) ?? voices.find((v) => v.lang.startsWith(want.slice(0, 2))) ?? null;
+    }
+    function speak(text) {
+      if (!voiceOn || !('speechSynthesis' in window)) return;
+      const clean = text.replace(/https?:\/\/\S+/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+      if (!clean) return;
+      const u = new SpeechSynthesisUtterance(clean);
+      const lang = conv?.language ?? 'en';
+      u.lang = LISTEN_LANG[lang] ?? 'en-IN';
+      const v = pickVoice(lang);
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    }
+    function setVoice(on) {
+      voiceOn = on;
+      speaker.setAttribute('aria-pressed', String(on));
+      if (!on && 'speechSynthesis' in window) speechSynthesis.cancel();
+    }
+    if ('speechSynthesis' in window) {
+      speaker.hidden = false;
+      speaker.addEventListener('click', () => setVoice(!voiceOn));
+    }
+    if (SR) {
+      mic.hidden = false;
+      mic.addEventListener('click', () => {
+        if (recognizer) return recognizer.stop();
+        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        setVoice(true); // talking to it means you want to hear it back
+        recognizer = new SR();
+        recognizer.lang = LISTEN_LANG[conv?.language] ?? 'en-IN';
+        recognizer.interimResults = true;
+        recognizer.maxAlternatives = 1;
+        mic.classList.add('listening');
+        status.textContent = LISTENING[conv?.language] ?? LISTENING.en;
+        let finalText = '';
+        recognizer.onresult = (e) => {
+          const r = e.results[e.results.length - 1];
+          input.value = r[0].transcript;
+          if (r.isFinal) finalText = r[0].transcript;
+        };
+        recognizer.onerror = () => {};
+        recognizer.onend = () => {
+          mic.classList.remove('listening');
+          recognizer = null;
+          status.textContent = 'Delivery updates';
+          if (finalText.trim()) submit(finalText.trim());
+        };
+        recognizer.start();
+      });
     }
 
     document.getElementById('composer').addEventListener('submit', (e) => {

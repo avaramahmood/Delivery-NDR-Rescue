@@ -4,7 +4,7 @@
 //   npm run smoke -- https://dellivery-ndr-three.vercel.app
 import { TmsClient } from '../src/tms/client.ts';
 import { RateLimiter } from '../src/tms/rateLimiter.ts';
-import { resolveReattemptDate } from '../src/agent/dates.ts';
+import { resolveReattemptDate, validReattemptDates, istToday } from '../src/agent/dates.ts';
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/+$/, '');
 const TMS = process.env.TMS_BASE_URL ?? 'https://d2fx6o52qv8n2b.cloudfront.net';
@@ -73,6 +73,18 @@ const scenarios: Scenario[] = [
     language: 'en',
     turns: ['STOP', 'hello?'],
     check: (s, r) => (s.opted_out && r[0].length === 1 && r[1].length === 0 ? null : `opted_out ${s.opted_out}, replies ${r.map((x) => x.length)}`),
+  },
+  {
+    name: 'Live transcript: busy, not today, pta nhi',
+    reason: 'CUSTOMER_NOT_REACHABLE',
+    language: 'hinglish',
+    turns: ["i'm sleepy", 'not today', "i'm busy", 'merko pta nhi kab dena h', 'haan'],
+    check: (s, r) => {
+      const today = istToday(new Date());
+      const want = validReattemptDates(new Date()).find((d) => d > today);
+      if (r.flat().some((m) => m.includes('₹'))) return 'answered with the amount';
+      return s.next_attempt?.date === want && s.next_attempt?.slot === 'evening' ? null : `next_attempt ${JSON.stringify(s.next_attempt)}, wanted ${want} evening`;
+    },
   },
   {
     name: 'Abuse closes politely, no write',

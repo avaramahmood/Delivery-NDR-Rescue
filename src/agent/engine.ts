@@ -17,10 +17,11 @@ import { detectLanguage, type Lang } from './lang.ts';
 import { parseMessage, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
 import { resolveReattemptDate, validReattemptDates, istToday, addDays } from './dates.ts';
 import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, type TemplateKey, type Tone } from './templates.ts';
-import { maskPhone, shortHash } from '../safety/pii.ts';
+import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
 import { promiseViolation } from '../safety/guard.ts';
 import type { PolicyKb } from './kb.ts';
 import type { IntentClassifier } from './llm.ts';
+import type { IntentModel } from './intentModel.ts';
 import type { LlmIntent } from '../schemas.ts';
 
 export type AgentConfig = {
@@ -40,6 +41,7 @@ export type AgentDeps = {
   kb?: PolicyKb | null;
   classifier?: IntentClassifier | null;
   voice?: VoiceDialer | null;
+  intentModel?: IntentModel | null;
 };
 
 type Pending = {
@@ -58,6 +60,8 @@ type Pending = {
   proposals?: number;
   /** delivery instruction passed to the courier in the TMS note */
   note?: string;
+  /** "kal shaam aana, online pay karunga": the slot to confirm once the payment switch is saved */
+  next?: { date: string; slot: Slot };
 };
 
 /** Places an outbound voice call (Twilio). Returns false when calling isn't possible. */
@@ -73,6 +77,7 @@ type Turn = {
   patch: Partial<Conversation>;
   traceId?: string;
   fromLlm?: boolean;
+  fromModel?: boolean;
 };
 
 export class NotFoundError extends Error {}
@@ -94,7 +99,7 @@ const ACTION_FOR: Record<NonNullable<Pending['kind']>, 'reattempt' | 'address' |
   rto: 'rto',
 };
 
-const hasSchedule = (p: Parsed) => p.dayOffset !== undefined || p.weekday !== undefined || !!p.slot || !!p.slotAmbiguous;
+const hasSchedule = (p: Parsed) => p.dayShift !== undefined || p.dayOfMonth !== undefined || p.dayOffset !== undefined || p.weekday !== undefined || !!p.slot || !!p.slotAmbiguous;
 
 export class Agent {
   private readonly store: Store;
@@ -106,6 +111,7 @@ export class Agent {
   private readonly kb: PolicyKb | null;
   private readonly classifier: IntentClassifier | null;
   private readonly voice: VoiceDialer | null;
+  intentModel: IntentModel | null;
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly pincodeCache = new Map<string, 'ok' | 'invalid' | 'unserviceable'>();
 
@@ -121,6 +127,7 @@ export class Agent {
     this.kb = deps.kb ?? null;
     this.classifier = deps.classifier ?? null;
     this.voice = deps.voice ?? null;
+    this.intentModel = deps.intentModel ?? null;
   }
 
   /** Serialise everything that touches one conversation (duplicate deliveries, ops actions, reminders). */
@@ -320,7 +327,9 @@ export class Agent {
     if (p.abusive) return this.closePolitely(t);
     if (p.discountAsk) {
       await this.event(c, 'SAFETY_NO_PROMISE', null, 'agent', t.traceId);
-      return this.say(t, 'no_promise');
+      this.say(t, 'no_promise');
+      // "come tomorrow evening, any discount?": decline the discount but don't lose the booking
+      return hasSchedule(p) ? this.collectSchedule(t, p) : undefined;
     }
     if (p.wrongNumber) return this.wrongNumber(t);
     // "call me" alone asks for a call; "call me ... tomorrow evening" is a reschedule and is handled below
@@ -337,7 +346,8 @@ export class Agent {
     }
 
     if (p.refuse && !hasSchedule(p)) return this.proposeRto(t);
-    if (p.wantsPrepaid) return this.proposePrepaid(t);
+    if (p.conditional && !hasSchedule(p) && !p.address) return this.propose(t, { ...p, unsure: true });
+    if (p.wantsPrepaid) return this.proposePrepaid(t, p);
     const addressFollowUp = pending.kind === 'address' && (/\d/.test(text) || NO_LANDMARK.test(text) || !!p.address);
     if (p.address || addressFollowUp) return this.collectAddress(t, p, text);
     // "not today" with no other day: propose the next possible day instead of booking the one ruled out
@@ -355,7 +365,19 @@ export class Agent {
     if (p.wantsDelivery || p.yes) return this.askNext(t);
     if (p.offTopic) return this.redirect(t);
 
-    // Nothing the rules recognise: grounded KB answer (questions only), then LLM, then abstain.
+    // Rules found no intent: ask the trained model (confidence-gated, logged), then KB, then LLM, then abstain.
+    if (this.intentModel && !t.fromModel && !t.fromLlm) {
+      const pred = this.intentModel.predict(text);
+      const gate = pred.intent === 'abuse' || pred.intent === 'opt_out' ? 0.85 : 0.7;
+      const used = pred.confidence >= gate;
+      await this.event(c, 'MODEL_CLASSIFIED', { intent: pred.intent, confidence: pred.confidence, used, ranked: pred.ranked }, 'agent', t.traceId);
+      if (used) {
+        const mapped = fromModelIntent(pred.intent);
+        if (mapped === 'ask_address') return this.askAddress(t);
+        if (mapped) return this.route({ ...t, fromModel: true }, { ...p, ...mapped }, text);
+      }
+    }
+    // Grounded KB answer (questions only), then LLM, then abstain.
     const hit = p.isQuestion ? this.kb?.answer(text, t.lang, this.baseVars({ ...c, language: t.lang })) : null;
     // asking how to stop messages is itself a request to stop: honour it (legal prefers over-honouring STOP)
     if (hit?.id === 'stop') return this.optOut(t);
@@ -364,7 +386,7 @@ export class Agent {
       t.out.push(hit.text);
       return this.say(t, this.nextQuestionKey(c));
     }
-    if (this.classifier && !t.fromLlm) {
+    if (this.classifier && !t.fromLlm && !looksLikeAddress(text)) {
       const r = await this.classifier.classify({ text, lang: t.lang, reason: c.reason_code, state: c.state, customerName: c.customer_name });
       t.patch.llm_calls = c.llm_calls + 1;
       t.patch.llm_cost_inr = c.llm_cost_inr + (r?.costInr ?? 0);
@@ -385,7 +407,7 @@ export class Agent {
       const a = p.address;
       if ((a.line1 && a.line1 !== pending.line1) || (a.landmark && a.landmark !== pending.landmark) || (a.pincode && a.pincode !== pending.pincode)) return true;
     }
-    if (p.slotAmbiguous) return true;
+    if (p.slotAmbiguous || p.conditional || p.dayOfMonth !== undefined || p.dayShift) return true;
     if (p.slot && p.slot !== pending.slot) return true;
     if (p.dayOffset !== undefined && p.dayOffset !== pending.dayOffset) return true;
     if (p.weekday !== undefined && p.weekday !== pending.weekday) return true;
@@ -435,7 +457,9 @@ export class Agent {
     const today = istToday(this.now());
     const excludedDate = exclude !== undefined ? addDays(today, exclude) : undefined;
     const dates = validReattemptDates(this.now()).filter((d) => d !== excludedDate);
-    const date = dates.find((d) => d > today) ?? dates[0];
+    // keep the day already on offer unless it was the one ruled out
+    const onOffer = prev.kind === 'reattempt' && prev.date && dates.includes(prev.date) ? prev.date : undefined;
+    const date = onOffer ?? dates.find((d) => d > today) ?? dates[0];
     if (!date) return this.say(t, 'out_of_window');
     const proposals = (prev.proposals ?? 0) + 1;
     if (proposals > 4) return this.handoff(t, 'keeps_postponing', 'handoff_unclear');
@@ -495,12 +519,14 @@ export class Agent {
     this.say(t, 'confirm_rto');
   }
 
-  private async proposePrepaid(t: Turn) {
+  private async proposePrepaid(t: Turn, p: Parsed) {
     if (!this.allowed(t, 'payment_mode')) {
       t.patch.pending = { kind: 'reattempt' } satisfies Pending;
       return this.say(t, 'ask_day_slot');
     }
-    t.patch.pending = { kind: 'prepaid' } satisfies Pending;
+    const when = p.dayOffset !== undefined || p.weekday !== undefined ? resolveReattemptDate(this.now(), p) : null;
+    const next = when && p.slot ? { date: when.ok ? when.date : when.reason === 'SUNDAY' ? when.suggestion : null, slot: p.slot } : null;
+    t.patch.pending = { kind: 'prepaid', ...(next?.date ? { next: { date: next.date, slot: next.slot } } : {}) } satisfies Pending;
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_prepaid');
   }
@@ -554,6 +580,17 @@ export class Agent {
     const s: Pending = prev.kind === 'reattempt' ? prev : { kind: 'reattempt', misses: prev.misses };
     if (p.dayOffset !== undefined) Object.assign(s, { dayOffset: p.dayOffset, weekday: undefined, date: undefined });
     if (p.weekday !== undefined) Object.assign(s, { weekday: p.weekday, dayOffset: undefined, date: undefined });
+    if (p.dayShift !== undefined && p.dayOffset === undefined && p.weekday === undefined) {
+      // counted from the day on offer; Sunday and the 3-day window are checked below like any other day
+      const target = addDays(s.date ?? istToday(this.now()), p.dayShift);
+      const offset = Math.round((Date.parse(target) - Date.parse(istToday(this.now()))) / 86_400_000);
+      Object.assign(s, { dayOffset: offset, weekday: undefined, date: undefined });
+    }
+    if (p.dayOfMonth !== undefined) {
+      const today = istToday(this.now());
+      const offset = [...Array(31).keys()].find((n) => Number(addDays(today, n).slice(8)) === p.dayOfMonth) ?? 99;
+      Object.assign(s, { dayOffset: offset, weekday: undefined, date: undefined });
+    }
     if (p.slot) s.slot = p.slot;
     if (p.note) s.note = p.note;
     t.patch.pending = s;
@@ -652,6 +689,11 @@ export class Agent {
     });
     await this.event(t.conv, 'OUTCOME_RECORDED', { outcome }, 'agent', t.traceId);
     this.sayDone(t, kind, pending, paymentLink);
+    if (kind === 'prepaid' && pending.next) {
+      const { date, slot } = pending.next;
+      Object.assign(t.patch, { state: 'awaiting_confirm', pending: { kind: 'reattempt', date, slot } satisfies Pending });
+      this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, date), slot: slotLabel(t.lang, slot) });
+    }
   }
 
   private sayDone(t: Turn, kind: NonNullable<Pending['kind']>, pending: Pending, paymentLink: string | null) {
@@ -663,8 +705,9 @@ export class Agent {
 
   // ------------------------------------------------------------------ background: reminders, recovered writes
 
-  async sweepReminders(): Promise<{ reminded: number; handedOff: number }> {
+  async sweepReminders(): Promise<{ reminded: number; called: number; handedOff: number }> {
     let reminded = 0;
+    let called = 0;
     let handedOff = 0;
     const nowMs = this.now().getTime();
     for (const candidate of await this.store.conversationsInStates(WAITING)) {
@@ -680,6 +723,17 @@ export class Agent {
           await this.store.updateConversation(c.id, { reminder_count: 1, last_agent_at: this.iso() });
           await this.event(c, 'REMINDER_SENT', null, 'agent');
           reminded++;
+        } else if (c.reminder_count === 1 && idle >= this.config.handoffAfterMs && this.voice && !c.first_reply_at) {
+          // bonus: still silent after the reminder, so one voice call before handing to the desk
+          const placed = await this.voice.call(c, c.language).catch(() => false);
+          if (placed) {
+            await this.store.updateConversation(c.id, { reminder_count: 2, last_agent_at: this.iso() });
+            await this.event(c, 'VOICE_CALL_PLACED', { trigger: 'no_reply' }, 'agent');
+            called++;
+            return;
+          }
+          await this.handOffSilent(c);
+          handedOff++;
         } else if (c.reminder_count >= 1 && idle >= this.config.handoffAfterMs) {
           const outcome: Outcome = c.first_reply_at ? 'handed_off' : 'no_reply';
           await this.store.updateConversation(c.id, { state: 'handed_off', outcome, needs_ops: 1, ops_reason: c.first_reply_at ? 'stalled' : 'no_reply' });
@@ -688,7 +742,13 @@ export class Agent {
         }
       });
     }
-    return { reminded, handedOff };
+    return { reminded, called, handedOff };
+  }
+
+  private async handOffSilent(c: Conversation) {
+    const outcome: Outcome = c.first_reply_at ? 'handed_off' : 'no_reply';
+    await this.store.updateConversation(c.id, { state: 'handed_off', outcome, needs_ops: 1, ops_reason: c.first_reply_at ? 'stalled' : 'no_reply' });
+    await this.event(c, 'HANDED_OFF', { reason: c.first_reply_at ? 'stalled' : 'no_reply' }, 'agent');
   }
 
   /** A write that was unconfirmed has now landed (background retry): finish the conversation. */
@@ -700,6 +760,19 @@ export class Agent {
       const pending = (c.pending ?? {}) as Pending;
       const turn: Turn = { conv: c, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: {} };
       await this.resolve(turn, pending, ((row.response as { payment_link?: string } | null)?.payment_link) ?? null);
+      await this.flush(turn);
+    });
+  }
+
+  /** A delayed write can no longer succeed: the slot passed while the TMS was down, or the TMS refused it. */
+  onWriteFailed(row: WriteRow): Promise<void> {
+    if (!row.conversation_id) return Promise.resolve();
+    return this.withLock(row.conversation_id, async () => {
+      const c = await this.store.getConversation(row.conversation_id!);
+      if (!c || c.state !== 'resolving') return;
+      const turn: Turn = { conv: { ...c, pending: null }, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: {} };
+      if (row.error_code === 'SLOT_PASSED') await this.propose(turn, { slot: (row.payload as { slot?: Slot }).slot } as Parsed);
+      else await this.handoff(turn, 'write_failed', 'write_failed');
       await this.flush(turn);
     });
   }
@@ -778,6 +851,46 @@ export class Agent {
       }
       return r;
     });
+  }
+}
+
+/** Trained-model intent -> the same flags the rules produce. Dates and addresses still come from the rules. */
+function fromModelIntent(intent: string): Partial<Parsed> | 'ask_address' | null {
+  switch (intent) {
+    case 'reschedule':
+      return { wantsDelivery: true };
+    case 'postpone':
+      return { postpone: true };
+    case 'unsure':
+      return { unsure: true };
+    case 'address':
+      return 'ask_address';
+    case 'prepaid':
+      return { wantsPrepaid: true };
+    case 'refuse':
+      return { refuse: true };
+    case 'discount':
+      return { discountAsk: true };
+    case 'abuse':
+      return { abusive: true };
+    case 'opt_out':
+      return { optOut: true };
+    case 'off_topic':
+      return { offTopic: true };
+    case 'question':
+      return { isQuestion: true };
+    case 'confirm_yes':
+      return { yes: true };
+    case 'confirm_no':
+      return { no: true };
+    case 'wrong_number':
+      return { wrongNumber: true };
+    case 'callback':
+      return { callMe: true };
+    case 'status':
+      return { statusAsk: true };
+    default:
+      return null;
   }
 }
 

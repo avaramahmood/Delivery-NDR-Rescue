@@ -272,3 +272,22 @@ test('wrong number stops messaging and flags the desk, without touching the ship
   assert.equal(h.tms.writeCalls.length, 0);
   assert.deepEqual(await h.say(convId, 'hello'), []);
 });
+
+test('trained intent model: places a phrasing the rules miss, and it is logged', async () => {
+  const { trainSoftmax, INTENTS } = await import('../src/agent/intentModel.ts');
+  const toy = trainSoftmax(
+    [
+      ...['swamped with work', 'swamped today, ping me another day', 'too much work right now', 'stuck at work', 'super swamped'].map((text) => ({ text, label: 'postpone' })),
+      ...['tomorrow evening', 'kal shaam', 'monday morning'].map((text) => ({ text, label: 'reschedule' })),
+      ...['upi link', 'pay online', 'gpay'].map((text) => ({ text, label: 'prepaid' })),
+    ],
+    { epochs: 40, seed: 3, labels: INTENTS },
+  );
+  const h = await setup();
+  (h.agent as any).intentModel = toy;
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = (await h.say(convId, 'swamped with work, ping me some other day')).join(' ');
+  assert.match(r, /YES/);
+  const events = await h.store.listEvents({ conversationId: convId });
+  assert.ok(events.some((e) => e.type === 'MODEL_CLASSIFIED' && (e.detail as any).intent === 'postpone'));
+});

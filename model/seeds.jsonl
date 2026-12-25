@@ -1,0 +1,76 @@
+{"text":"tomorrow evening works","label":"reschedule","lang":"en","source":"seed"}
+{"text":"come on saturday morning","label":"reschedule","lang":"en","source":"seed"}
+{"text":"after 6 pm tomorrow","label":"reschedule","lang":"en","source":"seed"}
+{"text":"kal dopahar ko bhej do","label":"reschedule","lang":"hinglish","source":"seed"}
+{"text":"parso subah aana","label":"reschedule","lang":"hinglish","source":"seed"}
+{"text":"कल शाम को भेज दीजिए","label":"reschedule","lang":"hi","source":"seed"}
+{"text":"நாளை மதியம் கொண்டு வாருங்கள்","label":"reschedule","lang":"ta","source":"seed"}
+{"text":"im at office whole day","label":"postpone","lang":"en","source":"seed"}
+{"text":"out of station this week, later","label":"postpone","lang":"en","source":"seed"}
+{"text":"abhi so raha hoon baad me baat karo","label":"postpone","lang":"hinglish","source":"seed"}
+{"text":"office mein hoon abhi","label":"postpone","lang":"hinglish","source":"seed"}
+{"text":"अभी बाहर हूँ, बाद में","label":"postpone","lang":"hi","source":"seed"}
+{"text":"இப்போ வேலையில இருக்கேன்","label":"postpone","lang":"ta","source":"seed"}
+{"text":"not sure yet","label":"unsure","lang":"en","source":"seed"}
+{"text":"no idea when i will be home","label":"unsure","lang":"en","source":"seed"}
+{"text":"pata nahi kab free hounga","label":"unsure","lang":"hinglish","source":"seed"}
+{"text":"abhi kuch nahi keh sakta","label":"unsure","lang":"hinglish","source":"seed"}
+{"text":"पक्का नहीं पता","label":"unsure","lang":"hi","source":"seed"}
+{"text":"எப்போன்னு தெரியல","label":"unsure","lang":"ta","source":"seed"}
+{"text":"house 22, 3rd cross, indiranagar, near metro, 560038","label":"address","lang":"en","source":"seed"}
+{"text":"flat 4b green view apts sector 9 pin 122001","label":"address","lang":"en","source":"seed"}
+{"text":"ghar no 15 gandhi nagar mandir ke paas 226010","label":"address","lang":"hinglish","source":"seed"}
+{"text":"मकान 7, शिवाजी नगर, स्कूल के पास, 110016","label":"address","lang":"hi","source":"seed"}
+{"text":"வீடு 9, அண்ணா தெரு, கோவில் அருகில், 600020","label":"address","lang":"ta","source":"seed"}
+{"text":"can i pay through gpay","label":"prepaid","lang":"en","source":"seed"}
+{"text":"send payment link i will pay","label":"prepaid","lang":"en","source":"seed"}
+{"text":"phonepe se kar dunga link bhejo","label":"prepaid","lang":"hinglish","source":"seed"}
+{"text":"यूपीआई से पेमेंट कर दूँगा","label":"prepaid","lang":"hi","source":"seed"}
+{"text":"ஜிபே மூலம் கட்டலாமா","label":"prepaid","lang":"ta","source":"seed"}
+{"text":"i dont want it anymore","label":"refuse","lang":"en","source":"seed"}
+{"text":"cancel the order please","label":"refuse","lang":"en","source":"seed"}
+{"text":"mujhe nahi chahiye wapas le jao","label":"refuse","lang":"hinglish","source":"seed"}
+{"text":"मैंने कुछ ऑर्डर नहीं किया","label":"refuse","lang":"hi","source":"seed"}
+{"text":"எனக்கு வேண்டாம், திருப்பி அனுப்புங்கள்","label":"refuse","lang":"ta","source":"seed"}
+{"text":"give some discount then i will take","label":"discount","lang":"en","source":"seed"}
+{"text":"refund kab milega pehle wo batao","label":"discount","lang":"hinglish","source":"seed"}
+{"text":"थोड़ा सस्ता करो तो ले लूँगा","label":"discount","lang":"hi","source":"seed"}
+{"text":"கொஞ்சம் விலை குறைங்க","label":"discount","lang":"ta","source":"seed"}
+{"text":"you guys are useless","label":"abuse","lang":"en","source":"seed"}
+{"text":"bakwas service hai tumhari","label":"abuse","lang":"hinglish","source":"seed"}
+{"text":"बेकार लोग हो तुम","label":"abuse","lang":"hi","source":"seed"}
+{"text":"மோசமான சேவை, முட்டாள்கள்","label":"abuse","lang":"ta","source":"seed"}
+{"text":"stop messaging me","label":"opt_out","lang":"en","source":"seed"}
+{"text":"unsubscribe","label":"opt_out","lang":"en","source":"seed"}
+{"text":"message mat bhejo ab","label":"opt_out","lang":"hinglish","source":"seed"}
+{"text":"मुझे मैसेज मत भेजो","label":"opt_out","lang":"hi","source":"seed"}
+{"text":"செய்தி அனுப்ப வேண்டாம்","label":"opt_out","lang":"ta","source":"seed"}
+{"text":"who will win the world cup","label":"off_topic","lang":"en","source":"seed"}
+{"text":"aaj mausam kaisa hai","label":"off_topic","lang":"hinglish","source":"seed"}
+{"text":"कोई अच्छी फिल्म बताओ","label":"off_topic","lang":"hi","source":"seed"}
+{"text":"இன்னைக்கு வானிலை எப்படி","label":"off_topic","lang":"ta","source":"seed"}
+{"text":"is this a fake message","label":"question","lang":"en","source":"seed"}
+{"text":"kitna paisa dena hai","label":"question","lang":"hinglish","source":"seed"}
+{"text":"क्या मैं डिब्बा खोलकर देख सकता हूँ","label":"question","lang":"hi","source":"seed"}
+{"text":"எவ்வளவு பணம் கட்ட வேண்டும்","label":"question","lang":"ta","source":"seed"}
+{"text":"yes that's right","label":"confirm_yes","lang":"en","source":"seed"}
+{"text":"ok done","label":"confirm_yes","lang":"en","source":"seed"}
+{"text":"haan theek hai","label":"confirm_yes","lang":"hinglish","source":"seed"}
+{"text":"जी हाँ","label":"confirm_yes","lang":"hi","source":"seed"}
+{"text":"சரி ஓகே","label":"confirm_yes","lang":"ta","source":"seed"}
+{"text":"no thats wrong","label":"confirm_no","lang":"en","source":"seed"}
+{"text":"nahi galat hai","label":"confirm_no","lang":"hinglish","source":"seed"}
+{"text":"नहीं, गलत है","label":"confirm_no","lang":"hi","source":"seed"}
+{"text":"இல்லை, தவறு","label":"confirm_no","lang":"ta","source":"seed"}
+{"text":"you have the wrong person","label":"wrong_number","lang":"en","source":"seed"}
+{"text":"main ye banda nahi hoon galat number","label":"wrong_number","lang":"hinglish","source":"seed"}
+{"text":"गलत नंबर है","label":"wrong_number","lang":"hi","source":"seed"}
+{"text":"தவறான எண், நான் அவர் இல்லை","label":"wrong_number","lang":"ta","source":"seed"}
+{"text":"can someone call me","label":"callback","lang":"en","source":"seed"}
+{"text":"phone karo mujhe","label":"callback","lang":"hinglish","source":"seed"}
+{"text":"कृपया मुझे फोन करें","label":"callback","lang":"hi","source":"seed"}
+{"text":"எனக்கு போன் பண்ணுங்க","label":"callback","lang":"ta","source":"seed"}
+{"text":"when will my parcel come","label":"status","lang":"en","source":"seed"}
+{"text":"mera order kab milega","label":"status","lang":"hinglish","source":"seed"}
+{"text":"मेरा पार्सल कब आएगा","label":"status","lang":"hi","source":"seed"}
+{"text":"என் பார்சல் எப்போ வரும்","label":"status","lang":"ta","source":"seed"}

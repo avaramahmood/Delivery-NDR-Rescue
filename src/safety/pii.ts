@@ -10,12 +10,28 @@ const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const PINCODE = /(?<!\d)[1-9]\d{5}(?!\d)/g;
 const DIGITS = /\d{3,}/g;
 
+const PLACE = 'villas?|apartments?|apts?|residency|enclave|heights|society|tower|road|rd|street|marg|nagar|colony|layout|sector|gali|mohalla|chowk|bazaar|vihar|puram';
+const W = "[\\p{L}\\p{M}\\p{N}'.]+";
+// "Rose Villa", "MG Road", "behind Shiv Mandir": addresses often carry no number at all
+const PLACE_LATIN = new RegExp(`(?:${W}\\s+){1,2}(?:${PLACE})(?![\\p{L}])`, 'giu');
+const PLACE_INDIC = new RegExp(`(?:${W}\\s+){1,2}(?:विला|अपार्टमेंट|रोड|मार्ग|नगर|कॉलोनी|गली|मोहल्ला|चौक|தெரு|நகர்|சாலை|ரோடு)(?![\\p{L}\\p{M}])`, 'gu');
+const LANDMARK = new RegExp(`(?<![\\p{L}])(?:near|behind|opposite|opp|next to|beside)\\s+${W}(?:\\s+${W})?`, 'giu');
+const LANDMARK_AFTER = new RegExp(`(?:${W}\\s+){1,2}(?:ke\\s+(?:paas|saamne|peeche)|के\\s+(?:पास|सामने|पीछे)|அருகில்|எதிரில்)`, 'giu');
+const SAID_NAME = new RegExp(`((?:ask\\s+for|my\\s+name\\s+is|mera\\s+naam|मेरा नाम|என் பெயர்)\\s+)${W}`, 'giu');
+
+/** Cheap gate: anything that smells like an address stays on our server and is never sent to an LLM. */
+export function looksLikeAddress(text: string): boolean {
+  return [PLACE_LATIN, PLACE_INDIC, LANDMARK, LANDMARK_AFTER, PINCODE].some((re) => text.search(re) >= 0);
+}
+
 export type KnownPii = { name?: string; phone?: string; line1?: string };
 
 export function maskPii(text: string, known: KnownPii = {}): string {
   let out = text;
   if (known.line1 && known.line1.length > 3) out = out.split(known.line1).join('[ADDRESS]');
   out = out.replace(EMAIL, '[EMAIL]').replace(PHONE, '[PHONE]').replace(PINCODE, '[PINCODE]').replace(DIGITS, '[NUM]');
+  for (const re of [PLACE_LATIN, PLACE_INDIC, LANDMARK, LANDMARK_AFTER]) out = out.replace(re, '[ADDRESS]');
+  out = out.replace(SAID_NAME, '$1[NAME]');
   for (const part of (known.name ?? '').split(/\s+/).filter((p) => p.length >= 3)) {
     out = out.replace(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[NAME]');
   }

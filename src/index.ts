@@ -11,6 +11,8 @@ import { IntentClassifier } from './agent/llm.ts';
 import { Poller } from './poller.ts';
 import { createApp, createTick } from './server.ts';
 import { Observability, log } from './obs.ts';
+import { IntentModel } from './agent/intentModel.ts';
+import { TwilioDialer } from './voice/twilio.ts';
 
 const config = loadConfig();
 const store = await Store.open(config.db.url, { authToken: config.db.authToken });
@@ -31,25 +33,44 @@ const tmsFor = (apiKey: string): TmsClient => {
 const writer = new WriteExecutor(store);
 const brands = BrandRegistry.load();
 const classifier = IntentClassifier.fromConfig(config.llm);
-const agent = new Agent({ store, writer, tmsFor, config: config.agent, brands, kb: PolicyKb.load(), classifier });
+const intentModel = IntentModel.loadDefault();
+// Voice calls: the real number is read from the TMS at call time (never stored); VOICE_TEST_NUMBER overrides it in the sandbox.
+const voice = TwilioDialer.fromEnv(process.env, config.publicUrl, config.sessionSecret, async (conv) => {
+  const ndr = await tmsFor(conv.tenant_key).getNdrByAwb(conv.awb);
+  const digits = ndr?.customer.phone.replace(/\D/g, '') ?? '';
+  return digits.length === 10 ? `+91${digits}` : null;
+});
+const agent = new Agent({ store, writer, tmsFor, config: config.agent, brands, kb: PolicyKb.load(), classifier, intentModel, voice });
 const opsTms = config.tms.apiKey ? tmsFor(config.tms.apiKey) : null;
 const poller =
   opsTms && config.poll.enabled
     ? new Poller({ store, agent, tms: opsTms, autoContactPerTick: config.poll.autoContactPerTick, contactWindowHours: 6, pagesPerTick: 2 })
     : null;
 
-const deps = { config, store, agent, writer, tmsFor, poller, opsTms, obs, brands, llmProviders: classifier?.providerNames ?? [] };
+const deps = {
+  config, store, agent, writer, tmsFor, poller, opsTms, obs, brands,
+  llmProviders: classifier?.providerNames ?? [],
+  voice,
+  voiceAuthToken: voice?.authToken,
+  modelInfo: intentModel ? { ...intentModel.meta, labels: intentModel.labels.length } : null,
+};
 const app = createApp(deps);
 const tick = createTick(deps);
 
 app.listen(config.port, () => {
-  log('info', 'listening', { port: config.port, production: config.production, db: config.db.url.split(':')[0], llm: deps.llmProviders, poll: !!poller });
+  log('info', 'listening', { port: config.port, production: config.production, db: config.db.url.split(':')[0], llm: deps.llmProviders, poll: !!poller, intentModel: !!intentModel, voice: !!voice });
 });
 
 // While the instance is awake, run background work every minute; the external cron keeps it awake.
 setInterval(() => {
   tick().catch((e) => log('error', 'tick_failed', { error: (e as Error).message }));
 }, Math.max(config.poll.intervalSec, 30) * 1000);
+
+// The free host stops an idle instance after 15 minutes; a visit to our own public URL keeps it awake.
+// It can't wake a stopped instance: the external cron is still needed for that.
+if (config.production && config.publicUrl) {
+  setInterval(() => void fetch(`${config.publicUrl}/healthz`).catch(() => undefined), 10 * 60_000);
+}
 
 if (config.publicUrl && opsTms) {
   opsTms.registerWebhook(`${config.publicUrl}/api/tms/webhook`).then(
