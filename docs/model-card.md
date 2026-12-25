@@ -12,6 +12,8 @@
 | Practice test, 232 messages | 97.0% |
 | Hard split of the training data, by language | English 73%, Hinglish 93%, Hindi 86%, Tamil 62% |
 
+**Why training stopped here.** A fourth round, with a bigger 8-layer student and more English and Tamil examples, got 150 of 159 on the locked test against 148 for this one. That is within noise. It needs about 180 MB more memory than this one, too much for our 512 MB server, and the versions small enough to fit lost the gain on the validation messages. In full chats it was no better (29 of 32 sealed, against 30). On a server with 1 GB or more it would be worth testing again.
+
 **Known weak spots.** Later and earlier days in Hindi and Tanglish, and short Tamil messages. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
 
 ---
