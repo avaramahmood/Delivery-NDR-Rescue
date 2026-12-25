@@ -7,3 +7,6 @@ eval-report.json
 *.log
 web/.vercel/
 .vercel/
+*.pem
+*.key
+.oci/

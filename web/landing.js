@@ -12,30 +12,29 @@ document.documentElement.classList.add('js');
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
 $$('[data-in]').forEach((n) => { n.style.setProperty('--i', [...n.parentElement.children].filter((c) => c.hasAttribute('data-in')).indexOf(n)); n.closest('#top') ? requestAnimationFrame(() => n.classList.add('seen')) : io.observe(n); });
 
-const small = matchMedia('(max-width: 899px)');
-const scenes = $$('.scene'), route = $('#route');
+const small = matchMedia('(max-width: 899px) and (orientation: portrait)');
+const stage = $('.stage'), scenes = $$('.scene'), route = $('#route');
 let truck = null, queued = false;
 function onScroll() {
   queued = false;
   const y = scrollY, h = innerHeight, max = document.documentElement.scrollHeight - h;
   // read every position first, write afterwards, so scrolling never forces an extra layout
   const at = scenes.map((s) => [s.offsetTop, s.offsetHeight]), routeTop = route.getBoundingClientRect().top, deskTop = $('#desk').getBoundingClientRect().top;
-  const sheets = small.matches ? scenes.map((s) => { const r = s.firstElementChild.getBoundingClientRect(); return [r.top, r.bottom]; }) : [];
   $('.meter').style.setProperty('--p', max > 0 ? y / max : 0);
   $('.nav').classList.toggle('solid', y > 30);
   // progress runs 0,1,2... as each section's centre passes the middle of the screen
   const mid = y + h / 2, c = at.map(([top, tall], i) => top + (i === at.length - 1 ? h / 2 : tall / 2));
   let p = 0; for (let i = 0; i < c.length - 1; i++) if (mid >= c[i]) p = i + Math.min(1, (mid - c[i]) / (c[i + 1] - c[i]));
-  // on phones the truck is only seen through the window above each sheet, so it changes pose as the next window rises
-  if (small.matches) { p = 0; for (let i = 1; i < at.length; i++) p += Math.min(1, Math.max(0, (y - at[i][0] + h * 0.62) / (h * 0.5))); }
-  truck?.setProgress(p);
+  // on phones nothing is tied to the finger: when a section arrives under the truck, its act plays through while you read
+  const pin = small.matches ? stage.getBoundingClientRect() : null;
+  if (pin) p = at.reduce((n, [top], i) => (top - y < h * 0.68 ? i : n), 0);
+  truck?.setProgress(p, !!pin);
+  document.body.classList.toggle('past', !!pin && pin.bottom < 60);
   document.body.classList.toggle('night', (p > 0.5 && p < 1.5) || (small.matches && deskTop < 60)); // the lights go down for the failed delivery
   // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
   route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
-  // ...and it rests while a sheet fills the screen, which saves battery
-  const hidden = small.matches && sheets.some(([top, end]) => top <= 0 && end >= h);
-  truck?.setVisible(deskTop > 0 && !hidden);
+  truck?.setVisible(pin ? pin.bottom > 0 : deskTop > 0);
   const now = scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }
@@ -43,7 +42,6 @@ addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimatio
 addEventListener('resize', onScroll); onScroll();
 
 // ------------------------------------------------------------------ 3D truck, lazily
-const stage = $('.stage');
 async function load3d() {
   try {
     const probe = document.createElement('canvas'); if (!(probe.getContext('webgl2') || probe.getContext('webgl')) || navigator.connection?.saveData) throw new Error('no 3D');

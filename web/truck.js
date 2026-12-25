@@ -246,19 +246,25 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     { cam: [-1.2, 2.2, 18.5], look: [0.75, 1.5, 0.2], turn: -2.5, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 0, skin: 'ok' },
     { cam: [-0.4, 1.9, 13.8], look: [0, 1.5, 0], turn: -1.85, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 15, skin: 'ok' },
   ];
-  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0, out = 0, lastT = 0; const look = new THREE.Vector3();
+  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0, out = 0, lastT = 0, timed = false, band = false; const look = new THREE.Vector3();
 
   function size() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 2 * Math.atan(Math.tan(25 * Math.PI / 180) * Math.max(1, 0.55 / (w / h))) * 180 / Math.PI : w < 900 ? 38 : 28; // tall, narrow phones step back so the whole truck fits
-    if (w >= 900) camera.setViewOffset(w, h, -w * 0.22, 0, w, h); else camera.setViewOffset(w, h, 0, h * (w > h ? 0.1 : 0.25), w, h);
+    renderer.setSize(w, h, false); camera.aspect = w / h; band = getComputedStyle(host).position === 'sticky'; frame(w, h);
+  }
+  // pinned phone window: fit the truck's length, or the open door with the parcel below it, in the space under the nav
+  function frame(w = host.clientWidth, h = host.clientHeight) {
+    if (band) {
+      const open = clamp(1 - Math.abs(p - 1.5) * 2 + 1), need = lerp(0.135, 0.235, open) * (h / (h - 64));
+      camera.fov = 2 * Math.atan(Math.max(lerp(0.262, 0.2, open) * (h / w), need)) * 180 / Math.PI; camera.setViewOffset(w, h, 0, -30, w, h);
+    } else { camera.fov = w < 900 ? 34 : 28; camera.setViewOffset(w, h, -w * 0.22, 0, w, h); }
     camera.updateProjectionMatrix();
   }
   function draw(now) {
-    const t = now / 1000, dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t; p = still ? target : lerp(p, target, 0.09); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
+    const t = now / 1000, dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t; p = still ? target : timed ? p + Math.sign(target - p) * Math.min(Math.abs(target - p), (dt / 1.7) * Math.max(1, Math.abs(target - p))) : lerp(p, target, 0.09); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
     const i = Math.min(K.length - 2, Math.floor(p)), u = clamp(p - i), f = ease(u), a = K[i], b = K[i + 1], L = (k) => lerp(a[k], b[k], f), V = (k) => a[k].map((v, n) => lerp(v, b[k][n], f));
     const flash = Math.max(0, 1 - (t - flashAt) / 0.9), blink = flash > 0 ? (Math.sin(flash * 19) > 0 ? 1 : 0) : 0, night = L('night');
-    const c = V('cam'); camera.position.set(c[0] + px * 0.9, c[1] - py * 0.4, c[2]); look.set(...V('look')); camera.lookAt(look);
+    const c = V('cam'); camera.position.set(c[0] + px * 0.9, c[1] - py * 0.4, c[2]); look.set(...V('look')); camera.lookAt(look); if (band) frame();
     const turn = L('turn') + px * 0.05, go = i === 3 ? 15 * f * f : L('go'); truck.rotation.y = turn; bayFloor.rotation.y = i === 3 ? K[3].turn + px * 0.05 : turn; truck.position.set(-Math.sin(turn) * go, 0, -Math.cos(turn) * go);
     rolled += (go - lastGo) / 0.5; lastGo = go; for (const w of wheels) w.rotation.x = -rolled;
     const gate = L('gate'); hinge.rotation.x = -gate * 1.78; bay.intensity = gate * (3 + night * 9); inside.emissiveIntensity = 0.12 + gate * 0.3; strip.visible = gate > 0.02;
@@ -290,7 +296,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   chips.forEach((m) => (m.visible = true)); renderer.compile(scene, camera);
   size(); draw(performance.now()); if (!still) raf = requestAnimationFrame(loop);
   return {
-    setProgress(v) { target = clamp(v, 0, K.length - 1); if (still) draw(0); },
+    setProgress(v, onClock = false) { target = clamp(v, 0, K.length - 1); timed = onClock; if (still) draw(0); },
     pointer(x, y) { mx = x; my = y; },
     hit(e) { const r = host.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(pt, camera); return ray.intersectObject(truck, true).some((h) => h.object !== blob && h.object !== under); },
     honk() { flashAt = performance.now() / 1000; if (still) draw(performance.now()); },

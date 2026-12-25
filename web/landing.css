@@ -17,6 +17,7 @@ body.night { --fg: #fff; --soft: #b6b9c1; --rule: rgba(255,255,255,.16); }
 .nav .btn { box-shadow: none; min-height: 40px; border-radius: 999px; background: var(--fg); color: #fff; border: 0; transition: background-color 400ms, color 400ms, transform 140ms; } .night .nav .btn { color: var(--ink); }
 .meter { position: fixed; z-index: 21; left: 0; top: 0; height: 2px; width: 100%; background: var(--blue); transform: scaleX(var(--p, 0)); transform-origin: left; }
 
+.scene { position: relative; z-index: 1; }
 main { position: relative; z-index: 1; color: var(--fg); transition: color 400ms; }
 .scene { min-height: 100svh; display: grid; align-items: center; padding: 96px clamp(16px, 6vw, 96px); } .scene > div { max-width: 500px; } .scene.tall { min-height: 125svh; }
 h1 { font-size: clamp(44px, 5.7vw, 84px); font-weight: 800; letter-spacing: -0.05em; line-height: .96; text-wrap: balance; }
@@ -60,13 +61,15 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
 
 .js [data-in] { opacity: 0; transform: translateY(18px); } .js [data-in].seen { opacity: 1; transform: none; transition: opacity 620ms var(--ease-out), transform 620ms var(--ease-out), color 400ms; transition-delay: calc(var(--i, 0) * 70ms), calc(var(--i, 0) * 70ms), 0ms; }
 
-/* phones and small tablets: the truck keeps a window at the top of each section, the words ride over it on a solid sheet */
-@media (max-width: 899px) {
-  .stage { inset: 0 0 auto; height: 100vh; height: 100lvh; } /* fixed height, so the address bar sliding away never resizes the 3D */
-  .nav { height: 60px; } .nav a.link { display: none; } .nav .btn { min-height: 44px; } .brand { padding: 8px 0; }
-  .scene, .scene.tall, .scene.fixes { display: block; min-height: 0; padding: 46svh 0 0; } #top { padding-top: 40svh; } #problem.scene { padding-top: 48svh; } #once { padding-top: 42svh; } .scene.fixes { padding-top: 40svh; }
-  .scene > div, .scene.fixes > div { --fg: var(--ink); --soft: var(--ink-2); --rule: rgba(11,12,14,.12); max-width: none; padding: 28px max(16px, calc(50vw - 280px)) 44px; background: #f4f5f6; color: var(--fg); border-top: 2px solid var(--blue); border-radius: 24px 24px 0 0; }
-  #top > div { min-height: 60svh; background: #fff; padding-bottom: 28px; } #problem > div { --fg: #fff; --soft: #b6b9c1; --rule: rgba(255,255,255,.16); background: #0b0c0e; box-shadow: 0 -10px 44px rgba(31,91,255,.28); }
+/* phones held upright: the truck stays pinned in a window at the top and plays one act per section, while the words scroll below it */
+@media (max-width: 899px) and (orientation: portrait) {
+  .stage { position: sticky; inset: 0 auto auto; z-index: 2; height: 40svh; min-height: 230px; overflow: hidden; box-shadow: 0 2px 0 var(--blue); } .night .stage { box-shadow: 0 2px 0 var(--blue), 0 6px 40px rgba(31,91,255,.34); }
+  html { scroll-padding-top: 40svh; }
+  .nav { height: 60px; } .nav.solid, .night .nav.solid { background: none; backdrop-filter: none; } .past .nav.solid { background: rgba(255,255,255,.86); backdrop-filter: blur(18px); } .past.night .nav.solid { background: rgba(8,8,10,.8); }
+  .nav a.link { display: none; } .nav .btn { min-height: 44px; } .brand { padding: 8px 0; }
+  .scene, .scene.tall, .scene.fixes { display: block; min-height: 0; padding: 0; }
+  .scene > div, .scene.fixes > div { --fg: var(--ink); --soft: var(--ink-2); --rule: rgba(11,12,14,.12); max-width: none; min-height: 66svh; padding: 30px max(16px, calc(50vw - 280px)) 56px; background: #f4f5f6; color: var(--fg); }
+  #top > div { min-height: 60svh; background: #fff; padding-top: 24px; } #once > div { background: #fff; } #problem > div { --fg: #fff; --soft: #b6b9c1; --rule: rgba(255,255,255,.16); background: #0b0c0e; }
   h1 { font-size: clamp(36px, 10.6vw, 60px); } h2 { font-size: clamp(32px, 9vw, 48px); } .lede { margin-top: 12px; font-size: 16px; line-height: 1.5; }
   .ask { margin-top: 20px; padding: 0; max-width: none; border: 0; border-radius: 0; box-shadow: none; } .two { grid-template-columns: 2.15fr 1fr; gap: 10px; } .ask .select { min-height: 50px; padding-left: 9px; padding-right: 2px; }
   .facts { margin-top: 24px; } .fact { grid-template-columns: 128px 1fr; gap: 14px; } .fact b { font-size: 27px; }
@@ -77,9 +80,10 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
   .route::before, .route::after { left: 9px; right: auto; top: 11px; bottom: 11px; width: 4px; height: auto; } .route::after { transform: scaleY(var(--s, 0)); transform-origin: top; }
   .sheet { border-radius: 16px; border-top: 0; box-shadow: 0 0 0 1px var(--line); } .sheet thead { position: absolute; left: -999px; } .sheet tr { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 12px; padding: 16px; border-top: 1px solid var(--line); } .sheet tr:first-child { border-top: 0; }
   .sheet td, .sheet td:first-child, .sheet td:last-child { padding: 0; border: 0; } .sheet td:nth-child(2), .sheet td:nth-child(3) { grid-column: 1 / -1; } .sheet td:nth-child(3) { color: var(--ink-2); } .sheet td:last-child { grid-column: 2; grid-row: 1; } .sheet .btn { min-height: 44px; }
-  .flat { left: 6%; right: 6%; width: 88%; top: 26%; }
+  .flat { left: 14%; right: 14%; width: 72%; top: 58%; }
   .desk { padding: 56px max(16px, calc(50vw - 280px)) calc(28px + env(safe-area-inset-bottom)); } .desk-top, .rules { grid-template-columns: 1fr; gap: 24px; } .desk .btn { width: 100%; } .rules { margin-top: 44px; } footer { margin-top: 44px; } footer a, .desk .small a { display: inline-block; padding: 11px 0; }
 }
-@media (max-width: 899px) and (orientation: landscape) { #top, #problem.scene, #languages, #once, #fixes.scene { padding-top: 78svh; } }
+/* phones held sideways use the wide layout: words left, truck right */
+@media (max-width: 899px) and (orientation: landscape) { .scene { padding: 84px 20px 40px; } .scene > div { max-width: 46vw; } h1 { font-size: 40px; } h2 { font-size: 32px; } .nav { height: 60px; gap: 18px; } .fact { grid-template-columns: 116px 1fr; gap: 12px; padding: 12px 0; } .fact b { font-size: 25px; } .ask .select { font-size: 16px; padding: 9px 6px; } .langs button { padding: 0 10px; min-height: 44px; } .nav .btn, .sheet .btn { min-height: 44px; } .fix-head { gap: 20px; } .sheet td, .sheet th { padding: 12px; } }
 @media (max-width: 899px) and (prefers-reduced-motion: no-preference) { .js [data-in] { transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .js [data-in] { opacity: 1; transform: none; } }
