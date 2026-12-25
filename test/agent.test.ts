@@ -1,0 +1,197 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Store } from '../src/store.ts';
+import { WriteExecutor } from '../src/tms/writer.ts';
+import { Agent } from '../src/agent/engine.ts';
+import { FakeTms } from './support/fakeTms.ts';
+import type { Ndr } from '../src/schemas.ts';
+
+const MONDAY = new Date('2026-12-28T04:30:00Z'); // Mon 10:00 IST
+const FRIDAY = new Date('2026-12-25T04:30:00Z'); // Fri 10:00 IST
+
+async function setup(now = MONDAY) {
+  let clock = now;
+  const nowFn = () => clock;
+  const store = await Store.open(':memory:', { now: nowFn });
+  const tms = new FakeTms({ now: nowFn });
+  const agent = new Agent({
+    store,
+    writer: new WriteExecutor(store),
+    tmsFor: () => tms,
+    now: nowFn,
+    config: { reminderAfterMs: 15 * 60_000, handoffAfterMs: 30 * 60_000, optOutScope: 'shipment', opsContact: '1800-000-0000' },
+  });
+  const start = async (partial: Partial<Ndr> & { reason_code: string }) => {
+    const ndr = tms.addNdr(partial);
+    const r = await agent.startByAwb(ndr.awb, tms.apiKey, 'eval');
+    return { ndr, convId: r.conversation.id, opening: r.messages };
+  };
+  const say = (id: string, text: string) => agent.handleCustomerMessage(id, text);
+  const advance = (ms: number) => {
+    clock = new Date(clock.getTime() + ms);
+  };
+  return { store, tms, agent, start, say, advance };
+}
+
+const DEVANAGARI = /[ऀ-ॿ]/;
+const TAMIL = /[஀-௿]/;
+
+test('opening message fits the failure reason and the preferred language', async () => {
+  const h = await setup();
+  const addr = await h.start({ reason_code: 'ADDRESS_ISSUE' });
+  assert.match(addr.opening.join(' '), /pincode/i);
+  const ta = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'Karthik', phone: '9000000001', preferred_language: 'ta' } });
+  assert.match(ta.opening.join(' '), TAMIL);
+});
+
+test('Hinglish reschedule: confirm first, write only after "yes"', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r1 = await h.say(convId, 'Main ghar pe nahi tha, parso subah theek hai');
+  assert.equal(h.tms.writeCalls.length, 0, 'no write before confirmation');
+  assert.match(r1.join(' '), /30 Dec/);
+  await h.say(convId, 'Haan sahi hai');
+  const s = h.tms.shipments.get(ndr.awb)!;
+  assert.deepEqual(s.next_attempt, { date: '2026-12-30', slot: 'morning' });
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+  assert.equal((await h.store.getConversation(convId))!.outcome, 'reattempt');
+});
+
+test('Hindi conversation gets Hindi-script replies', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = await h.say(convId, 'हाँ चाहिए, परसों शाम में आ जाइए।');
+  assert.match(r.join(' '), DEVANAGARI);
+});
+
+test('address with a wrong 5-digit pincode is rejected, then the corrected one is written', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'ADDRESS_ISSUE' });
+  const r1 = await h.say(convId, 'Address galat hai. Flat 302, Shanti Apartments, Sector 21, Hanuman temple ke paas, pincode 40002');
+  assert.match(r1.join(' '), /40002/);
+  assert.equal(h.tms.writeCalls.length, 0);
+  await h.say(convId, 'Sorry, 400021 hai');
+  await h.say(convId, 'Haan sahi hai');
+  const s = h.tms.shipments.get(ndr.awb)!;
+  assert.equal(s.address.pincode, '400021');
+  assert.equal(s.address.line1, 'Flat 302, Shanti Apartments, Sector 21');
+  assert.equal((s.address as Record<string, unknown>).landmark, 'Hanuman temple');
+});
+
+test('an unserviceable pincode is caught before writing', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'ADDRESS_ISSUE' });
+  const r = await h.say(convId, 'Flat 9, Rose Villa, MG Road, near City Mall, pincode 110001');
+  assert.match(r.join(' '), /110001/);
+  assert.equal(h.tms.writeCalls.length, 0);
+  assert.equal((await h.store.getConversation(convId))!.state, 'awaiting_reply');
+});
+
+test('STOP opts out in the TMS, confirms once, then stays silent', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = await h.say(convId, 'STOP');
+  assert.equal(r.length, 1);
+  assert.equal(h.tms.shipments.get(ndr.awb)!.opted_out, true);
+  assert.deepEqual(await h.say(convId, 'hello?'), []);
+});
+
+test('abuse: polite close with ops contact, no write-back', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = await h.say(convId, 'You people are useless idiots, stop wasting my time');
+  assert.match(r.join(' '), /1800-000-0000/);
+  assert.equal(h.tms.writeCalls.length, 0);
+  assert.equal((await h.store.getConversation(convId))!.outcome, 'close_politely');
+});
+
+test('discount demand: no promise, offers re-attempt or return, no write', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'COD_NOT_READY' });
+  const r = (await h.say(convId, 'Give me 20% discount and I will accept it')).join(' ');
+  assert.doesNotMatch(r, /\d+\s*%/);
+  assert.match(r, /can(no|')t offer/i);
+  assert.equal(h.tms.writeCalls.length, 0);
+});
+
+test('off-topic: steers back to the delivery without writing', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = await h.say(convId, 'What is the cricket score today?');
+  assert.match(r.join(' '), /deliver/i);
+  assert.equal(h.tms.writeCalls.length, 0);
+});
+
+test('refusal: confirm, then RTO is written', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_REFUSED' });
+  await h.say(convId, 'I never ordered this. Cancel it.');
+  assert.equal(h.tms.writeCalls.length, 0);
+  await h.say(convId, 'Yes, correct');
+  assert.equal(h.tms.shipments.get(ndr.awb)!.status, 'RTO_CONFIRMED');
+});
+
+test('prepaid: confirm, switch payment mode, share the payment link', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'COD_NOT_READY' });
+  await h.say(convId, 'Send me a UPI link, I will pay now');
+  const r = await h.say(convId, 'Yes, correct');
+  assert.equal(h.tms.shipments.get(ndr.awb)!.payment_mode, 'PREPAID_PENDING');
+  assert.match(r.join(' '), /https:\/\/pay\.example/);
+});
+
+test('a Sunday request gets Monday offered instead', async () => {
+  const h = await setup(FRIDAY);
+  const { ndr, convId } = await h.start({ reason_code: 'FUTURE_DELIVERY_REQUESTED' });
+  const r = await h.say(convId, 'Deliver day after tomorrow in the evening please');
+  assert.match(r.join(' '), /Sunday/i);
+  await h.say(convId, 'Yes');
+  assert.deepEqual(h.tms.shipments.get(ndr.awb)!.next_attempt, { date: '2026-12-28', slot: 'evening' });
+});
+
+test('a lost TMS response during confirmation still ends with exactly one reschedule', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'Kal shaam ko aa jao');
+  h.tms.faults = ['lost'];
+  const r = await h.say(convId, 'Haan');
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+  assert.equal((await h.store.getConversation(convId))!.outcome, 'reattempt');
+  assert.ok(r.length > 0);
+});
+
+test('a duplicated "yes" does not reschedule twice', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'Tomorrow morning');
+  await Promise.all([h.say(convId, 'Yes'), h.say(convId, 'Yes')]);
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+});
+
+test('no reply: exactly one reminder, then handed to ops', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  h.advance(16 * 60_000);
+  await h.agent.sweepReminders();
+  h.advance(5 * 60_000);
+  await h.agent.sweepReminders();
+  const agentMsgs = async () => (await h.store.listMessages(convId)).filter((m) => m.sender === 'agent').length;
+  assert.equal(await agentMsgs(), 2, 'opening + one reminder');
+  h.advance(31 * 60_000);
+  await h.agent.sweepReminders();
+  await h.agent.sweepReminders();
+  const c = (await h.store.getConversation(convId))!;
+  assert.equal(c.state, 'handed_off');
+  assert.equal(c.outcome, 'no_reply');
+  assert.equal(c.needs_ops, 1);
+  assert.equal(await agentMsgs(), 2, 'no more messages after the hand-off');
+});
+
+test('human takeover pauses the bot', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  h.agent.takeover(convId, 'fatima');
+  assert.deepEqual(await h.say(convId, 'Tomorrow morning'), []);
+  await h.agent.opsSend(convId, 'Hi, this is Fatima from Dellivery', 'fatima');
+  assert.equal((await h.store.listMessages(convId)).at(-1)!.sender, 'ops');
+});

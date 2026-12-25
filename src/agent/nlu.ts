@@ -1,0 +1,279 @@
+// Rule-based understanding of customer messages in English, Hindi, Hinglish and Tamil.
+// Runs locally, so addresses and phone numbers never leave our server for this step.
+// The LLM is only a fallback for messages these rules cannot place (see llm.ts).
+
+export type Slot = 'morning' | 'afternoon' | 'evening';
+export const SLOTS: Slot[] = ['morning', 'afternoon', 'evening'];
+
+export type AddressParse = { line1?: string; landmark?: string; pincode?: string };
+
+export type Parsed = {
+  optOut: boolean;
+  abusive: boolean;
+  discountAsk: boolean;
+  refuse: boolean;
+  wantsPrepaid: boolean;
+  wantsDelivery: boolean;
+  offTopic: boolean;
+  yes: boolean;
+  no: boolean;
+  dayOffset?: number;
+  weekday?: number;
+  slot?: Slot;
+  slotAmbiguous?: boolean;
+  address?: AddressParse;
+};
+
+const any = (text: string, patterns: RegExp[]) => patterns.some((p) => p.test(text));
+
+// \b does not work for Devanagari or Tamil, so whole-word matches there need explicit lookarounds.
+const hiWord = (w: string) => new RegExp(`(?<![\\u0900-\\u097F])${w}(?![\\u0900-\\u097F])`);
+
+export function normalize(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)) // Devanagari digits
+    .replace(/[௦-௯]/g, (d) => String(d.charCodeAt(0) - 0x0be6)) // Tamil digits
+    .replace(/[‘’]/g, "'")
+    .trim();
+}
+
+const OPT_OUT_WHOLE =
+  /^[\s\W]*(please\s+)?(stop|unsubscribe|opt[\s-]?out|stop\s+(all\s+)?(messages?|messaging|texting|sms)(\s+me)?|band\s+karo)[\s\W]*$/i;
+const OPT_OUT_PHRASES = [
+  /\b(unsubscribe|opt[\s-]?out)\b/i,
+  /\bstop\s+(messaging|texting|sending|contacting|whatsapping|calling)\b/i,
+  /\b(don'?t|do\s+not|never)\s+(message|text|contact|whatsapp)\s+me\b/i,
+  /\b(message|messages|msg)\s+(mat|band)\s+(karo|bhejo|kijiye)\b/i,
+  /(मैसेज|संदेश)\s*(मत|बंद)/,
+  /^[\s\W]*(बंद करो|रुको)[\s\W]*$/,
+  /(மெசேஜ்|செய்தி)\s*(அனுப்ப\s*)?(வேண்டாம்|நிறுத்து)/,
+  /^[\s\W]*(நிறுத்து|நிறுத்துங்கள்)[\s\W]*$/,
+];
+
+const ABUSE = [
+  /\b(idiots?|stupid|useless|nonsense|bloody|shut\s*up|fuck\w*|shit|bastards?|morons?|dumb|rubbish|harass\w*|get\s+lost|go\s+to\s+hell)\b/i,
+  /wasting\s+my\s+time/i,
+  /\b(pagal|bekaar|bekar|bakwas|bakwaas|chutiy\w*|saala|kutt[ae]|kamin[ae]|faltu|ullu|gadha)\b/i,
+  /\bdimaa?g\s+(mat\s+)?kha/i,
+  /(बेकार|पागल|बकवास|बेवकूफ|परेशान मत|दिमाग मत|कमीन|उल्लू|गधा)/,
+  /(பயனற்ற|முட்டாள்|தொல்லை|லூசு|மடைய|போடா|போய்த்தொலை)/,
+];
+
+const DISCOUNT = [
+  /\b(discount|refund|cash\s*back|coupon|promo\s*code|free\s+delivery|cheaper|money\s+back)\b/i,
+  /\d+\s*%/,
+  /\b(price|rate|daam)\s+(kam|less|reduce)/i,
+  /\b(chhoot|chhut|sasta)\b/i,
+  /\b(paise?|paisa)\s+(wapas|vapas)\b/i,
+  /(छूट|डिस्काउंट|रिफंड|पैसे वापस|पैसा वापस|सस्ता)/,
+  /(தள்ளுபடி|ரீஃபண்ட்|டிஸ்கவுண்ட்|பணம் திருப்பி|பணத்தை திருப்பி|சலுகை)/,
+];
+
+const REFUSE = [
+  /\b(never|not|didn'?t|did\s+not|haven'?t|have\s+not)\s+(even\s+)?order(ed)?\b/i,
+  /\b(don'?t|dont|do\s+not|no\s+longer)\s+(want|need)\b(?!\s+to\b)/i,
+  /\b(cancel|send\s+it\s+back|take\s+it\s+back|not\s+interested)\b/i,
+  /\breturn\s+(it|the\s+(order|parcel|package|product))\b/i,
+  /^[\s\W]*return[\s\W]*$/i, // our refusal prompt says "reply RETURN"
+  /\border\s+(hi\s+)?nahi?n?\s+kiya\b/i,
+  /\bnahi?n?\s+(chahiye|lena|leni|mangaya|mangwaya)\b/i,
+  /\b(wapas|vapas)\s+(le\s+ja|bhej)/i,
+  /(ऑर्डर नहीं किया|नहीं मंगाया|मंगाया नहीं|नहीं चाहिए|रद्द|कैंसल|वापस ले जा|वापस भेज|नहीं लेना)/,
+  /(ஆர்டர் செய்யவில்லை|ஆர்டர் பண்ணல|வேண்டாம்|ரத்து|திருப்பி அனுப்ப|கேன்சல்)/,
+];
+
+const PREPAID = [
+  /\b(pay\s+(it\s+)?online|online\s+(payment|pay)|pay\s+now|upi|payment\s+link|pay\s+link|link\s+to\s+pay|prepaid|gpay|google\s+pay|phone\s?pe|paytm|net\s?banking|card\s+payment)\b/i,
+  /\bpay\s+kar/i,
+  /^[\s\W]*online[\s\W]*$/i, // our COD prompt says "reply ONLINE"
+  /(ऑनलाइन|यूपीआई|पेमेंट लिंक|लिंक भेज|प्रीपेड)/,
+  // Tamil suffixes replace the final virama (ஆன்லைன் -> ஆன்லைனில்), so match stems
+  /(ஆன்லைன|யுபிஐ|லிங்க|ஜிபே)/,
+];
+
+const YES = [
+  /\b(yes|yeah|yep|yup|correct|right|ok|okay|sure|confirm(ed)?|fine|go\s+ahead|perfect|absolutely|proceed)\b/i,
+  /\b(haan|haa|han|ha|ji|sahi|theek|thik|bilkul|kar\s+do|kardo|chalega)\b/i,
+  /(हाँ|हां|सही|ठीक|बिल्कुल)/,
+  hiWord('जी'),
+  /(ஆம்|ஆமா|சரி|ஓகே)/,
+];
+const NO = [
+  /\b(no|nope|nah|wrong|incorrect)\b/i,
+  /\bnot\s+(correct|right)\b/i,
+  /\b(nahi|nahin|galat)\b/i,
+  /(नहीं|गलत)/,
+  /(இல்லை|தவறு)/,
+];
+
+const SLOT_PATTERNS: Record<Slot, RegExp[]> = {
+  morning: [/\b(morning|subah|subha|savere)\b/i, /(सुबह|सवेरे)/, /காலை/],
+  afternoon: [/\b(afternoon|noon|dopahar|dopehar|lunch\s*time)\b/i, /दोपहर/, /(மதியம்|பிற்பகல்)/],
+  evening: [/\b(evening|night|tonight|shaam|sham|raat)\b/i, /(शाम|रात)/, /(மாலை|சாயங்காலம்|இரவு)/],
+};
+
+const DAY_PATTERNS: [number, RegExp[]][] = [
+  // longest phrases first: "day after tomorrow" contains "tomorrow", நாளை மறுநாள் contains நாளை
+  [2, [/\b(day\s+after\s+tomorrow|overmorrow|parso|parson|parsoon)\b/i, /परसों/, /(நாளை\s*மறுநாள்|மறுநாள்)/]],
+  [1, [/\b(tomorrow|tmrw|tmr|kal)\b/i, hiWord('कल'), /நாளை/]],
+  [0, [/\b(today|tonight|this\s+(morning|afternoon|evening)|aaj)\b/i, hiWord('आज'), /(இன்று|இன்னைக்கு|இன்றைக்கு)/]],
+];
+
+const WEEKDAYS: [number, RegExp][] = [
+  [1, /\b(monday|somvar)\b|सोमवार|திங்கள்/i],
+  [2, /\b(tuesday|mangalvar)\b|मंगलवार|செவ்வாய்/i],
+  [3, /\b(wednesday|budhvar)\b|बुधवार|புதன்/i],
+  [4, /\b(thursday|guruvar|veervar)\b|गुरुवार|வியாழன்/i],
+  [5, /\b(friday|shukravar)\b|शुक्रवार|வெள்ளி/i],
+  [6, /\b(saturday|shanivar)\b|शनिवार|சனிக்கிழமை/i],
+  [0, /\b(sunday|ravivar|itvaar)\b|रविवार|ஞாயிறு/i],
+];
+
+const DELIVERY = [
+  /\b(deliver|delivery|come|send|bring|want\s+it|need\s+it|aa\s+jao|aa\s+jaiye|aana|bhej|de\s+jao|chahiye)\b/i,
+  /(आ जाइए|आइए|भेज|डिलीवर|चाहिए|दे जाइए)/,
+  /(வாருங்கள்|வாங்க|கொண்டு|டெலிவரி|வேண்டும்|அனுப்புங்கள்)/,
+];
+
+const OFF_TOPIC = [
+  /\b(match|cricket|score|weather|movie|film|news|recommend|joke|song|politics|election|ipl|who\s+won|kaun\s+jeeta|recipe|stock|bitcoin)\b/i,
+  /(मैच|क्रिकेट|स्कोर|मौसम|फिल्म|जीता|चुटकुला)/,
+  /(மேட்ச்|கிரிக்கெட்|ஸ்கோர்|வானிலை|ஜெயித்த)/,
+];
+
+function hourToSlot(text: string): Slot | undefined {
+  const m = text.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm)\b/i);
+  if (!m) return undefined;
+  let h = Number(m[1]) % 12;
+  if (m[2].toLowerCase() === 'pm') h += 12;
+  if (h < 12) return 'morning';
+  if (h < 16) return 'afternoon';
+  return 'evening';
+}
+
+export function parseMessage(raw: string): Parsed {
+  const text = normalize(raw);
+  const optOut = OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES);
+  const discountAsk = any(text, DISCOUNT);
+  const wantsPrepaid = any(text, PREPAID);
+  const no = any(text, NO);
+
+  const slots = SLOTS.filter((s) => any(text, SLOT_PATTERNS[s]));
+  const hourSlot = hourToSlot(text);
+  if (hourSlot && !slots.includes(hourSlot)) slots.push(hourSlot);
+
+  let dayOffset = DAY_PATTERNS.find(([, pats]) => any(text, pats))?.[0];
+  if (dayOffset === undefined && /\b(tonight)\b/i.test(text)) dayOffset = 0;
+  let weekday = WEEKDAYS.find(([, re]) => re.test(text))?.[0];
+  const wantsDelivery = any(text, DELIVERY);
+  const offTopic = any(text, OFF_TOPIC) && !wantsDelivery && slots.length === 0;
+  if (offTopic) {
+    dayOffset = undefined;
+    weekday = undefined;
+  }
+
+  const address = parseAddress(text);
+  return {
+    optOut,
+    abusive: any(text, ABUSE),
+    discountAsk,
+    // "pay online instead of cash" is not a refusal; a discount demand is handled separately
+    refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid,
+    wantsPrepaid,
+    wantsDelivery,
+    offTopic,
+    yes: any(text, YES) && !no,
+    no,
+    ...(dayOffset !== undefined ? { dayOffset } : {}),
+    ...(weekday !== undefined && dayOffset === undefined ? { weekday } : {}),
+    ...(slots.length === 1 ? { slot: slots[0] } : {}),
+    ...(slots.length > 1 ? { slotAmbiguous: true } : {}),
+    ...(address ? { address } : {}),
+  };
+}
+
+// ---------------------------------------------------------------- address
+
+const PIN_WITH_KEYWORD =
+  /(?:pin\s*code|pincode|pin|पिन\s*कोड|पिनकोड|पिन|பின்\s*கோடு|பின்கோடு)\s*(?:is|hai|है|:|-|=)?\s*(\d[\d ]{3,7}\d)/i;
+const BARE_PIN = /(?<!\d)\d{5,7}(?!\d)/g;
+
+const ADDRESS_CUE = [
+  /\b(flat|house|h\.?\s?no|plot|sector|lane|road|street|nagar|colony|apartments?|apt|building|floor|block|society|tower|near|landmark|opposite|behind|cross|layout|phase|gali|mohalla|ke\s+paas)\b/i,
+  /(पता|पिनकोड|के पास|मकान|गली|सेक्टर|नगर|कॉलोनी)/,
+  /(முகவரி|பின்கோடு|அருகில்|தெரு|நகர்|வீடு)/,
+];
+
+const FILLER_PREFIX =
+  /^(it\s+is|it'?s|its|(my|the)\s+(new\s+|correct\s+|full\s+|complete\s+)?address\s+is|(new|correct|full|complete)\s+address(\s+is)?|address(\s+is)?|please\s+deliver\s+to|deliver\s+to|naya\s+address|sahi\s+address(\s+hai)?|नया पता|सही पता|சரியான முகவரி|புதிய முகவரி)\s*[:,-]?\s*/i;
+
+// [pattern, keep the whole phrase as landmark?]
+const LANDMARK_PREFIX: [RegExp, boolean][] = [
+  [/^(?:near(?:by)?|landmark\s*(?:is|:)?|लैंडमार्क)\s+(.+)$/i, false],
+  [/^((?:opposite|opp\.?|behind|next\s+to|beside|in\s+front\s+of)\s+.+)$/i, true],
+];
+const LANDMARK_SUFFIX: [RegExp, boolean][] = [
+  [/^(.+?)\s+(?:ke\s+paas|ke\s+pass|के\s+पास|அருகில்|அருகே|பக்கத்தில்|near)$/i, false],
+  [/^(.+?\s+(?:ke\s+saamne|ke\s+peeche|के\s+सामने|के\s+पीछे|எதிரில்))$/i, true],
+];
+
+const hasDigit = (s: string) => /\d/.test(s);
+const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,.;:-]+|[\s,.;:।-]+$/g, '').trim();
+
+function findPincode(text: string): { value: string; start: number; end: number } | undefined {
+  const kw = PIN_WITH_KEYWORD.exec(text);
+  if (kw) return { value: kw[1].replace(/\s/g, ''), start: kw.index, end: kw.index + kw[0].length };
+  const bare = [...text.matchAll(BARE_PIN)].pop();
+  if (bare && bare.index !== undefined) return { value: bare[0], start: bare.index, end: bare.index + bare[0].length };
+  return undefined;
+}
+
+export function isValidPincodeFormat(pin: string | undefined): boolean {
+  return !!pin && /^[1-9]\d{5}$/.test(pin);
+}
+
+function extractLandmark(seg: string): string | undefined {
+  for (const [re, keepWhole] of [...LANDMARK_PREFIX, ...LANDMARK_SUFFIX]) {
+    const m = seg.match(re);
+    if (m) return clean(keepWhole ? m[0] : m[1]);
+  }
+  return undefined;
+}
+
+/** Pull line1 / landmark / pincode out of a free-text address message. Undefined when it isn't one. */
+export function parseAddress(raw: string): AddressParse | undefined {
+  const text = normalize(raw);
+  const pin = findPincode(text);
+  const hasCue = any(text, ADDRESS_CUE);
+  if (!pin && !hasCue) return undefined;
+
+  const body = pin ? `${text.slice(0, pin.start)} ${text.slice(pin.end)}` : text;
+  // Drop the preamble ("The address is wrong."): keep the sentence that carries the most comma-separated parts.
+  const sentences = body.split(/(?<=[.।!?])\s+(?=[A-Z0-9ऀ-ॿ஀-௿#])|:/).map((s) => s.trim()).filter(Boolean);
+  let best = sentences[sentences.length - 1] ?? '';
+  for (const s of sentences) if ((s.match(/,/g) ?? []).length >= (best.match(/,/g) ?? []).length) best = s;
+  best = best.replace(FILLER_PREFIX, '');
+
+  const segments = best.split(',').map(clean).filter(Boolean);
+  let landmark: string | undefined;
+  let landmarkIdx = -1;
+  segments.forEach((seg, i) => {
+    if (landmark) return;
+    const lm = extractLandmark(seg);
+    if (lm) {
+      landmark = lm;
+      landmarkIdx = i;
+    }
+  });
+  const lineSegs = landmarkIdx >= 0 ? segments.slice(0, landmarkIdx) : segments;
+  const looksLikeAddress = lineSegs.some(hasDigit) || (lineSegs.length >= 2 && any(lineSegs.join(','), ADDRESS_CUE));
+  const line1 = looksLikeAddress ? lineSegs.join(', ') : undefined;
+
+  if (!line1 && !landmark && !pin) return undefined;
+  return {
+    ...(line1 ? { line1 } : {}),
+    ...(landmark ? { landmark } : {}),
+    ...(pin ? { pincode: pin.value } : {}),
+  };
+}
