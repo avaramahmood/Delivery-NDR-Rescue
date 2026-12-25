@@ -1,0 +1,96 @@
+// Landing page behaviour: scroll story, language demo, lost-reply demo, honk, demo chat form.
+// The 3D truck is loaded after the page is readable; everything here works without it.
+import { api, REASONS, LANGS, el } from '/common.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = (ms) => new Promise((r) => setTimeout(r, calm ? 0 : ms));
+document.documentElement.classList.add('js');
+
+// ------------------------------------------------------------------ reveals + scroll progress
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
+$$('[data-in]').forEach((n) => { n.style.setProperty('--i', [...n.parentElement.children].filter((c) => c.hasAttribute('data-in')).indexOf(n)); n.closest('#top') ? requestAnimationFrame(() => n.classList.add('seen')) : io.observe(n); });
+
+const scenes = $$('.scene');
+let truck = null, queued = false;
+function onScroll() {
+  queued = false;
+  const y = scrollY, h = innerHeight, max = document.documentElement.scrollHeight - h;
+  $('.meter').style.setProperty('--p', max > 0 ? y / max : 0);
+  $('.nav').classList.toggle('solid', y > 30);
+  // progress runs 0,1,2... as each section's centre passes the middle of the screen
+  const mid = y + h / 2, c = scenes.map((s, i) => s.offsetTop + (i === scenes.length - 1 ? h / 2 : s.offsetHeight / 2));
+  let p = 0; for (let i = 0; i < c.length - 1; i++) if (mid >= c[i]) p = i + Math.min(1, (mid - c[i]) / (c[i + 1] - c[i]));
+  truck?.setProgress(p);
+  const now = scenes[Math.round(p)]?.id;
+  $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+}
+addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+addEventListener('resize', onScroll); onScroll();
+
+// ------------------------------------------------------------------ 3D truck, lazily
+const stage = $('.stage');
+async function load3d() {
+  try {
+    const probe = document.createElement('canvas'); if (!(probe.getContext('webgl2') || probe.getContext('webgl')) || navigator.connection?.saveData) throw new Error('no 3D');
+    const { createTruck } = await import('/truck.js');
+    truck = await createTruck(stage, { lite: innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4, still: calm });
+    stage.classList.add('on'); onScroll();
+    if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', (e) => { truck.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); }, { passive: true });
+    document.addEventListener('click', (e) => { if (!e.target.closest('a,button,select,input,form,.card,.talk,.proof,.fact') && truck.hit(e)) honk(); });
+  } catch { stage.classList.add('none'); } // the flat drawing stays
+}
+('requestIdleCallback' in window ? requestIdleCallback : setTimeout)(load3d, { timeout: 900 });
+
+// Horn OK Please: two reeds, only ever after a click
+let audio;
+function honk() {
+  truck?.honk();
+  try {
+    audio ??= new AudioContext(); const t = audio.currentTime, out = audio.createGain(); out.connect(audio.destination);
+    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.11, t + 0.02); out.gain.setValueAtTime(0.11, t + 0.34); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+    for (const f of [311, 392]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(out); o.start(t); o.stop(t + 0.55); }
+  } catch { /* silent is fine */ }
+}
+$('#honk').addEventListener('click', honk);
+
+// ------------------------------------------------------------------ language demo: the agent's real wording
+const TALK = {
+  hinglish: ['Aaj courier aap tak nahi pahunch paya. Dobara kab deliver karein?', 'kal shaam ko aa jao', 'Confirm karein: delivery kal, shaam mein hogi. Sahi hai toh HAAN likhein.', 'haan', 'Ho gaya ✅ Kripya phone chalu rakhein.'],
+  hi: ['आज कूरियर आप तक नहीं पहुँच पाया। हम दोबारा कब डिलीवर करें?', 'कल शाम को आ जाइए', 'पुष्टि करें: डिलीवरी कल, शाम में होगी। सही है तो "हाँ" लिखिए।', 'हाँ', 'हो गया ✅ कृपया फ़ोन चालू रखें।'],
+  ta: ['இன்று கூரியர் உங்களைத் தொடர்பு கொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்?', 'நாளை மாலை வாங்க', 'உறுதிசெய்ய: நாளை மாலை டெலிவரி. சரி என்றால் "ஆம்" என்று பதிலளியுங்கள்.', 'ஆம்', 'முடிந்தது ✅ போனை ஆனில் வைத்திருங்கள்.'],
+  en: ["Our courier couldn't reach you today. When should we deliver again?", 'tomorrow evening', "To confirm: we'll deliver tomorrow evening. Reply YES to confirm.", 'yes', 'Done ✅ Please keep your phone reachable.'],
+};
+const tabs = $$('.langs button'), talk = $('#talk'); let run = 0;
+async function play(lang) {
+  const id = ++run; talk.replaceChildren(); talk.lang = lang === 'hinglish' ? 'hi-Latn' : lang;
+  tabs.forEach((b) => { const on = b.dataset.lang === lang; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  for (const [i, line] of TALK[lang].entries()) { if (id !== run) return; talk.append(el('p', { class: i % 2 ? 'me' : i === 4 ? 'bot ok' : 'bot', text: line })); await wait(i % 2 ? 420 : 760); }
+}
+tabs.forEach((b, i) => { b.addEventListener('click', () => play(b.dataset.lang)); b.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); play(n.dataset.lang); } }); });
+new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); play('hinglish'); } }, { threshold: 0.35 }).observe(talk);
+
+// ------------------------------------------------------------------ the lost reply, step by step (an illustration)
+const steps = $$('#proof li'), lose = $('#lose');
+lose.addEventListener('click', async () => {
+  lose.disabled = true; steps.forEach((s) => (s.className = ''));
+  for (const [i, k] of ['on', 'on bad', 'on', 'on good'].entries()) { steps[i].className = k; await wait(850); }
+  lose.disabled = false; lose.textContent = 'Play it again';
+});
+
+// ------------------------------------------------------------------ start a real demo chat
+const reason = $('#reason'), language = $('#language'), start = $('#demo-start'), error = $('#demo-error');
+for (const [v, t] of Object.entries(REASONS)) reason.append(el('option', { value: v, text: t }));
+for (const [v, t] of Object.entries(LANGS)) language.append(el('option', { value: v, text: t }));
+$('#demo-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); start.disabled = true; start.setAttribute('aria-busy', 'true'); start.textContent = 'Creating the failed delivery…'; error.textContent = '';
+  try {
+    const r = await api('/api/demo/start', { method: 'POST', body: { reason_code: reason.value, language: language.value } });
+    location.href = `/chat?c=${encodeURIComponent(r.conversation_id)}`;
+  } catch (err) {
+    error.textContent = err.status === 429 ? 'Too many demo chats from this network. Try again in a minute.' : `Couldn't start the chat (${err.message}). The TMS sandbox may be busy; try again.`;
+    start.disabled = false; start.removeAttribute('aria-busy'); start.textContent = 'Start the chat';
+  }
+});
+addEventListener('pageshow', (e) => { if (e.persisted) { start.disabled = false; start.textContent = 'Start the chat'; } });

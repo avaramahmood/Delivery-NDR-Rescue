@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Hind:wght@400;500;600;700&family=Hind+Madurai:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d6246e'/%3E%3Crect x='4' y='9' width='24' height='14' rx='2' fill='%23f5b700' stroke='%232a1b3d' stroke-width='2'/%3E%3Ccircle cx='10' cy='24' r='3' fill='%232a1b3d'/%3E%3Ccircle cx='22' cy='24' r='3' fill='%232a1b3d'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
   <style>
     body { background: var(--teal); }
@@ -58,7 +59,7 @@
       </button>
     </header>
     <div class="fringe" aria-hidden="true"></div>
-    <section class="thread" id="thread" aria-live="polite" aria-label="Messages"></section>
+    <section class="thread" id="thread" aria-live="polite" aria-label="Messages"><span class="bone" id="wait" style="width:72%;height:64px;border-radius:16px"></span></section>
     <div class="chips" id="chips" aria-label="Quick replies"></div>
     <form class="composer" id="composer">
       <label for="text" style="position:absolute;left:-9999px">Message</label>
@@ -101,6 +102,7 @@
     }
 
     function addBubble(m, animate) {
+      document.getElementById('wait')?.remove();
       const b = el('div', { class: `bubble ${m.sender}${animate ? ' enter' : ''}` });
       if (m.sender === 'ops') b.append(el('span', { class: 'who-line', text: 'Dellivery team' }));
       b.append(linkify(m.text));
