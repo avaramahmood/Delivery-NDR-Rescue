@@ -77,3 +77,9 @@ test('addresses without any number are masked before a model sees them', () => {
     assert.doesNotMatch(maskPii(a), /Rose|Villa|MG|Road|Suresh|रोज़|विला|एमजी|रोड/, maskPii(a));
   }
 });
+
+test('a change we did not understand closes the old offer, so the next yes cannot book it', async () => {
+  clock = T0;
+  const r = await chat(NR, ['tomorrow evening', 'zxqv blorp the thing', 'yes']);
+  assert.equal(r.s.next_attempt, null);
+});

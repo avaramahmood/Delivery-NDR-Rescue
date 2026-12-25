@@ -440,6 +440,8 @@ export class Agent {
   private async abstain(t: Turn) {
     const pending = this.pending(t);
     pending.misses = (pending.misses ?? 0) + 1;
+    // whatever they meant, they did not say yes: a later "yes" must not book the offer they were replying to
+    if (t.conv.state === 'awaiting_confirm') t.patch.state = 'awaiting_reply';
     t.patch.pending = pending;
     await this.event(t.conv, 'AGENT_ABSTAINED', { misses: pending.misses }, 'agent', t.traceId);
     if (pending.misses >= 2) return this.handoff(t, 'unclear_messages', 'handoff_unclear');
