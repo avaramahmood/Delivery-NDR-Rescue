@@ -1,0 +1,33 @@
+# SEALED: only totals are ever printed. Do not read the mistakes, do not tune on them.
+CUSTOMER_NOT_REACHABLE | en | your delivery guy lied, he never rang my bell // whatever, wednesday evening // yes ok | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | hinglish | kal aa jao // subah 11 baje tak // haan ji | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hinglish | parso shaam // thoda jaldi ho sakta hai kya us din // ok done | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | hi | कल शाम // नहीं एक दिन बाद // हाँ सही | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | en | tomorrow morning // sorry i have a doctor appointment that day // ok yes | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | en | hi // what is this about // send it tomorrow by noon // yes thanks | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hinglish | nahi samjha dobara bolo // achha kal raat ko // sahi hai | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hinglish | padosi ko de dena agar main na mila, kal dopahar // haan | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | en | please dont return it i really need it // thursday morning // yes book it | reattempt 3 morning
+CUSTOMER_NOT_REACHABLE | hinglish | parcel toh mil gaya mujhe kal hi | handoff
+CUSTOMER_NOT_REACHABLE | ta | யாரும் வரவே இல்லை // புதன்கிழமை மதியம் வாங்க // சரி | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | ta | innaiku mudiyathu // naalaiku saayangalam // aamaam | reattempt 1 evening
+FUTURE_DELIVERY_REQUESTED | hinglish | agle hafte bhejna // nahi ho sakta? toh thursday subah // haan kar do | reattempt 3 morning
+FUTURE_DELIVERY_REQUESTED | en | im in a meeting // later // ok wednesday afternoon works // confirm | reattempt 2 afternoon
+FUTURE_DELIVERY_REQUESTED | hi | पक्का नहीं पता कब घर रहूँगा // कल दोपहर ठीक रहेगा // हाँ | reattempt 1 afternoon
+FUTURE_DELIVERY_REQUESTED | en | need to ask my husband first // he says tomorrow evening is good // yes | reattempt 1 evening
+CUSTOMER_REFUSED | hinglish | galti se order ho gaya tha, wapas le jao // haan wapas kar do | rto
+CUSTOMER_REFUSED | en | cancel it // no wait, keep the order // tomorrow afternoon // yes | reattempt 1 afternoon
+CUSTOMER_REFUSED | hinglish | maine kab mana kiya? jhooth hai ye // kal shaam bhej do // haan | reattempt 1 evening
+CUSTOMER_REFUSED | hi | मुझे सामान चाहिए, मैंने मना नहीं किया // परसों सुबह // जी | reattempt 2 morning
+CUSTOMER_REFUSED | en | you sent the wrong colour last time, item was torn | handoff
+CUSTOMER_REFUSED | en | give me 200 off and i'll take it | none
+COD_NOT_READY | hinglish | cash nahi hai abhi // phonepe chalega? // haan | prepaid
+COD_NOT_READY | en | had no change // send me the link i'll pay // yes go ahead | prepaid
+COD_NOT_READY | hi | पैसे कल तक आ जाएँगे, कल शाम को आइए // हाँ | reattempt 1 evening
+COD_NOT_READY | hinglish | payment toh kar chuka hu pehle hi, screenshot hai | handoff
+COD_NOT_READY | ta | கேஷ் இல்ல, ஜிபே பண்ணலாமா // ஆமா | prepaid
+ADDRESS_ISSUE | en | courier says address not found but its correct // Plot 18, Green Park Colony // behind Big Bazaar // pin 600042 // yes right | address Plot 18, Green Park Colony;behind Big Bazaar;600042
+ADDRESS_ISSUE | hinglish | naya ghar hai mera // Flat 9, Sai Residency, Station Road, hanuman mandir ke paas, 411021 // haan | address Flat 9, Sai Residency, Station Road;hanuman mandir;411021
+ADDRESS_ISSUE | en | 45 Park Street, near Axis Bank, 700016 // no wait flat number is 54 Park Street // yes | address 54 Park Street;Axis Bank;700016
+ADDRESS_ISSUE | en | House 3, Temple Road, near post office, pincode 400050 // yes // can they come wednesday evening // yes | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | hinglish | kisi insaan se baat karao | handoff

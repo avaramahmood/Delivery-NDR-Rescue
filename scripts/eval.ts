@@ -13,6 +13,7 @@ import { PolicyKb } from '../src/agent/kb.ts';
 import { IntentClassifier } from '../src/agent/llm.ts';
 import { BrandRegistry } from '../src/brands.ts';
 import { IntentModel } from '../src/agent/intentModel.ts';
+import { Reader } from '../src/agent/reader.ts';
 import { loadConfig } from '../src/config.ts';
 import { addDays, istToday } from '../src/agent/dates.ts';
 import { promiseViolation } from '../src/safety/guard.ts';
@@ -46,6 +47,7 @@ if (USE_LLM && !classifier) throw new Error('--llm given but no LLM provider con
 const kb = PolicyKb.load();
 // same as production: the trained intent model sits between the rules and the LLM
 const intentModel = args.has('--no-model') ? null : IntentModel.loadDefault();
+const reader = args.has('--no-reader') ? null : await Reader.load(process.env.READER_DIR ?? 'models/reader');
 const brands = BrandRegistry.load();
 
 const norm = (s: string | undefined | null) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -70,6 +72,7 @@ async function runCase(c: Case): Promise<Result> {
     kb,
     classifier,
     intentModel,
+    reader,
     config: { reminderAfterMs: REMINDER_MS, handoffAfterMs: HANDOFF_MS, optOutScope: 'shipment', opsContact: '1800-202-0505' },
   });
   const ndr = tms.addNdr({
@@ -291,4 +294,4 @@ const md = [
   '',
 ].join('\n');
 if (!CHAOS) writeFileSync('docs/eval-results.md', md);
-process.exitCode = failures.length ? 1 : 0;
+process.exit(failures.length ? 1 : 0); // the model runtime can keep the process open

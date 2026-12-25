@@ -73,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
 
   return {
     production,
+    metricsCacheMs: e.NODE_ENV === 'test' ? 0 : 10_000,
     port: e.PORT,
     evalHooks: e.ENABLE_EVAL_HOOKS,
     publicUrl: e.PUBLIC_URL.replace(/\/+$/, ''),

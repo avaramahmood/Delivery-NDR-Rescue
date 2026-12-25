@@ -1,0 +1,44 @@
+# label (alternatives with |) then en ; hinglish ; hi ; ta. Written after training, for testing only: never train on these.
+confirm_yes ; yeah that slot is good for me ; haan chalega, fix kar dijiye ; जी यही समय ठीक रहेगा ; ஆமாங்க அந்த டைம் எனக்கு ஓகே
+confirm_no ; nope thats not what i said ; nahi ye galat hai, aisa nahi bola ; नहीं, यह सही नहीं है ; இல்லங்க இது சரியில்ல
+reschedule ; could someone bring it saturday after lunch ; shukravar dopahar ko bhijwa dena ; बुधवार की सुबह पहुँचा दीजिए ; வியாழக்கிழமை மதியம் கொண்டு வாங்க
+day_later ; shift it one day further please ; jo din bola uske agle din karo ; जो दिन रखा है उसके अगले दिन कर दो ; சொன்ன நாளுக்கு அடுத்த நாள் மாத்துங்க
+day_earlier ; can it come a day before that instead ; usse ek din pehle ho sakta hai kya ; उससे एक दिन पहले ला सकते हो क्या ; அதுக்கு ஒரு நாள் முன்னாடியே கொண்டு வர முடியுமா
+time_earlier ; same day but sooner in the morning please ; din wahi, bas thoda jaldi time pe ; उसी दिन थोड़ा जल्दी आ सकते हैं ; அதே நாள் கொஞ்சம் சீக்கிரம் வர முடியுமா
+time_later ; same day but later in the evening works better ; usi din thoda der se aana ; उसी दिन थोड़ी देर बाद का समय रखिए ; அதே நாள் கொஞ்சம் லேட்டா வாங்க
+not_that_day ; any day except thursday ; budhvar ko mat aana, us din ghar band hai ; सोमवार को मत आना, उस दिन कोई नहीं होगा ; வெள்ளிக்கிழமை மட்டும் வேண்டாம்
+postpone ; im tied up at work, some other time ; abhi meeting mein hoon, baad mein dekhte hain ; अभी व्यस्त हूँ, बाद में भेजना ; இப்போ வேலையா இருக்கேன் அப்புறம் பாக்கலாம்
+no_money ; dont have that much cash on me today ; abhi haath mein paise nahi hain ; अभी मेरे पास नकद नहीं है ; இப்போ கையில காசு இல்லங்க
+unsure ; hmm not sure yet what day suits ; samajh nahi aa raha kab bolun ; अभी कह नहीं सकता कब ठीक रहेगा ; எப்போன்னு இன்னும் தெரியலங்க
+conditional ; only if you can come before my shift starts ; agar papa ghar pe hue tabhi lana ; अगर शाम छह के बाद आ सको तो ही आना ; அம்மா வீட்ல இருந்தா மட்டும் வாங்க
+refuse ; i changed my mind, take the parcel back ; ab zarurat nahi rahi, wapas kar do ; मुझे यह सामान नहीं लेना, लौटा दो ; எனக்கு இந்த பார்சல் தேவையில்ல திருப்பி அனுப்பிடுங்க
+keep_order ; please dont send it back, i still want it ; wapas mat bhejna, mujhe saaman chahiye ; ऑर्डर वापस मत करना, मुझे चाहिए ; ரிட்டர்ன் பண்ணாதீங்க எனக்கு வேணும்
+complaint ; your rider never even rang the bell and marked it failed ; delivery wala aaya hi nahi aur jhooth likh diya ; डिलीवरी वाले ने बहुत बदतमीज़ी से बात की ; டெலிவரி ஆள் வரவே இல்ல பொய் சொல்றார்
+damaged ; the carton was torn open and the glass inside is cracked ; packet khula hua tha aur andar ka saaman toota hai ; डिब्बा फटा हुआ है और सामान टूट गया ; பெட்டி கிழிஞ்சு உள்ள பொருள் உடைஞ்சிருக்கு
+discount ; knock off fifty rupees and ill take it ; thoda kam kar do toh le lunga ; कुछ छूट मिलेगी क्या ; கொஞ்சம் விலை குறைச்சு தர முடியுமா
+prepaid ; can i settle this by upi instead of cash ; gpay se payment kar sakta hoon kya ; क्या मैं ऑनलाइन भुगतान कर सकता हूँ ; ஜிபே மூலமா பணம் கட்டலாமா
+address ; house 27, lake view road, near the water tank, 560034 ; makaan number 14, gali 3, shiv mandir ke paas, 110092 ; फ्लैट 9, गंगा अपार्टमेंट, स्टेशन रोड, 226001 ; எண் 12, காந்தி தெரு, பள்ளி அருகில், 600028
+directions ; take the second left after the bakery, blue gate ; chauraha se right lena, teesra makaan hai ; मेडिकल स्टोर के बगल वाली गली में अंदर आओ ; டீ கடை தாண்டி இடது பக்கம் திரும்புங்க
+abuse ; you useless idiots ; bewakoof log ho tum sab ; तुम सब निकम्मे और गधे हो ; முட்டாள் பசங்களா நீங்க
+opt_out ; quit texting me ; mujhe message karna band karo ; मुझे मैसेज भेजना बंद कीजिए ; எனக்கு இனிமே மெசேஜ் அனுப்பாதீங்க
+off_topic ; who won the cricket match yesterday ; aaj mausam kaisa hai ; मुझे एक चुटकुला सुनाओ ; இன்னைக்கு என்ன படம் ரிலீஸ்
+question ; do i need to show any id at the door ; kya khol ke check kar sakte hain lene se pehle ; क्या मेरी जगह पड़ोसी ले सकता है ; பார்சல பிரிச்சு பாத்துட்டு வாங்கலாமா
+status ; any idea where my parcel has reached ; mera order abhi kahan tak pahuncha ; मेरा पार्सल अभी कहाँ है ; என் பார்சல் இப்போ எங்க இருக்கு
+callback ; have someone from your team ring me ; kisi se baat karwa do phone pe ; मुझे फ़ोन कर लीजिए, बात करनी है ; எனக்கு ஒரு கால் பண்ணுங்க பேசணும்
+wrong_number ; you have the wrong person, i never ordered this ; galat number pe message kiya hai aapne ; यह किसी और का नंबर है भाई ; தப்பான நம்பருக்கு அனுப்பிட்டீங்க
+instruction ; just hand it to the security desk downstairs ; guard ko de dena, main le lunga ; दरवाज़े के बाहर रख देना ; வாட்ச்மேன் கிட்ட குடுத்துடுங்க
+wait_short ; give me ten minutes im almost home ; bas paanch minute ruko, aa raha hoon ; दस मिनट रुकिए, पहुँच रहा हूँ ; ஒரு பத்து நிமிஷம் வெயிட் பண்ணுங்க வந்துடுறேன்
+contact_trouble ; i keep calling the rider but the line is dead ; delivery boy phone hi nahi utha raha ; राइडर का फ़ोन नहीं लग रहा ; டெலிவரி பாய் போன் எடுக்க மாட்டேங்கிறார்
+already_received ; its already with me, got it this morning ; parcel toh mil gaya mujhe kal hi ; मुझे सामान मिल चुका है ; பார்சல் ஏற்கனவே கைக்கு வந்துடுச்சு
+already_paid ; the money went through when i ordered, why ask again ; maine paise pehle hi de diye the ; मैंने पहले ही भुगतान कर दिया है ; நான் ஏற்கனவே பணம் கட்டிட்டேன்
+change_number ; ring my other phone, this one is getting switched off ; mera number badal gaya hai, naya wala note karo ; मेरा दूसरा नंबर लिख लीजिए ; என் நம்பர் மாறிடுச்சு புது நம்பர் எழுதிக்கோங்க
+self_pickup ; ill come down to your hub and collect it ; main khud office aake le jaunga ; मैं खुद आपके गोदाम से उठा लूँगा ; நானே உங்க ஆபீஸ் வந்து வாங்கிக்கிறேன்
+otp_issue ; the code for delivery hasnt reached my phone ; otp aa hi nahi raha hai ; ओटीपी नहीं मिला अभी तक ; ஓடிபி இன்னும் வரல
+change_item ; can you swap it for a larger size ; iska color badal ke doosra bhej sakte ho ; इसकी जगह बड़ा साइज़ चाहिए ; இதுக்கு பதிலா வேற கலர் வேணும்
+which_order ; which package are you talking about ; kaunsa order hai ye, maine toh kai kiye hain ; यह कौन सा ऑर्डर है ; எந்த ஆர்டர் பத்தி சொல்றீங்க
+far_date ; im abroad, deliver after three weeks ; agle mahine ki 15 tareekh ko bhejna ; अगले महीने भेजिए, अभी गाँव में हूँ ; அடுத்த மாசம் கொண்டு வாங்க
+greeting ; hey good evening ; namaste ji ; नमस्कार ; வணக்கம்ங்க
+change_language ; write to me in english please ; hindi mein likho yaar ; कृपया हिंदी में बात कीजिए ; தமிழ்ல சொல்லுங்க
+repeat ; sorry didnt get that, say again ; kya bola, phir se batao ; ज़रा दोबारा बताइए, समझा नहीं ; என்ன சொன்னீங்க திரும்ப சொல்லுங்க
+legal_threat ; im taking this to consumer court ; police mein shikayat karunga tumhari ; मैं उपभोक्ता अदालत जाऊँगा ; உங்க மேல கேஸ் போடுவேன்
+price_dispute ; the app showed 499 but youre asking 799 ; website pe kam rate tha, ye zyada kyun maang rahe ho ; मैंने तो 300 का मँगवाया था, 500 क्यों ; ஆப்ல 400 தான் காட்டுச்சு நீங்க 600 கேக்குறீங்க

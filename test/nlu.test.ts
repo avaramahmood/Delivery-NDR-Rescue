@@ -218,3 +218,12 @@ test('"nahi" inside "pata nahi" / "aaj nahi" / "abhi nahi" is not a "no" to the 
   }
   assert.equal(parseMessage('nahi').no, true);
 });
+
+test('language: a Hinglish chat stays Hinglish unless the customer really switches to English', () => {
+  assert.equal(detectLanguage('us din main bahar hu', 'hinglish'), 'hinglish');
+  assert.equal(detectLanguage('gate band rehta uske', 'hinglish'), 'hinglish');
+  assert.equal(detectLanguage('please deliver it tomorrow', 'hinglish'), 'en');
+  assert.equal(detectLanguage('What is the cricket score today?', 'hinglish'), 'en');
+  assert.equal(detectLanguage('please deliver it tomorrow', 'ta'), 'en');
+  assert.equal(detectLanguage('Flat 12, Rose Apartments, MG Road', 'en'), 'en');
+});

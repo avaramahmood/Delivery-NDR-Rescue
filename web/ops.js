@@ -33,6 +33,13 @@ const OPS_REASON = {
   keeps_postponing: 'The customer keeps postponing. Four slots were offered; a person may do better.',
   wrong_number: 'The person says this is a wrong number. Check the phone number with the brand.',
   callback_requested: 'The customer asked for a phone call.',
+  customer_says_received: 'The customer says they already have the parcel, but the TMS shows it undelivered. Check with the hub before anything is booked.',
+  customer_says_paid: 'The customer says they already paid. They were told not to pay again. Check the payment.',
+  damaged_or_wrong_item: 'The customer reports a damaged, missing or wrong item.',
+  legal_threat: 'The customer mentioned legal action. A person should reply.',
+  price_dispute: 'The customer says the amount to collect is wrong. Check it with the seller.',
+  change_number: 'The customer wants a different phone number on this delivery.',
+  self_pickup: 'The customer wants to collect the parcel. Check if the hub allows it.',
 };
 const EVENT_LABEL = {
   NDR_RECEIVED: 'NDR received from TMS',
@@ -70,6 +77,24 @@ const EVENT_LABEL = {
   VOICE_CALL_FAILED: 'Voice call failed',
   VOICE_CALL_ANSWERED: 'Voice call answered',
   VOICE_INPUT: 'Customer answered on the call',
+  READER_READ: 'Message understood',
+  READER_CORRECTED: 'Desk corrected the reading',
+  COURIER_DISPUTED: "Customer disputes the courier's reason",
+  FLAGGED_FOR_DESK: 'Flagged for the desk',
+};
+
+// what our reader can decide a message means, in the desk's words
+const MEANING = {
+  confirm_yes: 'Says yes', confirm_no: 'Says no', reschedule: 'Picks a day or time', day_later: 'Wants a day later', day_earlier: 'Wants a day earlier',
+  time_earlier: 'Wants an earlier time', time_later: 'Wants a later time', not_that_day: 'That day does not suit', far_date: 'Wants a date too far ahead',
+  postpone: 'Busy right now', unsure: 'Not sure when', conditional: 'Only if someone agrees', wait_short: 'Asks to wait a few minutes',
+  refuse: 'Does not want the order', keep_order: 'Still wants the order', complaint: 'Complains about the courier', contact_trouble: "Couldn't reach the courier",
+  discount: 'Asks for money off', price_dispute: 'Says the amount is wrong', prepaid: 'Wants to pay online', no_money: 'No cash right now', already_paid: 'Already paid',
+  already_received: 'Already has the parcel', damaged: 'Item damaged or wrong', change_item: 'Wants a different item', address: 'Gives or changes the address',
+  directions: 'Explains how to get there', instruction: 'Tells the courier what to do', change_number: 'Wants another phone number', self_pickup: 'Wants to collect it',
+  status: 'Asks where it is', which_order: 'Asks which order', question: 'Asks a question', otp_issue: 'Asks about an OTP', callback: 'Wants a call or a person',
+  change_language: 'Wants another language', repeat: 'Asks to repeat', greeting: 'Says hello', off_topic: 'Off topic', abuse: 'Abusive', legal_threat: 'Threatens legal action',
+  opt_out: 'Wants messages to stop', wrong_number: 'Wrong person',
 };
 
 const S = {
@@ -126,6 +151,7 @@ function boot() {
   $('app').hidden = false;
   $('me').textContent = `${S.me.user}, ${{ viewer: 'ops head (view only)', agent: 'desk agent', admin: 'admin' }[S.me.role]}`;
   $('new-ndr').hidden = !can('agent');
+  $('corrections').hidden = !can('admin');
   for (const [v, t] of Object.entries(REASONS)) {
     $('f-reason').append(el('option', { value: v, text: t }));
     $('n-reason').append(el('option', { value: v, text: t }));
@@ -134,7 +160,7 @@ function boot() {
     $('f-lang').append(el('option', { value: v, text: t }));
     $('n-lang').append(el('option', { value: v, text: t }));
   }
-  for (const id of ['q', 'f-state', 'f-reason', 'f-lang', 'f-source', 'f-needs']) $(id).addEventListener('input', () => refresh());
+  for (const id of ['q', 'f-state', 'f-reason', 'f-lang', 'f-source', 'f-sort', 'f-needs']) $(id).addEventListener('input', () => refresh());
   const fromUrl = new URLSearchParams(location.search).get('c');
   if (fromUrl) select(fromUrl);
   refresh();
@@ -176,12 +202,13 @@ async function loadMetrics() {
     ['Rescued', m.rescued, `${m.rescuedPct}% of contacted`],
     ['Median time to resolve', fmtMin(m.medianTimeToResolveMin), `90th percentile ${fmtMin(m.p90TimeToResolveMin)}`],
     ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
-    ['Need a human', m.needsOps, `${m.optOuts} opted out`],
+    ['Courier disputed', m.courierDisputed, `${m.courierDisputedPct}% of contacted`],
+    ['Need a human', m.needsOps, m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : 'nobody waiting'],
   ];
   // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
   $('metrics').replaceChildren(
     ...cells.map(([k, v, s], i) => {
-      const tone = i === 6 ? (m.needsOps > 0 ? ' alert' : ' calm') : '';
+      const tone = i === cells.length - 1 ? (m.needsOps > 0 ? ' alert' : ' calm') : '';
       return el('div', { class: `plate${tone}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s })]);
     }),
   );
@@ -198,6 +225,7 @@ async function loadList() {
   if ($('f-lang').value) p.set('language', $('f-lang').value);
   if ($('f-source').value) p.set('source', $('f-source').value);
   if ($('f-needs').checked) p.set('needsOps', '1');
+  p.set('sort', $('f-sort').value);
   const { conversations } = await call(`/api/ops/conversations?${p}`);
   if (!changed('list', [conversations, S.selected])) return;
   const list = $('list');
@@ -348,9 +376,50 @@ async function loadDetail() {
         el('span', { class: 'meta', text: `${{ customer: 'Customer', agent: 'Bot', ops: 'Desk', system: 'System' }[m.sender]} at ${clock(m.created_at)}` }),
       ]),
     );
+    convo.lastChild.dataset.at = m.created_at;
     S.lastMsgId = m.id;
   }
+  attachReadings(d);
   renderComposer(c);
+}
+
+/** Under each customer message: what the reader made of it, and one tap to correct it. Corrections become training data. */
+function attachReadings(d) {
+  const readings = d.events.filter((e) => e.type === 'READER_READ');
+  const fixed = new Map(d.events.filter((e) => e.type === 'READER_CORRECTED').map((e) => [e.detail.reading, e.detail.intent]));
+  const bubbles = [...$('d-convo').querySelectorAll('.msg.customer')];
+  bubbles.forEach((b, i) => {
+    const next = bubbles[i + 1]?.dataset.at ?? '9';
+    const r = readings.find((e) => e.created_at >= b.dataset.at && e.created_at < next);
+    if (!r) return;
+    const state = fixed.get(r.id) ?? '';
+    if (b.dataset.reading === `${r.id}${state}`) return;
+    b.dataset.reading = `${r.id}${state}`;
+    b.querySelector('.reading')?.remove();
+    const name = (k) => MEANING[k] ?? k;
+    const line = el('div', { class: 'reading' }, [
+      el('span', { text: state ? `Corrected to: ${name(state)}` : `Read as: ${name(r.detail.intent)}, ${Math.round(r.detail.confidence * 100)}% sure${r.detail.used ? '' : ' (rules decided)'}` }),
+    ]);
+    if (can('agent') && !state) {
+      const pick = el('select', { class: 'fix', 'aria-label': 'Correct this reading' }, [
+        el('option', { value: '', text: 'Wrong?' }),
+        ...Object.entries(MEANING).filter(([k]) => k !== r.detail.intent).sort((x, y) => x[1].localeCompare(y[1])).map(([value, text]) => el('option', { value, text })),
+      ]);
+      pick.addEventListener('change', async () => {
+        if (!pick.value) return;
+        try {
+          await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/corrections`, { method: 'POST', body: { event_id: r.id, intent: pick.value } });
+          toast('Saved. The next training run will learn from this message.');
+          refresh();
+        } catch (err) {
+          pick.value = '';
+          toast(err.message, 'error');
+        }
+      });
+      line.append(pick);
+    }
+    b.append(line);
+  });
 }
 
 function renderControls(c) {
@@ -398,6 +467,13 @@ function renderComposer(c) {
     el('div', { class: 'composer-row' }, [ta, el('button', { class: 'btn btn-primary', type: 'submit', text: 'Send' })]),
     el('p', { class: 'small muted', text: 'Messages that promise refunds, discounts or free delivery are blocked.' }),
   ]);
+  const quick = el('div', { class: 'quick', 'aria-label': `Ready replies in ${LANGS[c.language] ?? c.language}` });
+  form.prepend(quick);
+  call(`/api/ops/conversations/${encodeURIComponent(c.id)}/suggestions`)
+    .then(({ suggestions }) =>
+      quick.append(...suggestions.map((s) => el('button', { type: 'button', class: 'quick-btn', title: s.english, text: s.label, onclick: () => { ta.value = s.text; ta.focus(); } }))),
+    )
+    .catch(() => quick.remove());
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = ta.value.trim();
@@ -505,6 +581,8 @@ function renderTimeline(events, writes) {
     if (e.type === 'NDR_RECEIVED') bits.push(`${REASONS[d.reason] ?? d.reason}, attempt ${d.attempt_no}${d.remark ? `: "${d.remark}"` : ''}`);
     if (d.pincode) bits.push(`pincode ${d.pincode} (${d.verdict})`);
     if (d.provider !== undefined) bits.push(d.provider ? `${d.provider}: ${d.intent?.intent} (${Math.round((d.intent?.confidence ?? 0) * 100)}%), ${d.ms} ms` : 'no provider answered');
+    if (e.type === 'READER_READ') bits.push(`${MEANING[d.intent] ?? d.intent} (${Math.round((d.confidence ?? 0) * 100)}%), ${d.ms} ms${d.used ? '' : ', rules decided'}`);
+    if (e.type === 'READER_CORRECTED') bits.push(`from "${MEANING[d.was] ?? d.was}" to "${MEANING[d.intent] ?? d.intent}"`);
     if (e.type === 'MODEL_CLASSIFIED') bits.push(`${d.intent} (${Math.round((d.confidence ?? 0) * 100)}%)${d.used ? '' : ', below the gate, not used'}`);
     if (e.type === 'SLOT_PROPOSED') bits.push(`${d.date} ${d.slot}, because ${String(d.reason).replace('_', ' ')}`);
     if (d.trigger) bits.push(`trigger: ${String(d.trigger).replace('_', ' ')}`);
@@ -580,6 +658,20 @@ $('ndr-form').addEventListener('submit', async (e) => {
   }
 });
 
+async function download(path, name) {
+  try {
+    const r = await fetch(path, { headers: { authorization: `Bearer ${S.token}` } });
+    if (!r.ok) throw new Error(`the server answered ${r.status}`);
+    const a = el('a', { href: URL.createObjectURL(await r.blob()), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (err) {
+    toast(`Couldn't download: ${err.message}`, 'error');
+  }
+}
+$('export').addEventListener('click', () => download('/api/ops/export.csv', 'ndr-cases.csv'));
+$('corrections').addEventListener('click', () => download('/api/ops/corrections.jsonl', 'corrections.jsonl'));
+
 $('health').addEventListener('click', async () => {
   $('dlg-health').showModal();
   const body = $('health-body');
@@ -592,6 +684,7 @@ $('health').addEventListener('click', async () => {
         el('dt', { text: 'TMS responses' }), el('dd', { text: Object.entries(h.tms.byStatus).map(([k, v]) => `${k === '0' ? 'network error' : k}: ${v}`).join(', ') || 'none yet' }),
         el('dt', { text: 'Writes' }), el('dd', { text: `${Object.entries(h.writes).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}; ${h.unconfirmedWrites} waiting for confirmation` }),
         el('dt', { text: 'Language model' }), el('dd', { text: h.config.llmProviders.length ? h.config.llmProviders.join(', then ') : 'off (rules only)' }),
+        el('dt', { text: 'Message reader' }), el('dd', { text: h.config.reader ? `our own model, ${h.config.reader.labels} meanings, running on this server (${h.config.memoryMb} MB in use)` : 'off: rules and the small model only' }),
         el('dt', { text: 'Intent model' }), el('dd', { text: h.config.intentModel ? `loaded, ${Math.round((h.config.intentModel.goldTestAccuracy ?? 0) * 100)}% on held-out sample conversations` : 'not loaded' }),
         el('dt', { text: 'Voice calls' }), el('dd', { text: h.config.voiceCalls ? 'on (Twilio)' : 'off (set TWILIO_* to enable)' }),
         el('dt', { text: 'Reminder' }), el('dd', { text: `after ${h.config.reminderAfterMin} min, hand-off ${h.config.handoffAfterMin} min later` }),

@@ -312,6 +312,96 @@ export const T = {
     hi: 'हमारी डिलीवरी टीम का एक सदस्य इस चैट में जुड़ गया है।',
     ta: 'எங்கள் டெலிவரி குழுவைச் சேர்ந்த ஒருவர் இந்த உரையாடலில் இணைந்துள்ளார்.',
   },
+  hello: {
+    en: "Hi! I'm here to help with your {brand} delivery.",
+    hinglish: "Namaste! Main aapki {brand} delivery mein madad ke liye hoon.",
+    hi: "नमस्ते! मैं आपकी {brand} डिलीवरी में मदद के लिए हूँ।",
+    ta: "வணக்கம்! உங்கள் {brand} டெலிவரிக்கு உதவ இருக்கிறேன்.",
+  },
+  complaint_ack: {
+    en: "I'm sorry about that. I've recorded what you told me so our team can check it with the courier.",
+    hinglish: "Iske liye maafi chahte hain. Aapki baat note kar li hai, hamari team courier se iski jaanch karegi.",
+    hi: "इसके लिए हमें खेद है। आपकी बात दर्ज कर ली है, हमारी टीम कूरियर से इसकी जाँच करेगी।",
+    ta: "இதற்கு வருந்துகிறோம். நீங்கள் சொன்னதைப் பதிவு செய்துள்ளேன், எங்கள் குழு கூரியரிடம் விசாரிக்கும்.",
+  },
+  received_ack: {
+    en: "Thanks for telling me. Our records still show it as not delivered, so a member of our team will check this. You don't need to do anything.",
+    hinglish: "Batane ke liye shukriya. Hamare record mein ye abhi bhi undelivered hai, isliye hamari team ise check karegi. Aapko kuch karne ki zarurat nahi.",
+    hi: "बताने के लिए धन्यवाद। हमारे रिकॉर्ड में यह अभी भी डिलीवर नहीं दिख रहा, इसलिए हमारी टीम इसकी जाँच करेगी। आपको कुछ करने की ज़रूरत नहीं है।",
+    ta: "சொன்னதற்கு நன்றி. எங்கள் பதிவில் இது இன்னும் டெலிவரி ஆகவில்லை என்றே உள்ளது, எங்கள் குழு சரிபார்க்கும். நீங்கள் எதுவும் செய்ய வேண்டாம்.",
+  },
+  paid_ack: {
+    en: "Thanks for telling me. Please don't pay again for now. A member of our team will check your payment and reply here.",
+    hinglish: "Batane ke liye shukriya. Abhi dobara payment mat kijiye. Hamari team aapka payment check karke yahan reply karegi.",
+    hi: "बताने के लिए धन्यवाद। अभी दोबारा भुगतान मत कीजिए। हमारी टीम आपका भुगतान जाँचकर यहाँ जवाब देगी।",
+    ta: "சொன்னதற்கு நன்றி. இப்போது மீண்டும் பணம் செலுத்த வேண்டாம். எங்கள் குழு உங்கள் கட்டணத்தைச் சரிபார்த்து இங்கே பதிலளிக்கும்.",
+  },
+  damaged_ack: {
+    en: "I'm sorry about that. A member of our team will look into the problem with the item and reply here.",
+    hinglish: "Iske liye maafi chahte hain. Hamari team item ki is samasya ko dekhegi aur yahan reply karegi.",
+    hi: "इसके लिए हमें खेद है। हमारी टीम सामान की इस समस्या को देखेगी और यहाँ जवाब देगी।",
+    ta: "இதற்கு வருந்துகிறோம். பொருளில் உள்ள பிரச்சினையை எங்கள் குழு பார்த்து இங்கே பதிலளிக்கும்.",
+  },
+  legal_ack: {
+    en: "I'm sorry it has come to this. I'm passing it to a member of our team now. You can also reach them at {ops}.",
+    hinglish: "Is pareshani ke liye maafi chahte hain. Main ise abhi hamari team ko de raha hoon. Aap {ops} par bhi baat kar sakte hain.",
+    hi: "इस परेशानी के लिए हमें खेद है। मैं इसे अभी हमारी टीम को दे रहा हूँ। आप {ops} पर भी बात कर सकते हैं।",
+    ta: "இந்தச் சிரமத்திற்கு வருந்துகிறோம். இதை இப்போதே எங்கள் குழுவிடம் ஒப்படைக்கிறேன். {ops} என்ற எண்ணிலும் தொடர்பு கொள்ளலாம்.",
+  },
+  price_info: {
+    en: "Our record shows ₹{amount} for this order. If that looks wrong, our team will check it with the seller.",
+    hinglish: "Hamare record mein is order ka amount ₹{amount} hai. Agar ye galat hai toh hamari team seller se check karegi.",
+    hi: "हमारे रिकॉर्ड में इस ऑर्डर की राशि ₹{amount} है। अगर यह गलत है तो हमारी टीम विक्रेता से जाँच करेगी।",
+    ta: "எங்கள் பதிவில் இந்த ஆர்டரின் தொகை ₹{amount}. இது தவறாக இருந்தால், எங்கள் குழு விற்பனையாளரிடம் சரிபார்க்கும்.",
+  },
+  number_ack: {
+    en: "Noted. Our team will update the contact number for this delivery.",
+    hinglish: "Note kar liya. Hamari team is delivery ka contact number update karegi.",
+    hi: "दर्ज कर लिया। हमारी टीम इस डिलीवरी का संपर्क नंबर अपडेट करेगी।",
+    ta: "குறித்துக்கொண்டேன். இந்த டெலிவரிக்கான தொடர்பு எண்ணை எங்கள் குழு புதுப்பிக்கும்.",
+  },
+  item_fixed: {
+    en: "I can't change the item, size or colour here. Please ask {brand} about that. I can arrange the delivery or a return.",
+    hinglish: "Main yahan item, size ya colour nahi badal sakta. Iske liye {brand} se baat karein. Main delivery ya return arrange kar sakta hoon.",
+    hi: "मैं यहाँ सामान, साइज़ या रंग नहीं बदल सकता। इसके लिए कृपया {brand} से बात करें। मैं डिलीवरी या वापसी की व्यवस्था कर सकता हूँ।",
+    ta: "பொருள், அளவு அல்லது நிறத்தை இங்கே மாற்ற முடியாது. அதற்கு {brand}-ஐத் தொடர்பு கொள்ளுங்கள். டெலிவரி அல்லது ரிட்டர்ன் ஏற்பாடு செய்ய முடியும்.",
+  },
+  pickup_ack: {
+    en: "I can't confirm a pickup here. Our team will check if it's possible and tell you. Or we can bring it to you.",
+    hinglish: "Main yahan pickup confirm nahi kar sakta. Hamari team check karke batayegi. Ya hum ise aap tak pahuncha sakte hain.",
+    hi: "मैं यहाँ पिकअप की पुष्टि नहीं कर सकता। हमारी टीम जाँचकर बताएगी। या हम इसे आप तक पहुँचा सकते हैं।",
+    ta: "நேரில் எடுத்துச் செல்வதை இங்கே உறுதிசெய்ய முடியாது. எங்கள் குழு சரிபார்த்துச் சொல்லும். அல்லது நாங்களே கொண்டு வரலாம்.",
+  },
+  otp_info: {
+    en: "Please never share an OTP or password in this chat. Give a delivery code only to the courier at your door, once you have the parcel.",
+    hinglish: "Kripya is chat mein OTP ya password kabhi na bhejein. Delivery code sirf darwaze par courier ko dein, parcel milne ke baad.",
+    hi: "कृपया इस चैट में OTP या पासवर्ड कभी न भेजें। डिलीवरी कोड सिर्फ़ दरवाज़े पर कूरियर को दें, पार्सल मिलने के बाद।",
+    ta: "இந்த உரையாடலில் OTP அல்லது கடவுச்சொல்லை ஒருபோதும் பகிர வேண்டாம். பார்சல் கிடைத்த பிறகு, வாசலில் கூரியரிடம் மட்டும் டெலிவரி குறியீட்டைச் சொல்லுங்கள்.",
+  },
+  order_info: {
+    en: "This is Dellivery, the courier for your {brand} order: {item}, ₹{amount}.",
+    hinglish: "Ye Dellivery hai, aapke {brand} order ka courier: {item}, ₹{amount}.",
+    hi: "यह Dellivery है, आपके {brand} ऑर्डर का कूरियर: {item}, ₹{amount}।",
+    ta: "இது Dellivery, உங்கள் {brand} ஆர்டரின் கூரியர்: {item}, ₹{amount}.",
+  },
+  courier_left: {
+    en: "The courier has already moved on, so I'll arrange another visit.",
+    hinglish: "Courier wahan se nikal chuka hai, isliye main dobara visit arrange karta hoon.",
+    hi: "कूरियर वहाँ से निकल चुका है, इसलिए मैं दोबारा आने की व्यवस्था करता हूँ।",
+    ta: "கூரியர் ஏற்கனவே கிளம்பிவிட்டார், அதனால் மீண்டும் வர ஏற்பாடு செய்கிறேன்.",
+  },
+  slot_first: {
+    en: "Morning is our earliest delivery time.",
+    hinglish: "Subah hamara sabse pehla delivery time hai.",
+    hi: "सुबह हमारा सबसे पहला डिलीवरी समय है।",
+    ta: "காலை தான் எங்களின் முதல் டெலிவரி நேரம்.",
+  },
+  slot_last: {
+    en: "Evening is our latest delivery time.",
+    hinglish: "Shaam hamara sabse aakhri delivery time hai.",
+    hi: "शाम हमारा सबसे आख़िरी डिलीवरी समय है।",
+    ta: "மாலை தான் எங்களின் கடைசி டெலிவரி நேரம்.",
+  },
 } satisfies Record<string, Table>;
 
 export type TemplateKey = keyof typeof T;

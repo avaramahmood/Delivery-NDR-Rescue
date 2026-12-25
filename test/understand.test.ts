@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Store } from '../src/store.ts';
+import { WriteExecutor } from '../src/tms/writer.ts';
+import { Agent } from '../src/agent/engine.ts';
+import { BrandRegistry } from '../src/brands.ts';
+import { fuse, isPlainReply, languageAsked } from '../src/agent/understand.ts';
+import { WordPiece, Reader, type Reading } from '../src/agent/reader.ts';
+import { parseMessage } from '../src/agent/nlu.ts';
+import { FakeTms } from './support/fakeTms.ts';
+
+const says = (intent: string, confidence = 0.95): Reading => ({ intent, confidence, ranked: [[intent, confidence]] });
+const now = () => new Date('2026-12-28T04:30:00Z'); // Monday 10:00 IST
+
+async function chat(reason: string, readings: Record<string, Reading | Error>) {
+  const store = await Store.open(':memory:', { now });
+  const tms = new FakeTms({ now });
+  const reader = {
+    read: async (t: string) => {
+      const r = readings[t] ?? says('confirm_yes', 0.1);
+      if (r instanceof Error) throw r;
+      return r;
+    },
+  };
+  const agent = new Agent({ store, writer: new WriteExecutor(store), tmsFor: () => tms, now, brands: BrandRegistry.load(), reader, config: { reminderAfterMs: 9e5, handoffAfterMs: 18e5, optOutScope: 'shipment', opsContact: '1800' } });
+  const ndr = tms.addNdr({ reason_code: reason, customer: { name: 'A', phone: '9876543210', preferred_language: 'en' } });
+  const id = (await agent.startByAwb(ndr.awb, tms.apiKey, 'eval')).conversation.id;
+  return {
+    say: async (t: string) => (await agent.handleCustomerMessage(id, t)).join('\n'),
+    conv: async () => (await store.getConversation(id))!,
+    shipment: () => tms.shipments.get(ndr.awb)!,
+    writes: () => tms.writeCalls.length,
+  };
+}
+
+test('fuse: an unsure reader never overrides the rules', () => {
+  const p = parseMessage('tomorrow evening');
+  assert.equal(fuse(p, says('refuse', 0.7)), p);
+});
+
+test('fuse: rules keep the facts when the reader sets the meaning', () => {
+  const q = fuse(parseMessage("don't cancel, bring it tomorrow evening"), says('keep_order'));
+  assert.equal(q.refuse, false);
+  assert.equal(q.dayOffset, 1);
+  assert.equal(q.slot, 'evening');
+});
+
+test('fuse: a reader yes cannot override a rule no, a condition or a question', () => {
+  for (const t of ['no', 'only if my husband agrees', 'is that ok?']) assert.equal(fuse(parseMessage(t), says('confirm_yes', 0.99)).yes, parseMessage(t).yes && !parseMessage(t).conditional, t);
+  assert.equal(fuse(parseMessage('mm'), says('confirm_yes', 0.85)).yes, false, 'below 90% is not a yes');
+});
+
+test('fuse: STOP from the rules always wins; abuse is not turned into an opt-out', () => {
+  assert.equal(fuse(parseMessage('STOP'), says('confirm_yes', 0.99)).optOut, true);
+  assert.equal(fuse(parseMessage('you useless idiots'), says('opt_out', 0.99)).optOut, false);
+});
+
+test('plain replies skip the reader; a language request is recognised', () => {
+  assert.ok(isPlainReply('YES') && isPlainReply(' हाँ ') && !isPlainReply('yes but not tomorrow'));
+  assert.equal(languageAsked('tamil la pesunga'), 'ta');
+  assert.equal(languageAsked('please talk in English'), 'en');
+  assert.equal(languageAsked('kal aana'), null);
+});
+
+test('customer already has the parcel: no booking, a person checks', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', { 'i got it yesterday only': says('already_received') });
+  assert.match(await c.say('i got it yesterday only'), /check this/);
+  assert.equal((await c.conv()).ops_reason, 'customer_says_received');
+  assert.equal(c.writes(), 0);
+});
+
+test('already paid: told not to pay again, handed to a person', async () => {
+  const c = await chat('COD_NOT_READY', { 'payment is done from my side': says('already_paid') });
+  assert.match(await c.say('payment is done from my side'), /don't pay again/);
+  assert.equal((await c.conv()).needs_ops, 1);
+});
+
+test('a side question keeps the offer open: the next yes still books it once', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', { 'what is in it': says('which_order') });
+  await c.say('tomorrow evening');
+  const r = await c.say('what is in it');
+  assert.match(r, /₹/);
+  assert.match(r, /Tue, 29 Dec, evening/);
+  await c.say('yes');
+  assert.deepEqual([c.shipment().next_attempt?.date, c.shipment().next_attempt?.slot, c.writes()], ['2026-12-29', 'evening', 1]);
+});
+
+test('"that day does not work" moves the offer and does not book the old one', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', { 'i have a wedding then': says('not_that_day') });
+  await c.say('tomorrow morning');
+  assert.match(await c.say('i have a wedding then'), /Wed, 30 Dec, morning/);
+  assert.equal(c.writes(), 0);
+});
+
+test('no later than evening: says so and keeps the offer', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', { 'even later': says('time_later') });
+  await c.say('tomorrow evening');
+  assert.match(await c.say('even later'), /latest delivery time[\s\S]*Tue, 29 Dec, evening/);
+});
+
+test('return: "no, I don\'t want it" at the final check returns it; keeping it cancels the return', async () => {
+  const a = await chat('CUSTOMER_REFUSED', { "no, i don't want it": says('refuse') });
+  await a.say('RETURN');
+  await a.say("no, i don't want it");
+  assert.equal(a.shipment().status, 'RTO_CONFIRMED');
+  const b = await chat('CUSTOMER_REFUSED', { 'wait, keep it': says('keep_order') });
+  await b.say('RETURN');
+  await b.say('wait, keep it');
+  await b.say('yes');
+  assert.notEqual(b.shipment().status, 'RTO_CONFIRMED');
+  assert.equal(b.writes(), 0);
+});
+
+test('after an address fix the customer can still pick a slot', async () => {
+  const c = await chat('ADDRESS_ISSUE', {});
+  await c.say('House 7, Lake Street, opposite City Hospital, pincode 400050');
+  await c.say('yes');
+  await c.say('come tomorrow morning');
+  await c.say('yes');
+  assert.equal(c.shipment().next_attempt?.date, '2026-12-29');
+  assert.equal(c.shipment().address.pincode, '400050');
+});
+
+test('a second booking for the same failed delivery still goes to a person', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', {});
+  await c.say('tomorrow morning');
+  await c.say('yes');
+  await c.say('make it wednesday evening');
+  assert.equal(c.writes(), 1);
+  assert.equal((await c.conv()).ops_reason, 'change_after_resolution');
+});
+
+test('a broken reader does not break the chat', async () => {
+  const c = await chat('CUSTOMER_NOT_REACHABLE', { 'tomorrow evening': new Error('boom') });
+  assert.match(await c.say('tomorrow evening'), /Tue, 29 Dec, evening/);
+});
+
+test('tokenizer: longest pieces first, punctuation apart, unknown words marked', () => {
+  const vocab = Object.fromEntries(['[PAD]', '[UNK]', '[CLS]', '[SEP]', 'kal', 'aa', '##na', '!', '?'].map((t, i) => [t, i]));
+  const tok = new WordPiece({ model: { vocab } });
+  assert.deepEqual(tok.encode('kal aana!'), [2, 4, 5, 6, 7, 3]);
+  assert.deepEqual(tok.encode('xyz ?'), [2, 1, 8, 3]);
+});
+
+test('missing model files: no reader, no crash', async () => {
+  assert.equal(await Reader.load('does/not/exist'), null);
+});

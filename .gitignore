@@ -10,3 +10,4 @@ web/.vercel/
 *.pem
 *.key
 .oci/
+models/

@@ -15,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/smoke-live.ts",
     "gen-data": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/gen-intent-data.ts",
-    "train": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/train-intent.ts"
+    "train": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/train-intent.ts",
+    "model": "node scripts/fetch-model.mjs",
+    "chats": "node --disable-warning=ExperimentalWarning scripts/chats.ts practice"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
@@ -26,5 +28,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2"
+  },
+  "optionalDependencies": {
+    "onnxruntime-node": "^1.31.1"
   }
 }

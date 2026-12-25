@@ -3,6 +3,7 @@
 // opt_outs, kv.
 // Silent failure: pointing production at a local file. Render's disk is wiped on deploy, and with it every
 // conversation and the write ledger that prevents double reschedules. config.ts refuses to start that way in production.
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { createClient, type Client, type InArgs } from '@libsql/client';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -101,6 +102,9 @@ CREATE TABLE IF NOT EXISTS conversations (
 );
 CREATE INDEX IF NOT EXISTS conv_tenant_ndr ON conversations(tenant_id, ndr_id);
 CREATE INDEX IF NOT EXISTS conv_state ON conversations(state);
+CREATE INDEX IF NOT EXISTS conv_updated ON conversations(updated_at);
+CREATE INDEX IF NOT EXISTS conv_needs ON conversations(needs_ops, updated_at);
+CREATE INDEX IF NOT EXISTS conv_tenant_key ON conversations(tenant_key);
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL, sender TEXT NOT NULL,
   text TEXT NOT NULL, created_at TEXT NOT NULL
@@ -112,6 +116,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS ev_awb ON events(awb, id);
 CREATE INDEX IF NOT EXISTS ev_conv ON events(conversation_id, id);
+CREATE INDEX IF NOT EXISTS ev_type ON events(type, conversation_id);
 CREATE TABLE IF NOT EXISTS writes (
   key TEXT PRIMARY KEY, conversation_id TEXT, awb TEXT NOT NULL, ndr_id TEXT NOT NULL, action TEXT NOT NULL,
   payload TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -123,6 +128,32 @@ CREATE INDEX IF NOT EXISTS writes_status ON writes(status);
 CREATE TABLE IF NOT EXISTS opt_outs (scope_key TEXT PRIMARY KEY, awb TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `;
+
+/** Encrypts courier-system keys before they reach the database (AES-256-GCM, key derived from SESSION_SECRET). */
+class Vault {
+  private readonly key: Buffer | null;
+  constructor(secret: string | undefined) {
+    this.key = secret ? createHash('sha256').update(`ndr-tenant-key:${secret}`).digest() : null;
+  }
+  get enabled(): boolean {
+    return !!this.key;
+  }
+  seal(plain: string): string {
+    if (!this.key || plain.startsWith('enc1:')) return plain;
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', this.key, iv);
+    const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+    return `enc1:${Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url')}`;
+  }
+  open(stored: string): string {
+    if (!stored.startsWith('enc1:')) return stored;
+    if (!this.key) throw new Error('tenant key is encrypted but SESSION_SECRET is not set');
+    const raw = Buffer.from(stored.slice(5), 'base64url');
+    const d = createDecipheriv('aes-256-gcm', this.key, raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+  }
+}
 
 type Row = Record<string, unknown>;
 type Param = string | number | null;
@@ -152,6 +183,8 @@ export type ConversationFilter = {
   language?: string;
   source?: string;
   needsOps?: boolean;
+  /** longest-waiting cases that need a person first, then the newest */
+  urgentFirst?: boolean;
   q?: string;
   limit?: number;
 };
@@ -159,18 +192,36 @@ export type ConversationFilter = {
 export class Store {
   readonly client: Client;
   private readonly now: () => Date;
+  private readonly vault: Vault;
 
-  private constructor(client: Client, now: () => Date) {
+  private constructor(client: Client, now: () => Date, vault: Vault) {
     this.client = client;
     this.now = now;
+    this.vault = vault;
   }
 
   /** url: 'libsql://...' (Turso), 'file:./data/ndr.db', or ':memory:' */
-  static async open(url: string, opts: { authToken?: string; now?: () => Date } = {}): Promise<Store> {
+  static async open(url: string, opts: { authToken?: string; now?: () => Date; secret?: string } = {}): Promise<Store> {
     if (url.startsWith('file:')) mkdirSync(dirname(url.slice(5)), { recursive: true });
     const client = createClient({ url, authToken: opts.authToken });
     await client.executeMultiple(SCHEMA);
-    return new Store(client, opts.now ?? (() => new Date()));
+    const store = new Store(client, opts.now ?? (() => new Date()), new Vault(opts.secret));
+    await store.sealOldKeys();
+    return store;
+  }
+
+  /** Rows written before keys were encrypted: seal them once at startup. */
+  private async sealOldKeys(): Promise<void> {
+    if (!this.vault.enabled) return;
+    for (const r of await this.rows(`SELECT DISTINCT tenant_key FROM conversations WHERE tenant_key < 'enc1:' OR tenant_key >= 'enc1;'`)) {
+      await this.client.execute({ sql: 'UPDATE conversations SET tenant_key = ? WHERE tenant_key = ?', args: [this.vault.seal(String(r.tenant_key)), String(r.tenant_key)] });
+    }
+  }
+
+  private opened<T>(row: T): T {
+    const r = row as { tenant_key?: string };
+    if (r?.tenant_key) r.tenant_key = this.vault.open(r.tenant_key);
+    return row;
   }
 
   private ts(): string {
@@ -193,7 +244,7 @@ export class Store {
   // ------------------------------------------------------------ conversations
 
   async createConversation(c: Omit<Conversation, 'created_at' | 'updated_at'>): Promise<Conversation> {
-    const row = { ...c, created_at: this.ts(), updated_at: this.ts() };
+    const row = { ...c, tenant_key: this.vault.seal(c.tenant_key), created_at: this.ts(), updated_at: this.ts() };
     const cols = Object.keys(row);
     await this.client.execute({
       sql: `INSERT INTO conversations (${cols.join(',')}) VALUES (${cols.map((k) => `:${k}`).join(',')})`,
@@ -203,7 +254,7 @@ export class Store {
   }
 
   getConversation(id: string): Promise<Conversation | undefined> {
-    return this.one<Conversation>('SELECT * FROM conversations WHERE id = ?', [id]);
+    return this.one<Conversation>('SELECT * FROM conversations WHERE id = ?', [id]).then((c) => this.opened(c));
   }
 
   async updateConversation(id: string, patch: Partial<Conversation>): Promise<Conversation> {
@@ -234,21 +285,24 @@ export class Store {
     }
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
     return this.many<Conversation>(
-      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC LIMIT ${limit}`,
+      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${f.urgentFirst ? 'needs_ops DESC, CASE WHEN needs_ops = 1 THEN updated_at END ASC, ' : ''}updated_at DESC LIMIT ${limit}`,
       args,
     );
   }
 
   findConversationByNdr(tenantId: string, ndrId: string): Promise<Conversation | undefined> {
-    return this.one<Conversation>('SELECT * FROM conversations WHERE tenant_id = ? AND ndr_id = ? ORDER BY created_at DESC LIMIT 1', [tenantId, ndrId]);
+    return this.one<Conversation>('SELECT * FROM conversations WHERE tenant_id = ? AND ndr_id = ? ORDER BY created_at DESC LIMIT 1', [tenantId, ndrId]).then((c) => this.opened(c));
   }
 
   conversationsInStates(states: ConvState[]): Promise<Conversation[]> {
-    return this.many<Conversation>(`SELECT * FROM conversations WHERE state IN (${states.map(() => '?').join(',')})`, states);
+    return this.many<Conversation>(`SELECT * FROM conversations WHERE state IN (${states.map(() => '?').join(',')})`, states).then((cs) => cs.map((c) => this.opened(c)));
   }
 
   allConversations(): Promise<Conversation[]> {
-    return this.many<Conversation>('SELECT * FROM conversations');
+    // metrics only: no NDR payload, no keys
+    return this.many<Conversation>(
+      'SELECT id, source, awb, brand, reason_code, city, language, state, mode, outcome, needs_ops, ops_reason, llm_calls, llm_cost_inr, created_at, contacted_at, first_reply_at, resolved_at, updated_at FROM conversations',
+    );
   }
 
   // ------------------------------------------------------------ messages
@@ -286,6 +340,14 @@ export class Store {
     return by.awb
       ? this.many<EventRow>('SELECT * FROM events WHERE awb = ? ORDER BY id', [by.awb])
       : this.many<EventRow>('SELECT * FROM events WHERE conversation_id = ? ORDER BY id', [by.conversationId ?? '']);
+  }
+
+  getEvent(id: number): Promise<EventRow | undefined> {
+    return this.one<EventRow>('SELECT * FROM events WHERE id = ?', [id]);
+  }
+
+  eventsOfType(type: string, limit = 5000): Promise<EventRow[]> {
+    return this.many<EventRow>('SELECT * FROM events WHERE type = ? ORDER BY id DESC LIMIT ?', [type, limit]);
   }
 
   // ------------------------------------------------------------ writes (idempotency ledger)

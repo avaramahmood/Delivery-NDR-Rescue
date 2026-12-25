@@ -1,0 +1,35 @@
+@wd en: monday | tuesday | wednesday | thursday | friday | saturday | tomorrow | today | day after tomorrow | the 28th | mon | thurs | fri
+@wd hinglish: somvar | mangalvar | budhvar | guruvar | shukravar | shaniwar | kal | aaj | parso | monday | friday | 28 tareekh
+@wd hi: सोमवार | मंगलवार | बुधवार | गुरुवार | शुक्रवार | शनिवार | कल | आज | परसों
+@wd ta: திங்கட்கிழமை | செவ்வாய்க்கிழமை | புதன்கிழமை | வியாழக்கிழமை | வெள்ளிக்கிழமை | சனிக்கிழமை | நாளைக்கு | இன்னைக்கு
+@wr ta: naalaiku | innaiku | thingal | velli | sani | budhan | friday | monday | naalai
+@doing en: working | driving | in a meeting | at the office | in class | busy | very busy | occupied | travelling | with a client | at the doctor | cooking | on another call | tied up | stuck at work
+@pxa en: 299 | 350 | 499 | 650 | 899 | 1200
+@pxa hinglish: 299 | 350 | 499 | 650 | 899 | 1200
+@pxa hi: 299 | 350 | 499 | 650 | 899
+@pxa ta: 299 | 350 | 499 | 650 | 899
+@pxb en: 399 | 550 | 799 | 999 | 1500
+@pxb hinglish: 399 | 550 | 799 | 999 | 1500
+@pxb hi: 399 | 550 | 799 | 999
+@pxb ta: 399 | 550 | 799 | 999
+
+# not_that_day
+en: not {wd} | not on {wd} | {wd} is not possible | {wd} doesnt work for me | anything except {wd} | any day but {wd} | dont come on {wd} | dont come {wd} | im not home {wd} | im away {wd} | yes but not {wd} | ok but {wd} wont work | {wd} no | cant do {wd} | {wd} nobody will be there | fine, just not {wd}
+hinglish: {wd} nahi | {wd} ko nahi | {wd} mat aana | {wd} ko mat aao | {wd} chhod ke koi din | {wd} ko ghar pe nahi hu | haan par {wd} nahi | haan lekin {wd} ko nahi | {wd} possible nahi | {wd} ko koi nahi hoga | theek hai, bas {wd} nahi
+hi: {wd} नहीं | {wd} को नहीं | {wd} मत आना | {wd} को मत आइए | {wd} छोड़कर | {wd} को घर पर नहीं हूँ | हाँ लेकिन {wd} नहीं | {wd} को कोई नहीं मिलेगा | {wd} को संभव नहीं
+ta: {wd} வேண்டாம் | {wd} முடியாது | {wd} வராதீங்க | {wd} வீட்ல இருக்க மாட்டேன் | {wd} தவிர எப்போ வேணும்னாலும் | சரி ஆனா {wd} வேண்டாம் | {wd} யாரும் இருக்க மாட்டாங்க | {wr} vendam | {wr} varadheenga | {wr} mudiyathu | {wr} veetla iruka maaten | ok aana {wr} vendam
+
+# postpone
+en: i am {doing} | i'm {doing} | im {doing} now | {doing} right now | {doing}, later please | i am {doing}, some other time | cant now, {doing}
+
+# reschedule
+en: {wd} only | {wd} works | {wd} is fine | come on {wd} | not today, {wd}
+hinglish: {wd} ko aana | {wd} theek hai | {wd} hi aana | sirf {wd} ko
+hi: {wd} को आना | {wd} ठीक है | {wd} को ही आइए
+ta: {wd} வாங்க | {wd} ஓகே | {wr} vaanga | {wr} ok | {wd} மட்டும் வாங்க
+
+# price_dispute
+en: it was {pxa} not {pxb} | why {pxb} when it was {pxa} | i ordered for {pxa}, why {pxb} | {pxa} on the app, {pxb} here
+hinglish: {pxa} ka tha, {pxb} kyun | app pe {pxa} tha | {pxa} ka order {pxb} kaise
+hi: {pxa} का था {pxb} क्यों | मैंने {pxa} का मँगवाया, {pxb} कैसे | ऐप पर {pxa} था
+ta: {pxa} தான் ஏன் {pxb} | ஆப்ல {pxa} இருந்துச்சு | {pxa} ku order panna {pxb} kekareenga

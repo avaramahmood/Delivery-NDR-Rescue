@@ -1,0 +1,33 @@
+# Clock: Monday 10:00 IST. 1 = Tuesday, 2 = Wednesday, 3 = Thursday. Handwritten, messy on purpose.
+CUSTOMER_NOT_REACHABLE | hinglish | arre main office mein tha yaar, delivery wale ne call hi nahi kiya // kal shaam ko aao ab // haan pakka | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | en | nobody came! i was home all day // ok fine send him tomorrow morning // yep | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | en | tomorrow evening // actually can you make it a bit earlier in the day // yes that works | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | hinglish | kal subah // ek din baad kar do // haan theek hai | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | hi | कल सुबह // उस दिन मैं बाहर हूँ // हाँ ठीक है | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | en | who is this? // which order? // ok tomorrow afternoon // yes | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | hinglish | bhai 10 min ruko aa raha hu // achha // kal dopahar // haan | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | en | Wed morning, leave it with the security guard if I'm not there // yes please | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | en | i want my parcel dont cancel it // tomorrow night // yes | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | en | i already got the parcel yesterday | handoff
+CUSTOMER_NOT_REACHABLE | ta | நான் வீட்டில் இல்லை // நாளை மாலை வாங்க // ஆமா | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | ta | naalaiku kaalaiyila vaanga // seri | reattempt 1 morning
+FUTURE_DELIVERY_REQUESTED | en | next month please // hmm ok then thursday evening // correct | reattempt 3 evening
+FUTURE_DELIVERY_REQUESTED | hinglish | shaadi mein busy hu 2 din // parso shaam final // ha | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | hi | अभी शहर से बाहर हूँ // बुधवार दोपहर को भेज दीजिए // जी हाँ | reattempt 2 afternoon
+FUTURE_DELIVERY_REQUESTED | en | tomorrow, but only if my wife is home, let me check // ok she is home, tomorrow afternoon // yes | reattempt 1 afternoon
+CUSTOMER_REFUSED | en | i dont want it anymore, found it cheaper in the shop // yes return it | rto
+CUSTOMER_REFUSED | hinglish | nahi chahiye // ruko, cancel mat karo, le lunga // kal subah // haan | reattempt 1 morning
+CUSTOMER_REFUSED | hi | मैंने मना नहीं किया था, डिलीवरी बॉय झूठ बोल रहा है // कल शाम को भेजो // हाँ | reattempt 1 evening
+CUSTOMER_REFUSED | en | i never refused! your guy did not even come // tomorrow morning // yes | reattempt 1 morning
+CUSTOMER_REFUSED | en | box was open and damaged so i sent it back | handoff
+CUSTOMER_REFUSED | hinglish | mehnga hai yaar thoda kam karo | none
+COD_NOT_READY | en | no cash right now // can i gpay? // yes | prepaid
+COD_NOT_READY | hinglish | paise nahi the ghar pe // online kar dunga link bhejo // haan bhejo | prepaid
+COD_NOT_READY | en | will arrange cash, come tomorrow evening // yes | reattempt 1 evening
+COD_NOT_READY | en | i already paid online for this!! why cod? | handoff
+COD_NOT_READY | ta | இப்போ காசு இல்ல // நாளைக்கு காலை காசு ரெடியா இருக்கும் வாங்க // ஆம் | reattempt 1 morning
+ADDRESS_ISSUE | en | the address is right only, your delivery boy didnt search properly // Flat 4B, Rose Villa, 5th Main Road // near Apollo Pharmacy // 560038 // yes | address Flat 4B, Rose Villa, 5th Main Road;Apollo Pharmacy;560038
+ADDRESS_ISSUE | hinglish | ghar shift ho gaya hai // House 22, Gandhi Nagar, SBI bank ke paas // 226010 // haan sahi hai | address House 22, Gandhi Nagar;SBI bank;226010
+ADDRESS_ISSUE | en | 12 MG Road, near metro station, 411021 // oh wait pincode is 411014 // yes | address 12 MG Road;metro station;411014
+ADDRESS_ISSUE | en | House 7, Lake Street, opposite City Hospital, pincode 400050 // yes // also please come tomorrow morning // yes | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | en | talk to a real person please | handoff

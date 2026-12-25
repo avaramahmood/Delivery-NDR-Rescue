@@ -5,7 +5,7 @@
 //   /api/cron/tick  background work for the free-tier host (reminders, write retries, NDR poll)
 //   /api/tms/webhook  ndr.created events (re-verified against the TMS, never trusted)
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import type { Config } from './config.ts';
@@ -20,6 +20,8 @@ import { issueToken, verifyToken, checkPassword, hasRole, type Session } from '.
 import { computeMetrics } from './metrics.ts';
 import { Observability, log } from './obs.ts';
 import { BrandRegistry } from './brands.ts';
+import { maskPii } from './safety/pii.ts';
+import { suggestedReplies } from './agent/suggest.ts';
 import { z } from 'zod';
 
 export type AppDeps = {
@@ -38,6 +40,7 @@ export type AppDeps = {
   /** Twilio auth token, to verify X-Twilio-Signature on voice webhooks */
   voiceAuthToken?: string;
   modelInfo?: Record<string, unknown> | null;
+  readerInfo?: { labels: number; validation: number | null } | null;
 };
 
 type Req = Request & { traceId?: string; session?: Session | null };
@@ -47,6 +50,11 @@ const asyncH =
   (req: Request, res: Response, next: NextFunction): void => {
     fn(req as Req, res).catch(next);
   };
+
+const same = (a: string | undefined, b: string): boolean => {
+  const [x, y] = [Buffer.from(a ?? ''), Buffer.from(b)];
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 /** Never expose the TMS key or the phone hash outside the server. */
 function publicConversation(c: Conversation) {
@@ -60,6 +68,16 @@ export function createApp(d: AppDeps) {
   const startedAt = Date.now();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.set({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer', // a chat link is the customer's key to the chat: never leak it to other sites
+      'strict-transport-security': 'max-age=31536000',
+      ...(req.path.startsWith('/api/') ? { 'cache-control': 'no-store' } : {}),
+    });
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
 
   // ---------------------------------------------------------------- tracing + access log
@@ -78,12 +96,18 @@ export function createApp(d: AppDeps) {
 
   // ---------------------------------------------------------------- simple per-IP abuse limiter for public endpoints
   const hits = new Map<string, { n: number; reset: number }>();
-  app.use(['/api/chat', '/api/eval', '/api/ops/login', '/api/demo'], (req: Request, res: Response, next: NextFunction) => {
-    const key = `${req.ip}:${req.baseUrl}`;
+  const over = (key: string, limit: number): boolean => {
     const now = Date.now();
+    if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
     const h = hits.get(key);
-    if (!h || h.reset < now) hits.set(key, { n: 1, reset: now + 60_000 });
-    else if (++h.n > (req.baseUrl === '/api/ops/login' || req.baseUrl === '/api/demo' ? 20 : 600)) {
+    if (!h || h.reset < now) {
+      hits.set(key, { n: 1, reset: now + 60_000 });
+      return false;
+    }
+    return ++h.n > limit;
+  };
+  app.use(['/api/chat', '/api/eval', '/api/ops/login', '/api/demo'], (req: Request, res: Response, next: NextFunction) => {
+    if (over(`${req.ip}:${req.baseUrl}`, req.baseUrl === '/api/ops/login' || req.baseUrl === '/api/demo' ? 20 : 600)) {
       res.status(429).json({ error: 'too many requests' });
       return;
     }
@@ -174,12 +198,27 @@ export function createApp(d: AppDeps) {
     asyncH(async (req, res) => {
       const body = z.object({ role: z.enum(ROLES), password: z.string().max(200), user: z.string().min(1).max(40) }).parse(req.body);
       if (!checkPassword(d.config.opsPasswords[body.role], body.password)) {
+        // the caller's address can be faked, so failed guesses are also slowed down for everyone together
+        if (over('failed-logins', 60)) await new Promise((r) => setTimeout(r, 1500));
         res.status(401).json({ error: 'invalid credentials' });
         return;
       }
       res.json({ token: issueToken(d.config.sessionSecret, body.role, body.user), role: body.role, user: body.user });
     }),
   );
+
+  // every open console asks every few seconds; one table read serves them all
+  const metricsCache = new Map<string, { at: number; value: ReturnType<typeof computeMetrics> }>();
+  const metricsFor = (source?: string) => {
+    const key = source ?? '';
+    const hit = metricsCache.get(key);
+    if (hit && Date.now() - hit.at < d.config.metricsCacheMs) return hit.value;
+    const value = computeMetrics(d.store, { source });
+    if (metricsCache.size > 20) metricsCache.clear();
+    metricsCache.set(key, { at: Date.now(), value });
+    value.catch(() => metricsCache.delete(key));
+    return value;
+  };
 
   app.get('/api/ops/me', authed('viewer'), (req: Request, res: Response) => {
     res.json((req as Req).session);
@@ -197,6 +236,7 @@ export function createApp(d: AppDeps) {
         language: q.language,
         source: q.source,
         needsOps: q.needsOps === '1' || q.needsOps === 'true',
+        urgentFirst: q.sort === 'urgent',
         q: q.q,
         limit: Number(q.limit ?? 200),
       });
@@ -271,7 +311,57 @@ export function createApp(d: AppDeps) {
     '/api/ops/metrics',
     authed('viewer'),
     asyncH(async (req, res) => {
-      res.json(await computeMetrics(d.store, { source: (req.query.source as string | undefined) || undefined }));
+      res.json(await metricsFor((req.query.source as string | undefined) || undefined));
+    }),
+  );
+
+  // Desk helpers: ready-made replies in the customer's language, corrections that become training data, export
+  app.get(
+    '/api/ops/conversations/:id/suggestions',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      res.json({ suggestions: suggestedReplies(c, d.config.agent.opsContact, d.now?.() ?? new Date()) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/corrections',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const body = z.object({ event_id: z.number().int().positive(), intent: z.string().regex(/^[a-z_]{2,40}$/) }).parse(req.body);
+      const c = await d.store.getConversation(String(req.params.id));
+      const e = await d.store.getEvent(body.event_id);
+      if (!c || !e || e.conversation_id !== c.id || e.type !== 'READER_READ') throw new NotFoundError('reading not found');
+      // the message this reading belongs to is the last customer message saved before it
+      const msg = (await d.store.listMessages(c.id)).filter((m) => m.sender === 'customer' && m.created_at <= e.created_at).at(-1);
+      await d.store.addEvent({
+        conversation_id: c.id, awb: c.awb, type: 'READER_CORRECTED', actor: 'ops', trace_id: req.traceId,
+        detail: { reading: e.id, was: e.detail?.intent, intent: body.intent, lang: c.language, text: maskPii(msg?.text ?? '', { name: c.customer_name }), user: req.session!.user },
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  app.get(
+    '/api/ops/corrections.jsonl',
+    authed('admin'),
+    asyncH(async (_req, res) => {
+      const rows = await d.store.eventsOfType('READER_CORRECTED');
+      res.type('application/x-ndjson').send(rows.map((e) => JSON.stringify({ text: e.detail?.text, label: e.detail?.intent, was: e.detail?.was, lang: e.detail?.lang })).join('\n'));
+    }),
+  );
+
+  app.get(
+    '/api/ops/export.csv',
+    authed('viewer'),
+    asyncH(async (_req, res) => {
+      const cols = ['awb', 'brand', 'city', 'reason_code', 'language', 'source', 'state', 'outcome', 'needs_ops', 'ops_reason', 'contacted_at', 'first_reply_at', 'resolved_at'] as const;
+      // a cell starting with = + - @ would run as a formula in Excel
+      const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`;
+      const rows = await d.store.allConversations();
+      res.attachment('ndr-cases.csv').type('text/csv').send([cols.join(','), ...rows.map((c) => cols.map((k) => cell(c[k])).join(','))].join('\n'));
     }),
   );
 
@@ -292,6 +382,8 @@ export function createApp(d: AppDeps) {
           optOutScope: d.config.agent.optOutScope,
           voiceCalls: !!d.voice,
           intentModel: d.modelInfo ?? null,
+          reader: d.readerInfo ?? null,
+          memoryMb: Math.round(process.memoryUsage().rss / 1e6),
         },
       });
     }),
@@ -350,7 +442,8 @@ export function createApp(d: AppDeps) {
       return null;
     }
     const sig = req.header('x-twilio-signature');
-    if (sig && d.voiceAuthToken && twilioSignature(d.voiceAuthToken, `${d.config.publicUrl}${req.originalUrl}`, (req.body ?? {}) as Record<string, string>) !== sig) {
+    // with an auth token configured every request must carry a valid signature, not only those that bring one
+    if (d.voiceAuthToken && !same(sig, twilioSignature(d.voiceAuthToken, `${d.config.publicUrl}${req.originalUrl}`, (req.body ?? {}) as Record<string, string>))) {
       res.status(403).type('text/plain').send('bad signature');
       return null;
     }
@@ -411,7 +504,7 @@ export function createApp(d: AppDeps) {
   app.post(
     '/api/cron/tick',
     asyncH(async (req, res) => {
-      if (!d.config.cronSecret || req.header('x-cron-secret') !== d.config.cronSecret) {
+      if (!d.config.cronSecret || !same(req.header('x-cron-secret'), d.config.cronSecret)) {
         res.status(401).json({ error: 'bad cron secret' });
         return;
       }

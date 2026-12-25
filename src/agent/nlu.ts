@@ -40,6 +40,8 @@ export type Parsed = {
   dayOfMonth?: number;
   /** "yes, but only if my husband agrees": not a yes */
   conditional?: boolean;
+  /** set by our trained reader: what the message is about when no rule covers it ("complaint", "already_paid", ...) */
+  situation?: string;
 };
 
 const any = (text: string, patterns: RegExp[]) => patterns.some((p) => p.test(text));
@@ -163,12 +165,12 @@ const DAY_PATTERNS: [number, RegExp[]][] = [
 ];
 
 const WEEKDAYS: [number, RegExp][] = [
-  [1, /\b(monday|somvar)\b|सोमवार|திங்கள்/i],
-  [2, /\b(tuesday|mangalvar)\b|मंगलवार|செவ்வாய்/i],
-  [3, /\b(wednesday|budhvar)\b|बुधवार|புதன்/i],
-  [4, /\b(thursday|guruvar|veervar)\b|गुरुवार|வியாழன்/i],
-  [5, /\b(friday|shukravar)\b|शुक्रवार|வெள்ளி/i],
-  [6, /\b(saturday|shanivar)\b|शनिवार|சனிக்கிழமை/i],
+  [1, /\b(monday|mon|somvar)\b|सोमवार|திங்கள்/i],
+  [2, /\b(tuesday|tues?|mangal(?:var|waar|war)?)\b|मंगलवार|செவ்வாய்/i],
+  [3, /\b(wednesday|weds?|wednes|wedn?sday|budh(?:var|waar|war)?)\b|बुधवार|புதன்/i],
+  [4, /\b(thursday|thu(?:rs?)?|guru(?:var|waar|war)|veervar)\b|गुरुवार|வியாழன்/i],
+  [5, /\b(friday|fri|shukra?(?:var|waar|war))\b|शुक्रवार|வெள்ளி/i],
+  [6, /\b(saturday|(?:this|on|next)\s+sat|sat(?=\s+(?:morning|afternoon|evening|subah|shaam|dopahar|ko))|shani(?:var|waar|war))\b|शनिवार|சனிக்கிழமை/i],
   [0, /\b(sunday|ravivar|itvaar)\b|रविवार|ஞாயிறு/i],
 ];
 

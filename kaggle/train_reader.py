@@ -1,4 +1,4 @@
-# Fine-tunes multilingual-e5-small into Dellivery's message reader. Runs on Kaggle (GPU, internet on).
+# Trains three MuRIL readers, then teaches one half-size reader from all three: Dellivery's message reader. Runs on Kaggle (GPU, internet on).
 # Data: hand-written phrases (split into train/validation BEFORE augmentation, so no phrase leaks), earlier
 # generated phrases, and MASSIVE (Apache-2.0) as "not about this delivery".
 import subprocess, sys
@@ -12,6 +12,14 @@ random.seed(SEED); np.random.seed(SEED); torch.manual_seed(SEED)
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
 print('device', dev, torch.cuda.get_device_name(0) if dev == 'cuda' else '')
 find = lambda n: sorted(glob.glob(f'/kaggle/input/**/{n}', recursive=True) + glob.glob(n))[0]
+KEEP = (0, 2, 3, 5, 6, 8, 9, 11)  # layers of the full model that start the small one
+BOOST = {'en': 2, 'ta': 2}  # the weaker languages are drawn twice as often
+PER = 400  # examples per meaning, per epoch
+# emoji carry no meaning for this model, so they are turned into words (the live reader must do the same)
+EMO = {'👍': ' ok ', '👌': ' ok ', '✅': ' yes ', '👎': ' no ', '❌': ' no '}
+def prep(t):
+    for a, b in EMO.items(): t = t.replace(a, b)
+    return re.sub(r'\s+', ' ', re.sub('[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]', ' ', t)).strip() or '?'
 key = lambda t: re.sub(r'\W+', ' ', t.lower()).strip()
 
 # ---------------------------------------------------------------- data
@@ -26,8 +34,13 @@ for line in open(find('phrases.txt'), encoding='utf8'):
         lang, rest = line.split(':', 1)
         base += [(p.strip(), label, lang) for p in rest.split('|') if p.strip()]
 base = [b for b in base if key(b[0]) not in banned]
+gaps, label = [], None  # written after round 1 to close its gaps: always training, never validation
+for line in open(find('gaps.txt'), encoding='utf8'):
+    line = line.strip()
+    if line.startswith('#'): label = line[1:].strip()
+    elif ':' in line: lang, rest = line.split(':', 1); gaps += [(q.strip(), label, lang) for q in rest.split('|') if q.strip() and key(q) not in banned]
 LABELS = sorted({b[1] for b in base}); L = {l: i for i, l in enumerate(LABELS)}
-old = [json.loads(l) for l in open(find('generated.jsonl'), encoding='utf8') if l.strip()]
+old = [json.loads(l) for l in open(find('generated_clean.jsonl'), encoding='utf8') if l.strip()]
 old = [(r['text'], r['label'], r.get('lang', 'en')) for r in old if r['label'] in L and key(r['text']) not in banned and len(r['text']) < 200]
 
 # Hindi -> Roman, the way people type it, for more Hinglish practice (training phrases only)
@@ -60,7 +73,7 @@ def split(fold):
     for k in sorted(groups):
         g = groups[k][:]; rnd.shuffle(g); n = max(2, len(g) // 5); va += g[:n]; tr += g[n:]
     tr += [(roman(t), l, 'hinglish') for t, l, g in tr if g == 'hi']
-    vk = {key(v[0]) for v in va}
+    vk = {key(v[0]) for v in va}; tr += [q for q in gaps if key(q[0]) not in vk]
     return tr, va, [o for o in old_all if key(o[0]) not in vk]
 train, val, old = split(0)
 
@@ -71,7 +84,7 @@ FORM = {'en': ['{d} {t}', 'come {d} {t}', '{t} {d} please', 'can you deliver {d}
 AREA = ['MG Road', 'Gandhi Nagar', 'Sector 14', 'Anna Nagar', 'Lake View Colony', 'Station Road', 'Civil Lines', 'T Nagar', 'HSR Layout', 'Karol Bagh', 'Shastri Nagar']
 MARK = ['SBI ATM', 'the temple', 'City Mall', 'Govt school', 'Apollo Pharmacy', 'petrol pump', 'park', 'metro station']
 SLOT, PAT, plabel = {}, [], None
-for line in open(find('patterns.txt'), encoding='utf8'):
+for line in [*open([f for f in glob.glob('/kaggle/input/**/patterns.txt', recursive=True)][0], encoding='utf8'), *open(find('gap_patterns.txt'), encoding='utf8')]:
     line = line.strip()
     if line.startswith('@'): n, g, r = re.match(r'@(\w+) (\w+): (.*)', line).groups(); SLOT[n, g] = [q.strip() for q in r.split('|')]
     elif line.startswith('#'): plabel = line[1:].strip()
@@ -96,7 +109,7 @@ SPOT = {'en': ['temple', 'school', 'atm', 'bakery', 'park', 'bus stop', 'tea sta
 COL = {'en': ['red', 'blue', 'white', 'yellow', 'black'], 'hinglish': ['laal', 'neela', 'safed', 'peela', 'kaala'], 'hi': ['लाल', 'नीला', 'सफेद', 'पीला', 'काला'], 'ta': ['சிவப்பு', 'நீல', 'வெள்ளை', 'மஞ்சள்', 'கருப்பு']}
 DIR = {'en': ['come up to the {f} floor', '{f} floor, door on the {s}', 'take a {s} from the {m}', 'go past the {m} and turn {s}', 'its the {c} gate near the {m}', 'reach the {m} then come {s}', '{c} building, {f} floor', 'im standing near the {m}', 'house is right behind the {m}'], 'hinglish': ['{f} floor pe aana', '{f} manzil {s} wala darwaza', '{m} se {s} lena', '{m} cross karke {s} mudna', '{m} ke paas {c} gate', '{m} pahunch ke {s} aao', '{c} building {f} floor', 'main {m} ke paas khada hu', '{m} ke theek peeche ghar hai'], 'hi': ['{f} मंज़िल पर आना', '{m} से {s} मुड़ना', '{m} पार करके {s}', '{m} के पास {c} गेट', '{c} इमारत {f} मंज़िल', 'मैं {m} के पास खड़ा हूँ', '{m} के ठीक पीछे घर है'], 'ta': ['{f} மாடிக்கு வாங்க', '{m} கிட்ட {s} எடுங்க', '{m} தாண்டி {s} திரும்புங்க', '{m} பக்கத்துல {c} கேட்', '{c} பில்டிங் {f} மாடி', 'நான் {m} கிட்ட நிக்கிறேன்', '{m} பின்னாடி தான் வீடு']}
 
-FILL = {'en': (['hi ', 'hello, ', 'bro ', 'sir ', 'ok so ', 'actually ', 'hmm ', 'pls '], [' please', ' thanks', ' ok?', ' bro', ' sir', '...', '!!', ' 🙏', ' 👍']), 'hinglish': (['bhai ', 'arre ', 'sir ', 'suno ', 'accha ', 'yaar ', 'ji '], [' na', ' bhai', ' yaar', ' please', ' ji', '...', ' 🙏', ' okay']), 'hi': (['भाई ', 'अरे ', 'सर ', 'सुनिए ', 'अच्छा ', 'जी '], [' ना', ' भाई', ' प्लीज़', ' जी', '...', ' 🙏']), 'ta': (['சார் ', 'அண்ணா ', 'ஹலோ ', 'sir ', 'anna '], [' ப்ளீஸ்', ' சார்', ' நன்றி', '...', ' 🙏', ' pa'])}
+FILL = {'en': (['hi ', 'hello, ', 'bro ', 'sir ', 'ok so ', 'actually ', 'hmm ', 'pls '], [' please', ' thanks', ' ok?', ' bro', ' sir', '...', '!!', ' 🙏']), 'hinglish': (['bhai ', 'arre ', 'sir ', 'suno ', 'accha ', 'yaar ', 'ji '], [' na', ' bhai', ' yaar', ' please', ' ji', '...', ' 🙏', ' okay']), 'hi': (['भाई ', 'अरे ', 'सर ', 'सुनिए ', 'अच्छा ', 'जी '], [' ना', ' भाई', ' प्लीज़', ' जी', '...', ' 🙏']), 'ta': (['சார் ', 'அண்ணா ', 'ஹலோ ', 'sir ', 'anna '], [' ப்ளீஸ்', ' சார்', ' நன்றி', '...', ' 🙏', ' pa'])}
 SMS = [('nahi', 'nhi'), ('hai', 'h'), ('kya', 'kia'), ('main', 'mai'), ('please', 'plz'), ('you', 'u'), ('your', 'ur'), ('kar do', 'krdo'), ('karo', 'kro'), ('mujhe', 'mjhe'), ('bahut', 'bht'), ('theek', 'thik'), ('chahiye', 'chaiye'), ('because', 'bcz'), ('okay', 'k'), ('message', 'msg'), ('tomorrow', 'tmrw'), ('ghar', 'ghr'), ('raha', 'rha')]
 def noise(t, lang):
     if random.random() < .35: t = random.choice(FILL[lang][0]) + t
@@ -106,6 +119,9 @@ def noise(t, lang):
             if random.random() < .35: t = re.sub(rf'\b{a}\b', b, t)
         r = random.random()
         t = t.lower() if r < .6 else t.upper() if r < .64 else t[:1].upper() + t[1:]
+    if len(t) <= 7 and lang in ('en', 'hinglish') and random.random() < .15: t += t[-1] * random.randint(1, 3)
+    elif 3 <= len(t) <= 9 and lang in ('en', 'hinglish') and random.random() < .15:
+        i = random.randrange(1, len(t) - 1); t = random.choice([t[:i] + t[i + 1:], t[:i] + t[i + 1] + t[i] + t[i + 2:]])
     if len(t) > 9 and random.random() < .3:
         i = random.randrange(2, len(t) - 2)
         t = random.choice([t[:i] + t[i + 1:], t[:i] + t[i] + t[i:], t[:i] + t[i + 1] + t[i] + t[i + 2:]])
@@ -122,9 +138,9 @@ for lang in ('en', 'hi', 'ta'):
     except Exception as e: print('MASSIVE', lang, 'skipped:', e)
 print(f'{len(LABELS)} labels | written {len(base)} | earlier generated {len(old)} | off-topic {len(offtopic)} | validation {len(val)}')
 
-def epoch_rows(per_label=320):
+def epoch_rows(per_label=PER):
     pool = collections.defaultdict(list)
-    for t, l, g in train: pool[l] += [(noise(t, g), l) for _ in range(4)]
+    for t, l, g in train: pool[l] += [(noise(t, g), l) for _ in range(4 * BOOST.get(g, 1))]
     for t, l, g in old: pool[l].append((noise(t, g) if random.random() < .5 else t, l))
     for t, l, g in comp(): pool[l].append((noise(t, g), l))
     for t, l, g in offtopic: pool[l].append((t, l))
@@ -140,52 +156,78 @@ class Reader(nn.Module):
         h = s.enc(input_ids=input_ids, attention_mask=attention_mask).last_hidden_state; m = attention_mask.unsqueeze(-1).to(h.dtype)
         return s.head(s.drop((h * m).sum(1) / m.sum(1)))
 tok, PRE = None, ''
-enc = lambda ts: tok([PRE + t for t in ts], padding=True, truncation=True, max_length=64, return_tensors='pt').to(dev)
+enc = lambda ts: tok([PRE + prep(t) for t in ts], padding=True, truncation=True, max_length=64, return_tensors='pt').to(dev)
 def probs(m, ts):
     m.eval(); out = []
     with torch.no_grad():
         for i in range(0, len(ts), 128): b = enc(ts[i:i + 128]); out.append(m(b['input_ids'], b['attention_mask']).float().softmax(-1).cpu())
     return torch.cat(out).numpy()
-def fit(name, lr, epochs, fold):
+def fit(name, lr, epochs, fold, seed=0, teachers=None):
+    """Without teachers: fine-tune the full model. With teachers: keep the KEEP layers and learn from their answers."""
     global tok, PRE, train, val, old
-    torch.manual_seed(SEED + fold); random.seed(SEED + fold); train, val, old = split(fold)
-    tok = AutoTokenizer.from_pretrained(name); PRE = 'query: ' if 'e5' in name else ''
-    m = Reader(name).to(dev); steps = epochs * (len(LABELS) * 320 // 64 + 1)
-    opt = torch.optim.AdamW([{'params': m.enc.parameters(), 'lr': lr}, {'params': m.head.parameters(), 'lr': 1e-3}], weight_decay=.01)
+    torch.manual_seed(SEED + seed); random.seed(SEED + seed); train, val, old = split(fold)
+    tok = AutoTokenizer.from_pretrained(name); m = Reader(name)
+    if teachers:
+        m.load_state_dict(teachers[0].state_dict()); m.enc.encoder.layer = nn.ModuleList([l for i, l in enumerate(m.enc.encoder.layer) if i in KEEP]); m.enc.config.num_hidden_layers = len(m.enc.encoder.layer)
+    m.to(dev); steps = epochs * (len(LABELS) * PER // 64 + 1); T = 2.
+    opt = torch.optim.AdamW([{'params': m.enc.parameters(), 'lr': lr}, {'params': m.head.parameters(), 'lr': 1e-3 if not teachers else 2e-4}], weight_decay=.01)
     sch = get_linear_schedule_with_warmup(opt, steps // 10, steps); sc = torch.amp.GradScaler(); lf = nn.CrossEntropyLoss(label_smoothing=.05)
     for ep in range(epochs):
         m.train(); rows = epoch_rows()
         for i in range(0, len(rows), 64):
             b = enc([r[0] for r in rows[i:i + 64]]); y = torch.tensor([L[r[1]] for r in rows[i:i + 64]], device=dev)
-            with torch.autocast(dev, dtype=torch.float16): loss = lf(m(b['input_ids'], b['attention_mask']), y)
+            with torch.autocast(dev, dtype=torch.float16):
+                z = m(b['input_ids'], b['attention_mask']); loss = lf(z, y)
+                if teachers:
+                    with torch.no_grad(): q = torch.stack([(h(b['input_ids'], b['attention_mask']).float() / T).softmax(-1) for h in teachers]).mean(0)
+                    loss = .3 * loss + .7 * T * T * nn.functional.kl_div((z.float() / T).log_softmax(-1), q, reduction='batchmean')
             opt.zero_grad(); sc.scale(loss).backward(); sc.unscale_(opt); nn.utils.clip_grad_norm_(m.parameters(), 1.); sc.step(opt); sc.update(); sch.step()
-    p = probs(m, [v[0] for v in val]); y = np.array([L[v[1]] for v in val]); ok = p.argmax(1) == y; conf = p.max(1)  # last epoch: no picking on validation
-    langs = {g: round(float(np.mean([o for o, v in zip(ok, val) if v[2] == g])), 2) for g in DAY}
-    gate = ' '.join(f'>={t}: {np.mean(conf >= t):.0%} answered {ok[conf >= t].mean():.0%} right' for t in (.6, .8, .9))
-    print(f'RESULT {name} split{fold} {ok.sum()}/{len(ok)} {ok.mean():.1%} {langs} | {gate} | {time.time() - t0:.0f}s', flush=True)
-    return m, p, y, ok, conf, langs
-print('roman check:', [roman(t) for t in ('कल शाम को भेज दीजिए', 'मुझे नहीं लेना ये', 'एक दिन बाद कर दीजिए')])
-t0 = time.time(); res = {}; keep = {}
-for name, lr, ep in (('google/muril-base-cased', 4e-5, 10),):  # won the comparison: 87.3% vs 81.1% (e5-base) and 77.7% (e5-small)
-    for fold in (0,):
-        try:
-            out = fit(name, lr, ep, fold); res.setdefault(name, []).append(out[3].mean())
-            if fold == 0: keep[name] = (out, tok, PRE); torch.save(out[0].state_dict(), name.split('/')[1] + '.pt'); out[0].cpu()
-        except Exception as e: print('FAILED', name, repr(e)[:300])
-        torch.cuda.empty_cache()
-win = max(res, key=lambda n: np.mean(res[n])); print('AVERAGE', {n: f'{np.mean(v):.1%}' for n, v in res.items()}, 'WINNER', win)
-(model, p, y, ok, conf, langs), tok, PRE = keep[win]; acc = np.mean(res[win])
+    m.eval(); return m
+HARM = {('keep_order', 'refuse'), ('refuse', 'keep_order'), ('conditional', 'confirm_yes'), ('confirm_no', 'confirm_yes'), ('already_received', 'reschedule'), ('already_received', 'confirm_yes'), ('already_paid', 'prepaid'), ('opt_out', 'confirm_yes'), ('unsure', 'confirm_yes'), ('postpone', 'confirm_yes'), ('not_that_day', 'confirm_yes'), ('not_that_day', 'reschedule'), ('postpone', 'refuse'), ('complaint', 'refuse'), ('question', 'confirm_yes'), ('day_later', 'day_earlier'), ('day_earlier', 'day_later'), ('confirm_yes', 'refuse'), ('confirm_no', 'refuse')}
+practice = [l.rstrip('\n').split(' => ') for l in open(find('tricky.txt'), encoding='utf8') if ' => ' in l and l[0] != '#']
+for l in open(find('fresh.txt'), encoding='utf8'):
+    if ' ; ' in l and l[0] != '#': a, *ms = l.strip().split(' ; '); practice += [[x.strip(), a.strip()] for x in ms]
+locked = json.load(open(find('locked.json'), encoding='utf8'))
+def report(tag, f):
+    """val and practice may be studied; the locked test only ever prints totals"""
+    global p, y, ok
+    for n, rows in (('validation', [(v[0], v[1]) for v in val]), ('practice', practice), ('owner', user_exam), ('LOCKED', locked)):
+        q = f([r[0] for r in rows]); a = [LABELS[i] for i in q.argmax(1)]; c = q.max(1); k = np.array([x.strip() in r[1].split('|') for x, r in zip(a, rows)]); hurt = sum((l, x) in HARM for x, r, g in zip(a, rows, k) if not g for l in r[1].split('|')[:1])
+        print(f'RESULT {tag:9} {n:10} {k.sum()}/{len(k)} = {k.mean():.1%} | harmful {hurt} | >=.8 sure: {np.mean(c >= .8):.0%} answered, {k[c >= .8].mean():.1%} right', flush=True)
+        if tag == 'student' and n in ('practice', 'owner'): print('  misses', [(r[0], x, round(float(s), 2), r[1]) for x, s, r, g in zip(a, c, rows, k) if not g])
+        if n == 'validation': p, y, ok = q, np.array([L[r[1]] for r in rows]), k
+print('gap examples', len(gaps), '| practice', len(practice), '| locked', len(locked))
+t0 = time.time(); win = 'google/muril-base-cased'; teachers = []
+for sd in range(3): teachers.append(fit(win, 4e-5, 9, 0, sd)); report(f'teacher{sd}', lambda ts: probs(teachers[-1], ts)); print(f'{time.time() - t0:.0f}s', flush=True)
+report('ensemble', lambda ts: np.mean([probs(m, ts) for m in teachers], 0))
+model = fit(win, 5e-5, 24, 0, 9, teachers); report('student', lambda ts: probs(model, ts)); print(f'{time.time() - t0:.0f}s', flush=True); del teachers; torch.cuda.empty_cache()
+acc = ok.mean(); langs = {g: round(float(np.mean([o for o, v in zip(ok, val) if v[2] == g])), 2) for g in DAY}; print('student by language', langs)
 cm = collections.Counter((LABELS[a], LABELS[b]) for a, b, o in zip(y, p.argmax(1), ok) if not o); print('most confused:', cm.most_common(16))
 for (t, l, g), r, o in zip(val, p, ok):
-    if not o and g == 'hinglish': print('  miss', t, '->', LABELS[r.argmax()], round(float(r.max()), 2), 'want', l)
-# mistakes that would act against the customer, counted separately from harmless ones
-HARM = {('keep_order', 'refuse'), ('refuse', 'keep_order'), ('conditional', 'confirm_yes'), ('confirm_no', 'confirm_yes'), ('already_received', 'reschedule'), ('already_received', 'confirm_yes'), ('already_paid', 'prepaid'), ('opt_out', 'confirm_yes'), ('unsure', 'confirm_yes'), ('postpone', 'confirm_yes'), ('not_that_day', 'confirm_yes'), ('postpone', 'refuse'), ('complaint', 'refuse'), ('question', 'confirm_yes'), ('day_later', 'day_earlier'), ('day_earlier', 'day_later')}
+    if not o and g in ('en', 'ta'): print('  miss', t, '->', LABELS[r.argmax()], round(float(r.max()), 2), 'want', l)
 for th in (0, .6, .8, .9): print(f'HARMFUL at >={th}:', [(v[0], LABELS[a.argmax()], round(float(a.max()), 2)) for v, a in zip(val, p) if a.max() >= th and (v[1], LABELS[a.argmax()]) in HARM][:14])
 per = collections.defaultdict(list)
 for v, o in zip(val, ok): per[v[1]].append(o)
 print('WEAKEST', sorted((round(float(np.mean(x)), 2), l, len(x)) for l, x in per.items())[:14])
-model.to(dev); q = probs(model, [t for t, _ in exam]); eok = np.array([LABELS[r.argmax()] in g.split('|') for r, (_, g) in zip(q, exam)]); print(f'OLD EXAM {eok.sum()}/{len(eok)}')
-uq = probs(model, [t for t, _ in user_exam]); print('OWNER MESSAGES', sum(LABELS[a.argmax()] in g.split('|') for a, (_, g) in zip(uq, user_exam)), '/', len(user_exam), [(t, LABELS[a.argmax()], round(float(a.max()), 2)) for a, (t, _) in zip(uq, user_exam)])
+q = probs(model, [t for t, _ in exam]); eok = np.array([LABELS[r.argmax()] in g.split('|') for r, (_, g) in zip(q, exam)]); print(f'OLD EXAM {eok.sum()}/{len(eok)}')
+
+torch.save({k: v.half() if v.is_floating_point() else v for k, v in model.state_dict().items()}, 'student_full_vocab.pt')  # safety copy if a later step fails
+# ---------------------------------------------------------------- drop vocabulary for scripts we do not serve
+from transformers import PreTrainedTokenizerFast
+tok.save_pretrained('tok'); J = json.load(open('tok/tokenizer.json', encoding='utf8')); V = J['model']['vocab']; special = {a['content'] for a in J['added_tokens']}
+fits = lambda w: w in special or all(ord(c) < 0x250 or 0x900 <= ord(c) <= 0x97F or 0xB80 <= ord(c) <= 0xBFF or 0x2000 <= ord(c) <= 0x20CF for c in w)
+kept = [w for w, _ in sorted(V.items(), key=lambda x: x[1]) if fits(w)]; new = {w: i for i, w in enumerate(kept)}; before = probs(model, [v[0] for v in val] + [r[0] for r in practice])
+emb = model.enc.embeddings.word_embeddings; cut = nn.Embedding(len(kept), emb.weight.shape[1]); cut.weight.data = emb.weight.data[[V[w] for w in kept]].cpu().clone(); model.enc.embeddings.word_embeddings = cut.to(dev); model.enc.config.vocab_size = len(kept)
+J['model']['vocab'] = new
+for a in J['added_tokens']: a['id'] = new[a['content']]
+pp = J['post_processor']
+for k in ('sep', 'cls'):
+    if isinstance(pp.get(k), list): pp[k][1] = new[pp[k][0]]
+if isinstance(pp.get('special_tokens'), dict):
+    for w, d in pp['special_tokens'].items(): d['ids'] = [new[w]]
+J['padding'] = J['truncation'] = None; json.dump(J, open('tok/tokenizer.json', 'w', encoding='utf8'), ensure_ascii=False)
+tok = PreTrainedTokenizerFast(tokenizer_file='tok/tokenizer.json', unk_token='[UNK]', cls_token='[CLS]', sep_token='[SEP]', pad_token='[PAD]', mask_token='[MASK]')
+after = probs(model, [v[0] for v in val] + [r[0] for r in practice]); print(f'VOCAB {len(V)} -> {len(kept)}; same answer on {(before.argmax(1) == after.argmax(1)).sum()}/{len(after)}, largest change {np.abs(before - after).max():.4f}')
 
 # ---------------------------------------------------------------- export: ids in, logits out, 8-bit
 from onnxruntime.quantization import quantize_dynamic, QuantType
@@ -198,7 +240,7 @@ import shutil
 def check(f):
     s = ort.InferenceSession(f, providers=['CPUExecutionProvider']); same = right = 0; t = time.time()
     for (tx, l, _), r in zip(val, p):
-        e = tok(PRE + tx, return_tensors='np'); g = s.run(None, {'input_ids': e['input_ids'].astype('int64'), 'attention_mask': e['attention_mask'].astype('int64')})[0][0].argmax()
+        e = tok(PRE + prep(tx), return_tensors='np'); g = s.run(None, {'input_ids': e['input_ids'].astype('int64'), 'attention_mask': e['attention_mask'].astype('int64')})[0][0].argmax()
         same += int(g == r.argmax()); right += int(LABELS[g] == l)
     print(f'SHRINK {f}: same as full {same}/{len(val)}, right {right}/{len(val)}, {os.path.getsize(f) / 1e6:.0f} MB, {(time.time() - t) / len(val) * 1000:.0f} ms', flush=True); return right, -os.path.getsize(f)
 score = {}
@@ -207,8 +249,10 @@ for n, kw in {'a_perch_s8': dict(per_channel=True, weight_type=QuantType.QInt8),
     except Exception as e: print('SHRINK failed', n, repr(e)[:200])
 check('reader.onnx')
 torch.save({k: v.half() if v.is_floating_point() else v for k, v in model.state_dict().items()}, 'reader_fp16.bin')
+best = max(v[0] for v in score.values()); pick = min((n for n in score if score[n][0] >= best - 2), key=lambda n: -score[n][1]); print('PICKED', pick)  # smallest file within 2 answers of the best
 for n in score:
-    if n != max(score, key=score.get): os.remove(n + '.onnx')
-shutil.move(max(score, key=score.get) + '.onnx', 'reader.q8.onnx'); os.remove('pre.onnx')
-json.dump({'labels': LABELS, 'base': win, 'prefix': PRE, 'validation': float(acc), 'by_language': langs, 'old_exam': f'{eok.sum()}/{len(eok)}', 'written': len(base), 'generated': len(old)}, open('reader.json', 'w'))
-tok.save_pretrained('tok'); os.remove('reader.onnx'); [os.remove(f) for f in glob.glob('*.pt')]
+    if n not in (pick, 'd_words_only'): os.remove(n + '.onnx')
+if pick != 'd_words_only': shutil.copy('d_words_only.onnx', 'reader.words.onnx'); os.remove('d_words_only.onnx')
+shutil.move(pick + '.onnx', 'reader.q8.onnx'); os.remove('pre.onnx')
+json.dump({'labels': LABELS, 'base': win, 'layers': len(KEEP), 'emoji': EMO, 'validation': float(acc), 'by_language': langs, 'picked': pick, 'written': len(base), 'gaps': len(gaps), 'generated': len(old)}, open('reader.json', 'w'), ensure_ascii=False)
+os.remove('reader.onnx')

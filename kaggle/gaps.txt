@@ -1,0 +1,255 @@
+# Round 2: examples written to close the gaps the practice test showed. Training only.
+# postpone
+en: really busy at the moment | im busy | busy, try later | i am occupied with work | i'm in a meeting | i am working right now | i'm at the hospital, not now | i am driving | i'm travelling, later | im stuck in traffic, some other time | not a good time | cant do this now | my hands are full today | i am a bit held up | i'm caught up with something | later please im at work | hectic day, do it later | i have guests now, later | am in exam hall | too much work today | i am so busy these days | not free now
+hinglish: abhi busy hu | bahut busy hu yaar | main kaam mein hu | abhi free nahi hu | thoda busy chal raha hu | office mein hu abhi | gaadi chala raha hu | abhi nahi, baad mein | baad mein baat karte hain | kaam zyada hai aaj | abhi hospital mein hu | mehmaan aaye hue hain abhi nahi | fursat nahi hai abhi | exam chal raha hai mera | abhi mumkin nahi, baad mein dekhenge
+hi: मैं अभी व्यस्त हूँ | बहुत काम है अभी | मैं ऑफिस में हूँ बाद में | अभी गाड़ी चला रहा हूँ | अभी समय नहीं है | बाद में बात करते हैं | मैं काम पर हूँ | अभी फुर्सत नहीं | अभी अस्पताल में हूँ | मेहमान आए हैं, बाद में
+ta: நான் ரொம்ப பிஸி | இப்போ முடியாது வேலை இருக்கு | ஆபீஸ்ல இருக்கேன் | வண்டி ஓட்டிட்டு இருக்கேன் | அப்புறம் பேசலாம் | இப்போ டைம் இல்ல | busy ah iruken | ippo velaila iruken | apram paakalam | meeting la iruken | இப்போ ஃப்ரீ இல்ல | மீட்டிங்ல இருக்கேன்
+# confirm_yes
+en: y | ye | yea | yep | ya | yah | yes | yess | yesss | yes yes | ok | okay | okie | okey | oky | kk | okk done | sure | fine | right | correct | cool | great | perfect | alright | agreed | confirmed | confirm | done deal | thats right | exactly | no problem | no issues at all | nothing wrong, go ahead | no no its fine | no change, keep it | not a problem | wait no, that is correct | sorry i meant yes | i mean yes | yes sorry typed no by mistake | thumbs up
+hinglish: haan | han | haan haan | haa | haanji | hanji | hmm haan | thik | thik h | theek | ok bhai | acha | accha theek | sahi hai | pakka | bilkul | done bhai | chalega | ho jayega | koi problem nahi | nahi nahi theek hai | nahi koi dikkat nahi | galti se no likh diya, haan hai | mera matlab haan | haan wahi | kar do
+hi: हाँ | हां | हा | हाँ हाँ | जी | जी हां | ठीक | ठीक है | सही | सही है | बिल्कुल | पक्का | ओके | अच्छा ठीक है | नहीं नहीं ठीक है | कोई दिक्कत नहीं | मेरा मतलब हाँ | गलती से नहीं लिख दिया, हाँ है
+ta: ஆமா | ஆமாம் | ஆம் | சரி | சரிங்க | ஓகே | ம்ம் | ஆமாங்க | கரெக்ட் | பரவாயில்ல ஓகே | இல்ல இல்ல ஓகே தான் | aama | aamanga | sari sari | seri | mm ok | correct dhan | ok nga
+# confirm_no
+en: no | n | nope | nah | nahh | no no | not really | not ok | not correct | thats not right | wrong | incorrect | no change it | not like that | negative | i didnt say that | yes but wrong time | dont book that
+hinglish: nahi | nai | nhi | nahin | na na | nahi nahi | galat hai | aisa nahi | ye nahi | mat karo ye book | nahi yaar | nahi bhai galat
+hi: नहीं | ना | नही | जी नहीं | नहीं नहीं | गलत | ऐसा नहीं | यह नहीं | यह बुक मत करो
+ta: இல்ல | இல்லை | இல்லங்க | வேணாம் இது | தப்பு | அப்படி இல்ல | illa | illainga | thappu | ille ille | idhu illa
+# greeting
+en: hi there | hello sir | good afternoon | gm | hey team | hiya
+hinglish: namaste | hello bhai | hello ji | salaam | namaskar sir | jai shri krishna
+hi: नमस्ते | नमस्ते सर | हैलो | प्रणाम | सुप्रभात
+ta: வணக்கம் | ஹாய் | குட் மார்னிங் | vanakkam sir | hello sir
+# keep_order
+en: do not cancel my order | do not send it back | don't take it back | dont return my order | don't return the package | please do not cancel | no cancellation please | why cancel, i need it | i didn't cancel | i did not say no | i never said i dont want it | nobody refused the parcel | who refused? bring it | no one told you to return it | dont mark it as refused | keep my parcel, dont send back | not cancelling, i want it | stop the return, i need my order | cancel the return | i didnt ask for a return | returning it is wrong, i want it | hold my order dont return
+hinglish: cancel mat kijiye | cancel nahi karna hai | return mat karna | wapas mat karo | wapas nahi bhejna | maine cancel nahi kiya | mana nahi kiya maine | kisne bola cancel karo | order chahiye, cancel nahi | lena hai mujhe, return mat karo | nahi nahi mujhe lena hai | wapas kyun bhej rahe ho, chahiye | return rok do | parcel mat lautana
+hi: कैंसिल मत कीजिए | ऑर्डर कैंसिल मत करो | वापस मत भेजो | वापस मत करना, चाहिए | मैंने कैंसिल नहीं किया | मना किसने किया | मुझे लेना है, वापस मत करो | रिटर्न रोक दो | नहीं नहीं, मुझे चाहिए | पार्सल मत लौटाना
+ta: கேன்சல் பண்ண வேண்டாம் | ரிட்டர்ன் வேண்டாம், எனக்கு வேணும் | திருப்பி அனுப்பாதீங்க | நான் கேன்சல் பண்ணல | வேண்டாம்னு யார் சொன்னா | எனக்கு பார்சல் வேணும் | cancel pannadheenga | return pannadheenga | naan cancel pannala | enakku venum, thirupi anupadheenga
+# refuse
+en: cancel it | cancel my order | cancel the order please | return it | return my parcel to the seller | send it back | take it back i dont want it | no longer need it | dont want it | not interested in this order now | dont bring it, im not taking it | i wont take it | please cancel this
+hinglish: cancel kar do | order cancel karo | return kar do | wapas le jao | wapas kar dijiye | nahi lunga | nahi lena hai | mat lao, nahi chahiye | zarurat nahi hai ab | mujhe nahi chahiye ye parcel
+hi: कैंसिल कर दो | कैंसिल कीजिए | वापस ले जाओ | वापस कर दीजिए | मुझे नहीं चाहिए | नहीं लूँगा | अब ज़रूरत नहीं | रिटर्न कर दो
+ta: கேன்சல் பண்ணுங்க | ரிட்டர்ன் பண்ணுங்க | எனக்கு வேண்டாம் | திருப்பி எடுத்துட்டு போங்க | cancel pannunga | enakku vendam | return pannidunga | parcel vendam
+# day_later
+en: push it by a day | push it to the next day | push back by one day | move it back one day | move it to the day after | put it off by a day | one day later | a day later please | delay it a day | next day instead | keep it one day after | shift to the following day | set it back one day | give it one more day | extend by a day
+hinglish: ek din baad | ek din baad karo | agle din karo | ek din aur baad | ek din late karo | ek din badha do | ek din aage badhao | agle din ka rakho
+hi: एक दिन बाद | एक दिन बाद कर दो | अगले दिन कर दो | एक दिन और बाद | एक दिन देर से | एक दिन बढ़ा दो | अगले दिन रखिए
+ta: ஒரு நாள் கழிச்சு | அடுத்த நாள் வாங்க | ஒரு நாள் லேட்டா | ஒரு நாள் தள்ளி | oru naal kalichu | adutha naal vaanga | oru naal thalli podunga | oru naal late ah
+# day_earlier
+en: bring it one day early | bring forward one day | move it forward a day so its sooner | one day earlier | a day earlier please | the day before | prepone it | prepone by a day | a day sooner | pull it in by a day | advance it by one day | one day before | come the day before instead | make it one day early
+hinglish: ek din pehle | ek din pehle karo | ek din jaldi | usse pehle wale din | prepone karo ek din | ek din pehle ka rakho | ek din jaldi bhej do
+hi: एक दिन पहले | एक दिन पहले कर दो | एक दिन जल्दी | उससे पहले वाले दिन | एक दिन पहले भेजिए | एक दिन जल्दी कर दो
+ta: ஒரு நாள் முன்னாடி | ஒரு நாள் முன்ன | ஒரு நாள் சீக்கிரம் | முந்தின நாள் வாங்க | oru naal munnadi | oru naal munna vaanga | mundhina naal | oru naal seekiram
+# unsure
+en: i dont know | i don't know yet | dont know | dunno | not sure | im not sure | no clue | idk when | maybe, not sure | cant say | cant tell right now | havent decided | let me think | will have to check | i really dont know when ill be free | who knows | i am not certain | need to think about it | will confirm later not sure now
+hinglish: pata nahi | mujhe nahi pata | nahi pata | malum nahi | abhi pata nahi | sochna padega | soch ke batata hu | abhi decide nahi kiya | shayad, pata nahi | keh nahi sakta | confirm nahi hai abhi | dekhna padega
+hi: पता नहीं | मालूम नहीं | मुझे पता नहीं | सोचकर बताता हूँ | अभी तय नहीं है | शायद, पता नहीं | देखना पड़ेगा | कुछ कह नहीं सकते
+ta: தெரியல | தெரியாது | தெரியலையே | எனக்கு தெரியாது | யோசிச்சு சொல்றேன் | இன்னும் முடிவு பண்ணல | theriyala | theriyadhu | yosichu solren | sure ah theriyala
+# wrong_number
+en: not my parcel | this order isnt mine | that is not my order | i dont have any order | you got the wrong guy | wrong number | wrong number mate | i am not that person | im not the customer | this isnt my order | i didnt order anything | you are texting a stranger | who is ramesh? not me
+hinglish: ye mera order nahi hai | mera nahi hai ye | galat number | wrong number hai bhai | maine kuch order nahi kiya | main wo banda nahi hu | ye mera parcel nahi | kisi aur ka hoga
+hi: यह मेरा पार्सल नहीं है | गलत नंबर | मैंने कुछ ऑर्डर नहीं किया | मेरा नहीं है यह | किसी और का होगा | आप गलत आदमी से बात कर रहे हैं
+ta: இது என் ஆர்டர் இல்ல | ராங் நம்பர் | நான் ஆர்டர் பண்ணல | இது என்னோடது இல்ல | wrong number nga | idhu en order illa | naan order pannala | vera yaarodayadho
+# opt_out
+en: stop | stop it | stop this | stop now | stop these messages | please stop | stop texting | stopp | dont message me | dont text me again | remove my number | leave me alone | do not contact me | enough messages | take me off this list | i dont want your messages
+hinglish: stop karo | band karo | message band karo | msg mat bhejo | mat bhejo message | pareshan mat karo | mujhe message nahi chahiye | number hata do mera | bas karo message
+hi: बंद करो | मैसेज बंद करो | मैसेज मत करो | परेशान मत करो | मेरा नंबर हटा दो | स्टॉप | मैसेज नहीं चाहिए
+ta: நிறுத்துங்க | மெசேஜ் வேண்டாம் | தொந்தரவு பண்ணாதீங்க | ஸ்டாப் | என் நம்பர நீக்குங்க | stop pannunga | message pannadheenga | message vendam | thondharavu pannadheenga
+# which_order
+en: who are you | who is this | whos this | who am i talking to | whose number is this | what is this about | what order | what is this parcel | what did i order | regarding what | sorry who | which item is it
+hinglish: aap kaun | kaun ho aap | kaun bol raha hai | kis company se ho | kis baare mein hai | kya order kiya tha maine | konsa parcel | kya cheez hai isme | kahan se ho aap
+hi: आप कौन | आप कौन हैं | कौन बोल रहा है | किस कंपनी से हैं | किस बारे में है | मैंने क्या ऑर्डर किया था | कौन सा पार्सल | इसमें क्या है
+ta: நீங்க யாரு | யார் இது | எந்த கம்பெனி | எத பத்தி | என்ன பார்சல் | நான் என்ன ஆர்டர் பண்ணேன் | neenga yaaru | yaaru idhu | endha company | enna parcel | edhu order
+# repeat
+en: what | what? | huh | sorry? | pardon | come again please | i didnt understand | i dont get it | say it once more | can you repeat that | didnt follow, tell me again | what do you mean | sorry i did not catch that | explain again | please repeat | i didnt get you
+hinglish: kya | kya? | kya matlab | kya bola aapne | samajh nahi aaya | phir se bolo | dobara bolna | nahi samjha | ek baar aur batao | matlab kya hai iska
+hi: क्या | क्या मतलब | समझ नहीं आया | दोबारा बोलिए | क्या कहा आपने | फिर से बताइए | एक बार और बताओ
+ta: என்ன | என்ன சொல்றீங்க | புரியல | மறுபடியும் சொல்லுங்க | இன்னொரு தடவ சொல்லுங்க | enna solreenga | purila | marubadi sollunga | thirumba sollunga
+# price_dispute
+en: i ordered for 300 why 500 | it was 250 on the site | the price is wrong | amount is wrong | you are asking more than the bill | why is the amount higher | order total was 899 not 999 | extra money for what | i was charged a different price | this is more than what i saw | why 100 rupees extra | mrp is less than this
+hinglish: 300 ka tha 500 kyun | amount galat hai | order 450 ka tha | rate zyada bata rahe ho | extra paise kis baat ke | app pe 299 dikha raha hai | itne paise kyun | price alag hai | bill mein kam hai | 100 rupay zyada kyun
+hi: 300 का था 500 क्यों | मैंने 400 का मँगवाया था | ज़्यादा पैसे क्यों माँग रहे हो | राशि गलत है | ऐप पर तो 299 था | एक्स्ट्रा पैसे किस बात के | दाम अलग है | बिल में कम है | 200 का सामान 350 में क्यों | इतने पैसे क्यों
+ta: 300 ரூபாய் தான் ஆர்டர், ஏன் 500 | அமௌண்ட் தப்பா இருக்கு | ஏன் அதிகமா கேக்குறீங்க | ஆப்ல 299 இருந்துச்சு | எக்ஸ்ட்ரா காசு எதுக்கு | amount thappu | yen adhigama kekareenga | app la 350 dhan | extra kaasu edhuku
+# discount
+en: reduce it by 50 | give me 100 off | take 50 less | make it cheaper | lower the price a bit | any offer on this | ill pay 400 not more, ok? | drop the price and ill buy | cut the price a little | less 20 rupees please | best price? | can you reduce the amount
+hinglish: 50 kam karo | 100 rupay kam kar do | thoda kam karo na | kuch discount do | kam mein doge | 400 dunga bas | last price batao | sasta karo thoda
+hi: 50 रुपये कम करो | थोड़ा कम कर दो | कुछ कम हो जाएगा | 400 में दे दो | सस्ता करो थोड़ा | छूट दे दो
+ta: 50 ரூபாய் குறைங்க | கொஞ்சம் கம்மி பண்ணுங்க | டிஸ்கவுண்ட் குடுங்க | 400க்கு தருவீங்களா | konjam kammi pannunga | discount kudunga | 50 rupees korainga
+# contact_trouble
+en: rider not answering | delivery guys phone is off | he is not picking my call | number not reachable | your agent doesnt pick up | i called him five times no answer | cant get through to the driver | call is not connecting | i am trying to call him but no response | the delivery person cut my call
+hinglish: phone nahi utha raha | call nahi lag rahi | delivery wale ka phone band hai | rider call nahi utha raha | kitni baar call kiya uthata nahi | number not reachable aa raha | call kaat deta hai
+hi: फ़ोन नहीं उठा रहा | कॉल नहीं लग रही | डिलीवरी वाले का फ़ोन बंद है | राइडर फ़ोन नहीं उठाता | कितनी बार कॉल किया | नंबर बंद आ रहा है
+ta: போன் எடுக்கல | கால் பண்ணா எடுக்க மாட்டேங்குறார் | டெலிவரி ஆள் போன் ஆஃப் | ரைடர் கால் எடுக்கல | நம்பர் நாட் ரீச்சபிள் | phone edukala | call edukka maatran | delivery aal phone switch off | rider phone pogala
+# conditional
+en: only if someone is home | come only if my brother is there | if you can come after 7 then ok | if i get leave then bring it | bring it only if its before noon | if my flatmate is around he can take it | if its free delivery then yes | if you come early then fine otherwise no | provided its before 4 | unless im out | if it is not raining | if payment by card is ok then come
+hinglish: agar bhai ghar pe ho toh dena | 7 baje ke baad aa sako toh theek | agar chhutti mili toh | agar jaldi aao toh theek warna nahi | koi ghar pe ho tabhi aana | agar 12 se pehle aao toh | agar barish na ho toh aana
+hi: अगर भाई घर पर हो तो देना | सात बजे के बाद आ सको तो ठीक | कोई घर पर हो तभी आना | अगर बारह से पहले आ सको तो | अगर जल्दी आओ तो ठीक वरना नहीं | छह के बाद आओगे तो ही लूँगा | अगर बारिश न हो तो आना
+ta: அண்ணன் வீட்ல இருந்தா குடுங்க | ஏழு மணிக்கு மேல வந்தா ஓகே | யாராவது இருந்தா மட்டும் வாங்க | லீவ் கிடைச்சா வாங்குறேன் | சீக்கிரம் வந்தா சரி இல்லனா வேண்டாம் | veetla yaaravadhu irundha vaanga | 7 maniku mela na ok | leave kedacha vaangikren
+# instruction
+en: my wife will be at home, give it to her | my dad will receive it | my brother will take it | the parcel is for my sister, she will collect it | its for my mother, hand it to her | give it to whoever opens the door | someone will be home, just give it | gate code is 1234 | press 9 at the gate | call me before you come | ring me when you reach | give me a call when you are near | dont ring the bell | dont knock, call | leave at the reception | keep it in the shoe rack | put it behind the plant | ask security for me | come alone from the back door
+hinglish: wife ghar pe hogi, unko de dena | papa le lenge | bhai le lega | behen ka parcel hai usko dena | aane se pehle call karna | pahunch ke phone karna | bell mat bajana | gate ka code 1234 hai | reception pe chhod do | ghar pe koi hoga de dena | darwaze ke paas rakh do
+hi: पत्नी घर पर होगी, उसे दे देना | पापा ले लेंगे | भाई ले लेगा | आने से पहले फ़ोन करना | पहुँचकर कॉल करना | घंटी मत बजाना | रिसेप्शन पर छोड़ दो | घर पर कोई होगा उसे दे देना | गेट का कोड 1234 है
+ta: மனைவி வீட்ல இருப்பாங்க அவங்க கிட்ட குடுங்க | அப்பா வாங்கிப்பார் | தம்பி வாங்கிப்பான் | வர்றதுக்கு முன்னாடி கால் பண்ணுங்க | வந்ததும் போன் பண்ணுங்க | பெல் அடிக்காதீங்க | கேட் கோட் 1234 | wife kitta kudunga | varadhuku munnadi call pannunga | appa vaangipaar | veetla kudunga
+# question
+en: can i check it before paying | can i see it first | is it cash only | do you take cards | whats inside the box | how many attempts will you make | will you come on sunday | what time will he come | what is the total amount | how much is it | is there any extra charge | can someone else take it for me | what happens if im not home
+hinglish: pehle khol ke dekh sakte hain | kitne paise dene hain | kitna hua total | card chalega | sunday ko aate ho kya | kitne baje aayega | extra charge hai kya | koi aur le sakta hai kya | main na mila toh kya hoga
+hi: कितने पैसे देने हैं | कितना हुआ | कार्ड चलेगा क्या | पहले खोलकर देख सकते हैं | कितने बजे आएगा | रविवार को आते हो क्या | कोई और ले सकता है क्या | कोई चार्ज लगेगा
+ta: எவ்வளவு காசு | எவ்ளோ குடுக்கணும் | கார்டு ஓகேவா | எத்தன மணிக்கு வருவாங்க | ஞாயிறு வருவீங்களா | முன்னாடி பாக்கலாமா | evlo kaasu | card okva | ethana maniku varuvaanga | extra charge iruka
+# complaint
+en: why do you keep calling again and again | third time and still not delivered | wow great, nobody came again | very nice, marked failed while i was at home | amazing service, waited all day for nothing | what a joke, second failed attempt | he said i refused, thats a lie | this is the worst delivery ever | nobody came and you say you tried | you people never come on time | rider was rude to my mother
+hinglish: baar baar call kyun karte ho | teesri baar bhi nahi aaya | waah kya service hai, koi aaya hi nahi | poora din wait kiya | jhooth bol raha hai rider | ghar pe tha phir bhi failed likha | bahut ghatiya service hai | time pe kabhi nahi aate
+hi: बार बार फ़ोन क्यों करते हो | तीसरी बार भी नहीं आया | वाह क्या सर्विस है | पूरा दिन इंतज़ार किया | राइडर झूठ बोल रहा है | घर पर था फिर भी फेल लिखा | घटिया सर्विस | कभी समय पर नहीं आते
+ta: ஏன் திரும்ப திரும்ப கால் பண்றீங்க | மூணாவது தடவையும் வரல | சூப்பர் சர்வீஸ் யாருமே வரல | நாள் முழுக்க வெயிட் பண்ணேன் | பொய் சொல்றாங்க வரவே இல்ல | மோசமான சர்வீஸ் | yaarume varala poi solranga | romba mosam service | mudhal dhadava illa idhu
+# damaged
+en: great, box crushed again | the item is broken | came broken | it is smashed | seal was already open | screen is cracked | product is defective | its torn | water damage on the box
+hinglish: toota hua aaya hai | dabba pichka hua hai | seal khuli hui thi | screen tooti hai | saaman kharab nikla | phata hua packet
+hi: टूटा हुआ आया | डिब्बा पिचका हुआ है | सील खुली थी | सामान खराब निकला | पैकेट फटा है
+ta: உடைஞ்சு வந்துருக்கு | பாக்ஸ் நசுங்கிருக்கு | சீல் ஓபன் ஆகிருக்கு | udanju irukku | box damage aagirukku | kizhinju irukku
+# not_that_day
+en: any day but that | except that day anything works | not that day please, any other | i wont be there that day | choose some other day
+hinglish: us din chhod ke koi bhi din | us din ghar pe koi nahi hoga | haan par us din nahi | theek hai lekin us din nahi
+hi: उस दिन छोड़कर कोई भी दिन | उस दिन घर पर कोई नहीं | हाँ पर उस दिन नहीं
+ta: அந்த நாள் தவிர எப்போ வேணா | அன்னைக்கு வீட்ல யாரும் இல்ல | சரி ஆனா அன்னைக்கு வேண்டாம் | andha naal vendam | annaiku mudiyadhu
+# off_topic
+en: is it going to rain today | tell me a story | what is 5 plus 7 | whats the capital of france | do you like music
+hinglish: aaj barish hogi kya | gaana sunao | tum robot ho kya | match kaun jeeta
+hi: आज बारिश होगी क्या | गाना सुनाओ | मैच कौन जीता
+ta: இன்னைக்கு மழை வருமா | பாட்டு பாடு | மேட்ச் யார் ஜெயிச்சா
+# far_date
+en: out of station till the 20th | away for two weeks | im in my village until next month | back only on the 25th | not in town this month
+hinglish: 20 tareekh tak bahar hu | do hafte ke liye bahar hu | agle mahine lautunga | gaon mein hu mahine bhar
+hi: बीस तारीख तक बाहर हूँ | दो हफ्ते बाहर हूँ | अगले महीने लौटूँगा | महीने भर गाँव में हूँ
+ta: இருபதாம் தேதி வரை ஊர்ல இல்ல | ரெண்டு வாரம் வெளியூர் | அடுத்த மாசம் தான் வருவேன் | adutha maasam dhan varuven | rendu vaaram oorla illa
+# already_paid
+en: paid online but the rider wants cash | i paid already, why cash | he is asking money again | its a prepaid order | payment is done from my side already
+hinglish: online pay kiya tha, cash kyun maang raha | paise de chuka hu | prepaid order hai mera | payment ho chuki hai
+hi: ऑनलाइन पैसे दे दिए थे | पैसे दे चुका हूँ | प्रीपेड ऑर्डर है | फिर से पैसे क्यों
+ta: ஆன்லைன்ல கட்டிட்டேன் | காசு குடுத்தாச்சு | ப்ரீபெய்ட் ஆர்டர் | kaasu kuduthachu | online la katiten
+# directions
+en: near the bus stop | next to the bus stop | im at the bus stop | fourth floor, no lift | no lift, use stairs to the 3rd floor | opposite the big temple | same lane as the school
+hinglish: bus stand ke paas | bus stop pe khada hu | lift kharab hai, chauthi manzil | school wali gali | badi masjid ke saamne
+hi: बस स्टॉप के पास हूँ | चौथी मंज़िल, लिफ्ट बंद है | स्कूल वाली गली | मंदिर के सामने
+ta: பஸ் ஸ்டாப் பக்கத்துல | நாலாவது மாடி லிஃப்ட் இல்ல | ஸ்கூல் தெரு | bus stop kitta iruken | 4th floor lift illa
+# reschedule
+en: tmrw eve | 2mrw morning | 2moro 11am | fri after 4 | sat ok | kal 5pm | tomorrow at 5 pm ok? | day after at 10 | monday only | thursday is fine, not friday | not today, tomorrow | not now, come tomorrow evening
+hinglish: kl subah | kl 5 bje | prso shaam | kal ko aana | aaj nahi kal | aaj nahi, kal shaam ko | sirf somvar ko | sham 6 bje aao kl
+hi: कल आना | परसों दस बजे | आज नहीं कल | सिर्फ सोमवार को | कल पाँच बजे
+ta: நாளைக்கு அஞ்சு மணி | இன்னைக்கு வேண்டாம் நாளைக்கு வாங்க | naalaiku 5 mani | naalaiku vaanga | innaiku illa naalaiku | திங்கள் மட்டும்
+# prepaid
+en: ill pay by card now | send the upi link | let me pay online | switch to online payment | scan and pay possible?
+hinglish: upi se de du | link bhejo pay karta hu | online kar deta hu payment | phonepe chalega
+hi: यूपीआई से दे दूँ | लिंक भेजो | ऑनलाइन कर देता हूँ | फोनपे चलेगा
+ta: யூபிஐ ல குடுக்கவா | லிங்க் அனுப்புங்க | upi la tharen | link anupunga pay panren
+# refuse
+en: dont need it, send back | no need, take it away | i do not want this, return please | not wanted anymore, cancel | don't want, please return | i don't need this parcel, take it back | return it, i have no use for it | don't keep it for me, i don't want it | nope not taking, return | please return to seller, not needed | i changed my mind, cancel | changed my mind dont send | stop the delivery, i dont want it | it came too late, no use now | too late now, take it back | don't deliver, i'm not accepting | i will not accept the parcel | bought by mistake, cancel it | wrong order from my side, cancel | already bought from a shop, return this
+hinglish: nahi chahiye, return karo | mujhe nahi chahiye, wapas le lo | zarurat nahi, cancel kar dijiye | mat bhejo, nahi chahiye ab | mann badal gaya, cancel | ab nahi lena, return | bahut late ho gaya, ab nahi chahiye | der ho gayi, wapas kar do | galti se mangwa liya, cancel karo | nahi lena wapas bhejo | main accept nahi karunga | dukaan se le liya, ab nahi chahiye | parcel nahi chahiye, return karwa do
+hi: नहीं चाहिए, रिटर्न करो | मुझे नहीं चाहिए, वापस ले लो | ज़रूरत नहीं है, कैंसिल कर दीजिए | मन बदल गया, कैंसिल कर दो | अब लेने का मन नहीं | अब नहीं लेना, वापस भेजो | बहुत देर हो गई, अब नहीं चाहिए | गलती से मँगवा लिया, कैंसिल करो | दुकान से ले लिया, अब नहीं चाहिए | मत भेजो, नहीं चाहिए
+ta: வேண்டாம், ரிட்டர்ன் பண்ணுங்க | எனக்கு வேண்டாம், எடுத்துட்டு போங்க | தேவை இல்ல, கேன்சல் பண்ணுங்க | மனசு மாறிடுச்சு, கேன்சல் | ரொம்ப லேட், இனி வேண்டாம் | தெரியாம ஆர்டர் பண்ணிட்டேன், கேன்சல் | இனி வாங்க மாட்டேன் | கடையில வாங்கிட்டேன், வேண்டாம் | vendam, return pannunga | thevai illa, cancel pannunga | late aayiduchu, ini vendam | anuppa vendam, enakku thevai illa
+# contact_trouble
+en: your voice is not coming | no sound from your side | the voice is breaking | speak louder please | i cannot hear anything | network is bad, call is cutting | i can't see the delivery boy anywhere | cannot find your guy outside | nobody is visible at my gate | his phone is not reachable | the rider's number is switched off | he is not picking up my call
+hinglish: awaaz nahi aa rahi | thoda zor se boliye | kuch sunai nahi de raha | network kharab hai | call kat ja raha hai | delivery wala dikh nahi raha | bahar koi nahi dikh raha | uska phone nahi lag raha
+hi: आवाज़ नहीं आ रही | कुछ सुनाई नहीं दे रहा | नेटवर्क खराब है | फोन बार बार कट रहा है | डिलीवरी वाला दिखाई नहीं दे रहा | बाहर कोई नहीं दिख रहा | उसका फोन नहीं लग रहा
+ta: சத்தம் கேக்கல | குரல் விட்டு விட்டு வருது | ஒண்ணுமே கேக்கல | நெட்வொர்க் சரியில்ல | கால் கட் ஆகுது | டெலிவரி பையன் எங்கயும் காணோம் | வெளிய யாரும் இல்ல | அவர் போன் எடுக்கல | sattham kekala | call cut aagudhu
+# instruction
+en: please don't come inside | do not enter the compound | stay outside the gate | don't use the front door | not from the front gate, use the back | don't open the gate, there is a dog | do not ring, baby is sleeping | leave your shoes and wait outside | don't come up, i will come down
+hinglish: andar mat aana | gate ke bahar hi rukna | aage se nahi peeche ke gate se aana | tala khol raha hu, ruko wahi | upar mat aana main neeche aata hu | ghanti mat bajana bachha so raha hai | gate mat kholna kutta hai
+hi: अंदर मत आइए | गेट के बाहर ही रुकिए | आगे से नहीं, पीछे के गेट से आइए | ताला खोलने तक रुकिए | ऊपर मत आइए, मैं नीचे आता हूँ
+ta: கேட்டுக்கு வெளியவே நில்லுங்க | முன்னாடி வேண்டாம், பின் கேட் வழியா வாங்க | மேல வர வேண்டாம், நான் கீழ வரேன்
+# question
+en: till what time do you deliver | do you deliver on sundays | can i open the box first | how many times will you try | what if the size does not fit | do i need to show id | can someone else receive it
+hinglish: raat me delivery hoti hai kya | kitne baje tak delivery karte ho | khol ke dekh sakta hu kya pehle | size fit nahi hua to kya hoga | kitni baar try karoge | id dikhani padegi kya
+hi: क्या रात में डिलीवरी होती है | कितने बजे तक डिलीवरी करते हैं | क्या रविवार को आते हैं | क्या पहले खोलकर देख सकते हैं | क्या अलग से चार्ज लगेगा | साइज़ फिट नहीं हुआ तो क्या होगा
+ta: எத்தனை மணி வரைக்கும் டெலிவரி பண்ணுவீங்க | திறந்து பாத்துட்டு வாங்கலாமா | கூடுதல் காசு ஆகுமா | சைஸ் சரியில்லனா என்ன பண்றது
+# address
+en: send it to my office instead | the house is in the other building | deliver at my shop address | i have shifted, new house | it is a different flat number | the address is of my old house
+hinglish: office ke address pe bhejna | ghar dusre tower me hai | meri dukaan pe pahucha do | ghar badal liya hai, naya address hai | flat number galat likha hai | purane ghar ka address hai wo
+hi: ऑफिस के पते पर भेजिए | घर दूसरी इमारत में है | मेरी दुकान पर पहुँचा दो | घर बदल लिया है, नया पता है | फ्लैट नंबर गलत लिखा है
+ta: ஆபீஸ் அட்ரஸுக்கு அனுப்புங்க | வீடு வேற பில்டிங்ல இருக்கு | என் கடைக்கு கொண்டு வாங்க | வீடு மாறிட்டோம், புது அட்ரஸ் | ஃபிளாட் நம்பர் தப்பா இருக்கு
+# complaint
+en: he spoke very rudely | your man misbehaved with me | he refused to climb the stairs | he asked me for extra money | he threw the parcel | very bad behaviour by the delivery person
+hinglish: usne badtameezi se baat ki | seedhi chadhne se mana kar diya usne | delivery wale ne extra paise maange | parcel phenk ke chala gaya | bahut kharab behaviour tha uska
+hi: उसने बदतमीज़ी से बात की | उसने ऊपर आने से मना कर दिया | डिलीवरी वाले ने ज़्यादा पैसे माँगे | पार्सल फेंककर चला गया
+ta: ரொம்ப மரியாதை இல்லாம பேசினார் | மாடி ஏற மாட்டேன்னு சொல்லிட்டார் | எக்ஸ்ட்ரா காசு கேட்டார் | பார்சல தூக்கி போட்டுட்டு போயிட்டார்
+# status
+en: why so much delay | why is it taking so long | it should have come by now | how much longer will it take
+hinglish: itni der kyu lag rahi hai | abhi tak kyu nahi aaya | kitna time aur lagega | kab se wait kar raha hu, kaha hai
+hi: इतनी देर क्यों लग रही है | अभी तक क्यों नहीं आया | और कितना समय लगेगा
+ta: ஏன் இவ்ளோ லேட் | இன்னும் ஏன் வரல | இன்னும் எவ்ளோ நேரம் ஆகும்
+# no_money
+en: i have no cash in hand right now | cash is not with me today | i don't have the amount at the moment
+hinglish: aaj paise nahi hai mere paas | itna cash nahi hai abhi
+hi: अभी हाथ में पैसे नहीं हैं | आज नकद नहीं है मेरे पास
+ta: இப்ப என்கிட்ட காசு இல்ல | கையில பணம் இல்ல இன்னைக்கு | அவ்ளோ கேஷ் இப்ப இல்ல
+# already_received
+en: i have the parcel with me | it reached yesterday evening | delivered already, please check | my wife collected it | the guard handed it over this morning | we got the order two days back | it came, thank you | parcel received | already in my hands | your boy gave it yesterday | the box is here with me | i collected it from the hub already | no pending order, i got it
+ta: பார்சல் வந்து சேர்ந்துடுச்சு | நேத்து சாயந்திரமே வந்துடுச்சு | மனைவி வாங்கிட்டாங்க | ரெண்டு நாள் முன்னாடியே கிடைச்சிடுச்சு | டெலிவரி ஆயிடுச்சு செக் பண்ணுங்க | கையில வந்துடுச்சு | பக்கத்து வீட்ல வாங்கி வெச்சிருந்தாங்க, கிடைச்சிடுச்சு | nethe vanthuduchu | parcel kaila iruku | amma vaangitanga | delivery already aayiduchu | order kidachiduchu
+# already_paid
+en: payment was done by gpay | money is already deducted | it was a prepaid order | paid through card last week | no cash due, i paid online | i gave the money to your boy | amount already debited from my bank | why cash, it is paid
+ta: ஆர்டர் பண்ணும்போதே பே பண்ணிட்டேன் | ஜிபேல அனுப்பிட்டேன் | காசு ஏற்கனவே கட்டியாச்சு | கார்டுல பே பண்ணியாச்சு | எதுக்கு காசு, ஆன்லைன்ல கட்டிட்டேன் | gpay la anupiten | kaasu already kuduthuten
+# abuse
+en: useless fellows | you people are frauds | cheaters all of you | what nonsense service, idiots | don't act smart with me, fool | you have no shame | worst people ever | dumb machine | are you blind or stupid | shut your mouth
+ta: ஏமாத்துக்காரங்க | உருப்படாத கம்பெனி | முட்டாள் மாதிரி பேசாத | அறிவு கெட்டவங்களா | வெக்கங்கெட்ட பசங்க | சோம்பேறி பசங்களா | மூடிட்டு போ | loosu maari pesadha | thirutu pasanga | arivu illa ungaluku | muttal
+# off_topic
+en: what's for lunch | can you sing | how old are you | tell me the gold rate today | book a cab for me | what is your favourite food | how do i lose weight | translate this for me | what's the time in london | write a poem | can you recharge my phone
+ta: இன்னைக்கு தங்கம் விலை என்ன | உங்க வயசு என்ன | கவிதை சொல்லுங்க | நேத்து மேட்ச் யார் ஜெயிச்சாங்க | ஒரு கதை சொல்லு | எனக்கு கேப் புக் பண்ணுங்க | சமையல் குறிப்பு சொல்லுங்க | உங்களுக்கு கல்யாணம் ஆயிடுச்சா | padam eppadi iruku | inniku match iruka | kavithai sollu | unga peru enna age enna
+# greeting
+en: hello, good day | hi sir | good night | thanks a ton | thank you for the update | have a nice day | ok thanks bye | hey there, morning | great, thanks
+ta: ஹாய் சார் | நன்றி சார் | மிக்க நன்றி | குட் நைட் | ஓகே நன்றி | வணக்கம் மேடம் | தேங்க்ஸ் | romba thanks | nandri sir | good night anna | vanakkam madam
+# conditional
+en: fine, provided he calls me before coming | only if it comes before my shift | yes if the rain stops | if my father agrees, then ok | depends on whether i get off work | let me ask my wife and tell you | i need to check with my office first | if someone is at home then you can come | ok but only if you bring change | will confirm after speaking to my brother
+ta: அம்மா சரின்னு சொன்னா ஓகே | ஆபீஸ்ல கேட்டுட்டு சொல்றேன் | மனைவி கிட்ட கேட்டு சொல்றேன் | வேலை சீக்கிரம் முடிஞ்சா வாங்க | வர்றதுக்கு முன்னாடி கால் பண்ணா மட்டும் ஓகே | சில்லறை இருந்தா ஓகே | veetla aal iruntha vaanga | wife kitta kettu solren | leave kedachaa ok | call pannitu vandha mattum ok
+# directions
+en: we are opposite the bus stop | take the second left after the bridge | house is above the grocery shop | enter from the lane beside the temple | block c, ask the watchman | the gate is on the other side of the road | it is the last house in the street | cross the railway track and turn right | the big yellow building near the park | our flat is on the top floor
+ta: பஸ் ஸ்டாப் எதிர்ல | பாலம் தாண்டி ரெண்டாவது லெஃப்ட் | மளிகை கடை மேல வீடு | கோயில் பக்கத்து சந்துல வாங்க | தெருவோட கடைசி வீடு | பார்க் பக்கத்துல மஞ்சள் பில்டிங் | ரயில்வே கேட் தாண்டி ரைட் எடுங்க | எங்க வீடு மேல் மாடி | bus stop ethirla | kovil pakathula sandhu | last veedu | rendavadhu left edunga | malligai kadai mela
+# instruction
+en: hand over to the watchman | keep it with the shopkeeper downstairs | give it to my mother at home | put it behind the flower pot | please wear a mask when you come | bring some change with you | do not hand it to children | leave it on the table outside | my neighbour will take it for me | handle with care please
+ta: கீழ கடைக்காரர் கிட்ட வெச்சிடுங்க | வீட்ல அம்மா கிட்ட குடுங்க | பூந்தொட்டி பின்னாடி வைங்க | சில்லறை எடுத்துட்டு வாங்க | வெளிய டேபிள் மேல வைங்க | பக்கத்து வீட்டுக்காரர் வாங்கிப்பார் | பத்திரமா கொண்டு வாங்க | veetla amma kitta kudunga | kadaila vechidunga | chillara eduthutu vaanga
+# day_later
+en: add one more day | give me one extra day, the next day is fine | the day following that | not that date, next one
+ta: இன்னும் ஒரு நாள் கழிச்சு வரலாம் | oru naal thalli vainga | innum oru naal kazhichu | oru naal thalli vaanga | adhuku adutha naal | marunaal vaanga
+hi: एक दिन आगे बढ़ा दीजिए | उसके अगले दिन रखिए
+# day_earlier
+en: one day before please, not later | come the day prior | a day ahead of that
+ta: oru naal munnadiye vaanga | adhuku mudhal naal | oru naal munna kudunga
+hi: उससे एक दिन पहले रखिए | एक दिन पहले ही ले आओ
+# refuse
+en: i am not going to take this | reject it | i'm no longer interested | not required, cancel please | we do not need it any longer | take it off, i won't pay for it | please cancel, found better | no thanks, send it back to them
+ta: இத நான் வாங்க போறதில்ல | எனக்கு இனி தேவைப்படாது | ஆர்டர ரத்து பண்ணுங்க | இது வேணாம், திரும்ப அனுப்பிடுங்க | வேற நல்லது கிடைச்சிடுச்சு, இது வேண்டாம் | பார்சல் தேவையில்ல | idhu enakku thevai padaadhu | order radhu pannunga | naan vaanga maaten | parcel venam eduthutu ponga
+# question
+en: what are your delivery timings | is cash the only option | will the same person come again | can my son collect it | do you call before coming | how long do you keep the parcel | is there a fee for coming again | may i return it later if i dont like it
+ta: டெலிவரி டைம் என்ன | கேஷ் மட்டும் தானா | என் பையன் வாங்கிக்கலாமா | வர்றதுக்கு முன்னாடி கால் பண்ணுவீங்களா | எத்தனை நாள் பார்சல் வெச்சிருப்பீங்க | திரும்ப வர்றதுக்கு சார்ஜ் இருக்கா | பிடிக்கலனா ரிட்டர்ன் பண்ணலாமா | delivery time enna | cash mattum thaana | enna size irukum | thirumba vandha charge iruka
+# time_later
+en: can it be later than that | push the time to evening | not so early, come later | a couple of hours after that | later slot please
+ta: இன்னும் ரெண்டு மணி நேரம் கழிச்சு | அவ்ளோ சீக்கிரம் வேண்டாம், லேட்டா வாங்க | சாயந்திரத்துக்கு மாத்துங்க | அதே நாள் ராத்திரி பக்கம் | konjam late ah vaanga | rendu mani neram kazhichu | adhe naal konjam late
+# time_earlier
+en: same day but earlier | can it be before that time | a bit sooner in the day | an hour earlier would help | earlier slot please | that is too late in the day, come earlier
+ta: அதே நாள் கொஞ்சம் சீக்கிரம் | அந்த டைம் லேட், சீக்கிரம் வாங்க | காலையிலயே முடியுமா அதே நாள் | konjam seekiram vaanga | oru mani neram munnadi | adhe naal seekiram
+# change_item
+en: i need a bigger size | can you change the colour to blue | send the other model | swap it for a medium | i ordered the wrong size, exchange it | replace with a different one
+ta: பெரிய சைஸ் வேணும் | கலர் நீலமா மாத்துங்க | வேற மாடல் அனுப்புங்க | சைஸ் தப்பா போட்டுட்டேன், மாத்தி குடுங்க | வேற ஒண்ணு மாத்தி தாங்க | periya size venum | colour maathunga | vera model anupunga
+# change_language
+en: please talk in tamil | i don't understand hindi | can we chat in hindi | switch the language | write in my language
+ta: எனக்கு ஹிந்தி தெரியாது | tamil la pesunga
+# change_number
+en: this number will not work tomorrow, note a new one | call on my wife's mobile | contact me on the second number
+ta: மனைவி நம்பர் குடுக்குறேன், அதுல கூப்பிடுங்க | புது நம்பர் நோட் பண்ணுங்க | இந்த போன் ஆஃப் ஆயிடும், இன்னொரு நம்பர்ல கூப்பிடுங்க | en number maariduchu
+# otp_issue
+en: i did not get any code | the otp has not come | which code should i tell him | otp expired, send again
+ta: ஓடிபி காலாவதி ஆயிடுச்சு, மறுபடி அனுப்புங்க | code enna sollanum | otp thirumba anupunga
+# self_pickup
+en: i will come and collect it | where is your office, i will pick it up | can i take it from the warehouse | give me the hub location
+ta: உங்க ஆபீஸ் எங்க, வந்து எடுத்துக்கிறேன் | குடோன்ல இருந்து எடுத்துக்கலாமா | office la vandhu vaangikiren
+# legal_threat
+en: i will file a case | going to the consumer court | i will complain to the police | i'll report you to the authorities
+ta: கேஸ் போடுவேன் | நுகர்வோர் கோர்ட்டுக்கு போவேன் | consumer court poven
+# complaint
+en: nobody came but it says attempted | false update, he never visited | this is the third time you failed me | very poor service from your side
+ta: யாரும் வரல ஆனா வந்ததா போட்டிருக்கு | கால் கூட பண்ணாம ஃபெயில்னு போட்டுட்டாங்க | மூணாவது தடவை இப்படி ஆகுது | பொய்யான அப்டேட் | சர்வீஸ் ரொம்ப மோசம் | yaarum varala aana attempt nu poturuku | service romba mosam | poi update
+# wrong_number
+en: you messaged the wrong person | this is not his number | i don't know who ordered this
+ta: அந்த பேர்ல இங்க யாரும் இல்ல | தப்பான ஆளுக்கு மெசேஜ் பண்றீங்க | இது அவரோட நம்பர் இல்ல | andha per la yaarum illa
+# far_date
+en: i am away for two weeks | come after the 15th of next month | i'll be back only next month | deliver after ten days
+ta: ரெண்டு வாரம் ஊர்ல இல்ல | பத்து நாள் கழிச்சு குடுங்க | adutha maasam thaan varuven | rendu vaaram kazhichu
+# status
+en: any update on my parcel | which place has it reached | has it left the warehouse | track my order
+ta: என் பார்சல் அப்டேட் என்ன | எங்க வரைக்கும் வந்திருக்கு | இன்னைக்கு வந்துடுமா பார்சல் | குடோன்ல இருந்து கிளம்பிடுச்சா | update enna | kilambiducha
