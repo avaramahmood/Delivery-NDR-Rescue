@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dellivery NDR Rescue</title>
   <meta name="description" content="Failed cash-on-delivery orders rescued over chat, in the customer's language, with every outcome written back to the TMS once.">
-  <meta name="theme-color" content="#e9eaec">
+  <meta name="theme-color" content="#dfe9f8">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Hind:wght@400;500;600;700&family=Hind+Madurai:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0c'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='21' fill='white'%3Ed%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f4fff'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='21' fill='white'%3Ed%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/landing.css">
 </head>
@@ -17,13 +17,14 @@
   <a class="skip" href="#reason">Skip to the demo</a>
   <div class="meter" aria-hidden="true"></div>
   <div class="stage" aria-hidden="true">
-    <svg class="flat" viewBox="0 0 680 330"><ellipse cx="340" cy="296" rx="310" ry="14" fill="#0b0b0c" opacity=".12"/><rect x="186" y="40" width="460" height="214" rx="18" fill="#121316"/><path d="M178 254V44h-46c-24 0-38 10-50 30L46 142c-8 14-12 26-12 42v46c0 16 8 24 24 24z" fill="#121316"/><path d="M160 74h-34c-12 0-20 6-26 16l-26 46h86z" fill="#3a3c42"/><rect x="640" y="150" width="6" height="60" rx="3" fill="#ff2a1f"/><text x="416" y="164" text-anchor="middle" font-family="Hanken Grotesk, sans-serif" font-weight="800" font-size="68" letter-spacing="-3" fill="#fff">dellivery</text><g fill="#0b0b0c"><circle cx="124" cy="258" r="38"/><circle cx="548" cy="258" r="38"/></g><g fill="#b9bcc4"><circle cx="124" cy="258" r="20"/><circle cx="548" cy="258" r="20"/></g></svg>
+    <svg class="flat" viewBox="0 0 680 330"><ellipse cx="340" cy="296" rx="310" ry="14" fill="#0b0b0c" opacity=".12"/><rect x="186" y="40" width="460" height="214" rx="18" fill="#1a3da6"/><path d="M178 254V44h-46c-24 0-38 10-50 30L46 142c-8 14-12 26-12 42v46c0 16 8 24 24 24z" fill="#1a3da6"/><path d="M160 74h-34c-12 0-20 6-26 16l-26 46h86z" fill="#0b1730"/><rect x="640" y="150" width="6" height="60" rx="3" fill="#ff2a1f"/><text x="416" y="164" text-anchor="middle" font-family="Hanken Grotesk, sans-serif" font-weight="800" font-size="68" letter-spacing="-3" fill="#fff">dellivery</text><g fill="#0b0b0c"><circle cx="124" cy="258" r="38"/><circle cx="548" cy="258" r="38"/></g><g fill="#b9bcc4"><circle cx="124" cy="258" r="20"/><circle cx="548" cy="258" r="20"/></g></svg>
   </div>
 
   <header class="nav">
     <a class="brand" href="#top">dellivery</a>
     <a class="link" href="#languages">Languages</a>
     <a class="link" href="#once">Booked once</a>
+    <a class="link" href="#fixes">What it fixes</a>
     <a class="link" href="#desk">For the desk</a>
     <a class="btn" href="/ops">Ops console</a>
   </header>
@@ -78,7 +79,30 @@
       </div>
     </section>
 
-    <section class="scene close" id="desk">
+    <section class="scene fixes" id="fixes">
+      <div>
+        <div class="fix-head">
+          <h2 data-in>Back on the road, with the right plan.</h2>
+          <p class="lede" data-in>Every problem at the door has a way out. Pick one and live it as the customer.</p>
+        </div>
+        <ol class="route" id="route"><li>Delivery fails</li><li>Customer gets a message</li><li>They reply</li><li>Agent reads it back, they say yes</li><li>Booked in the TMS</li></ol>
+        <div class="sheet" data-in>
+          <table>
+            <thead><tr><th scope="col">At the door</th><th scope="col">What they might type</th><th scope="col">What gets booked</th><th scope="col"><span class="skip">Try it</span></th></tr></thead>
+            <tbody>
+              <tr><td>Nobody home</td><td><q>kal shaam ko aa jao</q></td><td>Tomorrow evening, or Monday if that is a Sunday</td><td><button class="btn" type="button" data-reason="CUSTOMER_NOT_REACHABLE" aria-label="Try this chat: Nobody home">Try this chat</button></td></tr>
+              <tr><td>Address not found</td><td><q>Flat 402, Sai Residency, near the temple, 400069</q></td><td>Corrected address, for the next attempt</td><td><button class="btn" type="button" data-reason="ADDRESS_ISSUE" aria-label="Try this chat: Address not found">Try this chat</button></td></tr>
+              <tr><td>Cash not ready</td><td><q>I will pay online</q></td><td>Order switched from cash to prepaid</td><td><button class="btn" type="button" data-reason="COD_NOT_READY" aria-label="Try this chat: Cash not ready">Try this chat</button></td></tr>
+              <tr><td>Asked to come later</td><td><q>திங்கள் காலை</q></td><td>Monday morning</td><td><button class="btn" type="button" data-reason="FUTURE_DELIVERY_REQUESTED" aria-label="Try this chat: Asked to come later">Try this chat</button></td></tr>
+              <tr><td>Refused at the door</td><td><q>नहीं चाहिए, वापस ले जाओ</q></td><td>Return started, once they confirm</td><td><button class="btn" type="button" data-reason="CUSTOMER_REFUSED" aria-label="Try this chat: Refused at the door">Try this chat</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="fix-error" role="alert"></p>
+      </div>
+    </section>
+
+    <section id="desk">
       <div class="desk">
         <div class="desk-top">
           <h2 data-in>Every chat, one screen.</h2>

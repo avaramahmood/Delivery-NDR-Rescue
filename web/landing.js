@@ -12,18 +12,24 @@ document.documentElement.classList.add('js');
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
 $$('[data-in]').forEach((n) => { n.style.setProperty('--i', [...n.parentElement.children].filter((c) => c.hasAttribute('data-in')).indexOf(n)); n.closest('#top') ? requestAnimationFrame(() => n.classList.add('seen')) : io.observe(n); });
 
-const scenes = $$('.scene');
+const scenes = $$('.scene'), route = $('#route');
 let truck = null, queued = false;
 function onScroll() {
   queued = false;
   const y = scrollY, h = innerHeight, max = document.documentElement.scrollHeight - h;
+  // read every position first, write afterwards, so scrolling never forces an extra layout
+  const at = scenes.map((s) => [s.offsetTop, s.offsetHeight]), routeTop = route.getBoundingClientRect().top, deskTop = $('#desk').getBoundingClientRect().top;
   $('.meter').style.setProperty('--p', max > 0 ? y / max : 0);
   $('.nav').classList.toggle('solid', y > 30);
   // progress runs 0,1,2... as each section's centre passes the middle of the screen
-  const mid = y + h / 2, c = scenes.map((s, i) => s.offsetTop + (i === scenes.length - 1 ? h / 2 : s.offsetHeight / 2));
+  const mid = y + h / 2, c = at.map(([top, tall], i) => top + (i === at.length - 1 ? h / 2 : tall / 2));
   let p = 0; for (let i = 0; i < c.length - 1; i++) if (mid >= c[i]) p = i + Math.min(1, (mid - c[i]) / (c[i + 1] - c[i]));
   truck?.setProgress(p);
   document.body.classList.toggle('night', p > 0.5 && p < 1.5); // the lights go down for the failed delivery
+  // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
+  const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
+  route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
+  truck?.setVisible(deskTop > 0);
   const now = scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }
@@ -37,9 +43,9 @@ async function load3d() {
     const probe = document.createElement('canvas'); if (!(probe.getContext('webgl2') || probe.getContext('webgl')) || navigator.connection?.saveData) throw new Error('no 3D');
     const { createTruck } = await import('/truck.js');
     truck = await createTruck(stage, { lite: innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4, still: calm });
-    stage.classList.add('on'); onScroll();
+    stage.classList.add('on'); onScroll(); stage.dataset.calls = truck.stats().calls;
     if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', (e) => { truck.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); }, { passive: true });
-    document.addEventListener('click', (e) => { if (!e.target.closest('a,button,select,input,form,.talk,.proof,.desk') && truck.hit(e)) honk(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('a,button,select,input,form,.talk,.proof,.desk,.sheet') && truck.hit(e)) honk(); });
   } catch { stage.classList.add('none'); } // the flat drawing stays
 }
 ('requestIdleCallback' in window ? requestIdleCallback : setTimeout)(load3d, { timeout: 900 });
@@ -82,14 +88,16 @@ lose.addEventListener('click', async () => {
 const reason = $('#reason'), language = $('#language'), start = $('#demo-start'), error = $('#demo-error');
 for (const [v, t] of Object.entries(REASONS)) reason.append(el('option', { value: v, text: t }));
 for (const [v, t] of Object.entries(LANGS)) language.append(el('option', { value: v, text: t }));
-$('#demo-form').addEventListener('submit', async (e) => {
-  e.preventDefault(); start.disabled = true; start.setAttribute('aria-busy', 'true'); start.textContent = 'Creating the failed delivery…'; error.textContent = '';
+async function begin(reason_code, lang, btn, note) {
+  const label = btn.textContent; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Opening…'; note.textContent = '';
   try {
-    const r = await api('/api/demo/start', { method: 'POST', body: { reason_code: reason.value, language: language.value } });
+    const r = await api('/api/demo/start', { method: 'POST', body: { reason_code, language: lang } });
     location.href = `/chat?c=${encodeURIComponent(r.conversation_id)}`;
   } catch (err) {
-    error.textContent = err.status === 429 ? 'Too many demo chats from this network. Try again in a minute.' : `Couldn't start the chat (${err.message}). The TMS sandbox may be busy; try again.`;
-    start.disabled = false; start.removeAttribute('aria-busy'); start.textContent = 'Start the chat';
+    note.textContent = err.status === 429 ? 'Too many demo chats from this network. Try again in a minute.' : `Couldn't start the chat (${err.message}). The TMS sandbox may be busy; try again.`;
+    btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = label;
   }
-});
-addEventListener('pageshow', (e) => { if (e.persisted) { start.disabled = false; start.textContent = 'Start the chat'; } });
+}
+$('#demo-form').addEventListener('submit', (e) => { e.preventDefault(); begin(reason.value, language.value, start, error); });
+$$('[data-reason]').forEach((b) => b.addEventListener('click', () => begin(b.dataset.reason, language.value, b, $('#fix-error'))));
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

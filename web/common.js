@@ -44,6 +44,9 @@ export function toast(message, kind = 'info') {
   setTimeout(() => t.remove(), kind === 'error' ? 6000 : 3500);
 }
 
+// a page fade the browser decides to skip is not an error
+addEventListener('pageswap', (e) => { e.viewTransition?.ready.catch(() => {}); e.viewTransition?.finished.catch(() => {}); });
+
 export const REASONS = {
   CUSTOMER_NOT_REACHABLE: 'Customer not reachable',
   ADDRESS_ISSUE: 'Address problem',
