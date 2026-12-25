@@ -227,3 +227,31 @@ test('language: a Hinglish chat stays Hinglish unless the customer really switch
   assert.equal(detectLanguage('please deliver it tomorrow', 'ta'), 'en');
   assert.equal(detectLanguage('Flat 12, Rose Apartments, MG Road', 'en'), 'en');
 });
+
+test('Tamil typed in English letters is recognised, whatever the spelling, without catching Hinglish or English', () => {
+  for (const m of ['naan veetla illa', 'nalaiku kaalaila vaanga', 'enaku vendam', 'parcel eppo varum', 'already vaangiten bro', 'gpay panalama', 'puriyala konjam sollunga'])
+    assert.equal(detectLanguage(m, 'en'), 'ta', m);
+  for (const m of ['main khud le jaunga office se', 'police me complaint karunga', 'soch ke bolunga']) assert.notEqual(detectLanguage(m, 'en'), 'ta', m);
+  for (const m of ['Flat 4, Velli Street, Anna Nagar', 'I have written the address', 'Madipakkam main road, near the lift']) assert.equal(detectLanguage(m, 'en'), 'en', m);
+});
+
+test('Tamil days, times, yes and no in English letters read like the script ones', () => {
+  for (const m of ['naalaikku kaalaila', 'nalaiku kalaila', 'naalaiki kaalaiyila', 'நாளைக்கு காலையில்']) {
+    const p = parseMessage(m);
+    assert.deepEqual([p.dayOffset, p.slot], [1, 'morning'], m);
+  }
+  assert.equal(parseMessage('viyazhan mathiyam vaanga').weekday, 4);
+  assert.equal(parseMessage('வியாழக்கிழமை மாலை').weekday, 4);
+  assert.equal(parseMessage('aamanga').yes, true);
+  assert.equal(parseMessage('naan vendam nu sollave illa').refuse, false);
+  assert.equal(parseMessage('enaku vendaam').refuse, true);
+  assert.equal(parseMessage('message pannadhinga').optOut, true);
+});
+
+test('"tomorrow is not possible, come Thursday" never books tomorrow, in any language', () => {
+  for (const m of ['நாளைக்கு முடியாது, வியாழக்கிழமை மதியம் வாங்க', 'nalaiku mudiyadhu, viyazhan mathiyam vaanga', 'कल नहीं हो पाएगा, गुरुवार दोपहर को आइए', 'kal nahi ho payega, guruvar dopahar ko aana', 'not tomorrow, come thursday afternoon']) {
+    const p = parseMessage(m);
+    assert.notEqual(p.dayOffset, 1, m);
+    assert.deepEqual([p.weekday, p.slot], [4, 'afternoon'], m);
+  }
+});

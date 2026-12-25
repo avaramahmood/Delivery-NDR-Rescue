@@ -8,8 +8,9 @@ import type { Reading } from './reader.ts';
 export const SURE = 0.8;
 export const LIKELY = 0.55;
 
+// (not \W: that counts every Hindi and Tamil letter as punctuation)
 const PLAIN =
-  /^[\s\W]*(yes|yeah|yep|yup|ya|ok|okay|sure|correct|confirm|done|no|nope|haan|han|ha|haa|ji|ji haan|haan ji|theek hai|sahi hai|nahi|online|return|हाँ|हां|जी|जी हाँ|ठीक है|सही है|नहीं|ஆம்|ஆமா|சரி|இல்லை|seri|aama|aamaam)[\s\W]*$/i;
+  /^[^\p{L}\p{M}\p{N}]*(yes|yeah|yep|yup|ya|ok|okay|sure|correct|confirm|done|no|nope|haan|han|ha|haa|ji|ji haan|haan ji|theek hai|sahi hai|nahi|online|return|हाँ|हां|जी|जी हाँ|ठीक है|सही है|नहीं|ஆம்|ஆமா|ஆமாங்க|சரி|சரிங்க|இல்லை|seri|aama|aamaam)[^\p{L}\p{M}\p{N}]*$/iu;
 /** Buttons and one-word answers the rules already read exactly. */
 export const isPlainReply = (text: string) => PLAIN.test(text);
 
@@ -27,6 +28,8 @@ const SITUATIONS = new Set([
   'repeat', 'self_pickup', 'time_earlier', 'time_later', 'wait_short', 'which_order',
 ]);
 
+const ABOUT_THE_PARCEL = new Set(['refuse', 'prepaid', 'complaint', 'contact_trouble', 'already_received', 'already_paid', 'damaged', 'callback', 'wrong_number', 'abuse']);
+const WITH_PINCODE = new Set(['refuse', 'keep_order', 'complaint', 'contact_trouble', 'already_received', 'already_paid', 'address', 'directions', 'instruction', 'wrong_number', 'reschedule']);
 const namesDay = (p: Parsed) => p.dayOffset !== undefined || p.weekday !== undefined || p.dayOfMonth !== undefined;
 
 /** Did the rules see anything they can act on? */
@@ -36,10 +39,19 @@ function rulesFoundSomething(p: Parsed): boolean {
 }
 
 /** Returns `p` itself when the reader changes nothing. */
-export function fuse(p: Parsed, r: Reading): Parsed {
+export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
   if (p.optOut) return p;
+  // "600040", "12/4": digits carry facts, not a meaning. "achha" and "hmm" mean "I see", never a yes.
+  if (!/\p{L}/u.test(text) || (r.intent === 'confirm_yes' && /^[\s\W]*(a+c+h+a+|h+m+)[\s\W]*$/i.test(text))) return p;
   // "you are useless, stop bothering me": insults close politely with a contact; a plain request to stop is an opt-out
+  if (p.situation === 'bereaved' || p.situation === 'other_parcel') return p; // always a person
   if (r.intent === 'opt_out') return r.confidence >= 0.85 && !p.abusive ? { ...p, optOut: true } : p;
+  // "any day, any time": we propose a slot, unless the message is really about something else
+  if (p.anytime && p.postpone && !ABOUT_THE_PARCEL.has(r.intent)) return p;
+  // a pincode is an address answer, not a payment or a price
+  if (p.address?.pincode && !WITH_PINCODE.has(r.intent)) return p;
+  // a longer "yes" the reader does not see as one is not enough to act on: we ask again
+  if (p.yes && !['confirm_yes', 'reschedule', 'prepaid'].includes(r.intent) && r.confidence < SURE && text.trim().includes(' ')) return { ...p, yes: false };
   if (r.confidence < (rulesFoundSomething(p) ? SURE : LIKELY)) return p;
 
   // Keep the facts and the no-promises guard; what the message is about now comes from the reader.
@@ -50,11 +62,11 @@ export function fuse(p: Parsed, r: Reading): Parsed {
   switch (r.intent) {
     case 'confirm_yes':
       // two readers must not disagree on a yes: it is what authorises a write
-      return p.no || p.conditional || p.isQuestion || p.refuse || p.unsure || p.postpone || r.confidence < 0.9 ? p : { ...q, yes: true };
+      return p.no || p.conditional || p.hesitant || p.isQuestion || p.refuse || p.unsure || p.postpone || r.confidence < 0.9 ? p : { ...q, yes: true };
     case 'confirm_no':
       return p.yes ? p : { ...q, no: true };
     case 'reschedule':
-      return { ...q, wantsDelivery: true };
+      return { ...q, wantsDelivery: true, ...(p.anytime && !p.slot ? { postpone: true } : {}) };
     case 'keep_order':
       return { ...q, wantsDelivery: true };
     case 'day_later':
@@ -67,6 +79,7 @@ export function fuse(p: Parsed, r: Reading): Parsed {
     case 'conditional':
       return { ...q, conditional: true };
     case 'refuse':
+      if (p.isQuestion && !p.refuse) return p; // "can I return it later?" asks, it doesn't refuse
       return { ...q, refuse: true, discountAsk: false };
     case 'discount':
       return { ...q, discountAsk: true };

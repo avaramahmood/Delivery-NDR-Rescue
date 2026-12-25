@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { Conversation, ConvSource, Store } from '../store.ts';
 import type { Ndr, Outcome, WriteAction } from '../schemas.ts';
 import type { TmsApi } from '../tms/client.ts';
-import type { WriteExecutor } from '../tms/writer.ts';
+import { slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
@@ -88,11 +88,17 @@ export class NotFoundError extends Error {}
 export class PolicyError extends Error {}
 
 export const tenantIdOf = (tenantKey: string) => shortHash(`tenant:${tenantKey}`);
+const OTHER_SCRIPT = /[\u0980-\u0AFF\u0B00-\u0B7F\u0C00-\u0D7F\u0600-\u06FF]{2,}/;
+/** "ok wait", "haan bolo": no model may turn it into the yes that authorises a write */
+const doubtfulYes = (p: Parsed, mapped: unknown) => {
+  const m = mapped as Parsed | null;
+  return (!!m?.yes && !!(p.hesitant || p.no || p.conditional || p.isQuestion)) || (!!m?.refuse && p.isQuestion); // "may I return it later?" is not a refusal
+};
 const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s+nahi|लैंडमार्क\s+नहीं|அடையாளம்\s+இல்லை)/i;
 /** a change to a slot that is already booked */
 const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
 /** still worth acting on after the case is resolved */
-const PEOPLE = new Set(['already_received', 'already_paid', 'damaged', 'legal_threat', 'which_order', 'change_language', 'otp_issue']);
+const PEOPLE = new Set(['already_received', 'already_paid', 'damaged', 'legal_threat', 'bereaved', 'other_parcel', 'which_order', 'change_language', 'otp_issue']);
 const WAITING: Conversation['state'][] = ['awaiting_reply', 'awaiting_confirm'];
 const OUTCOME_FOR: Record<NonNullable<Pending['kind']>, Outcome> = {
   reattempt: 'reattempt',
@@ -301,7 +307,7 @@ export class Agent {
     try {
       const started = performance.now();
       const r = await this.reader.read(text);
-      const fused = fuse(p, r);
+      const fused = fuse(p, r, text);
       await this.event(t.conv, 'READER_READ', { intent: r.intent, confidence: r.confidence, used: fused !== p, ms: Math.round(performance.now() - started), ranked: r.ranked }, 'agent', t.traceId);
       return fused;
     } catch {
@@ -327,6 +333,12 @@ export class Agent {
   private async route(t: Turn, p: Parsed, text: string): Promise<void> {
     const c = t.conv;
     if (p.optOut) return this.optOut(t);
+    // Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu: say what we can read, and bring a person
+    if (OTHER_SCRIPT.test(text) && c.state !== 'closed' && !hasSchedule(p) && !p.address) {
+      if (c.state === 'resolved') Object.assign(t.patch, { needs_ops: 1, ops_reason: 'other_language' });
+      else await this.handoff(t, 'other_language');
+      return this.say(t, 'other_language');
+    }
 
     if (c.state === 'closed') {
       const actionable = hasSchedule(p) || p.wantsPrepaid || p.refuse || !!p.address;
@@ -413,6 +425,7 @@ export class Agent {
       await this.event(c, 'MODEL_CLASSIFIED', { intent: pred.intent, confidence: pred.confidence, used, ranked: pred.ranked }, 'agent', t.traceId);
       if (used) {
         const mapped = fromModelIntent(pred.intent);
+        if (doubtfulYes(p, mapped)) return this.resume(t);
         if (mapped === 'ask_address') return this.askAddress(t);
         if (mapped) return this.route({ ...t, fromModel: true }, { ...p, ...mapped }, text);
       }
@@ -433,6 +446,7 @@ export class Agent {
       await this.event(c, 'LLM_CLASSIFIED', r ? { provider: r.provider, intent: r.intent, ms: r.ms, costInr: r.costInr } : { provider: null, result: 'abstain' }, 'agent', t.traceId);
       if (r && r.intent.confidence >= 0.6) {
         const mapped = fromLlm(r.intent);
+        if (doubtfulYes(p, mapped)) return this.resume(t);
         if (mapped === 'ask_address') return this.askAddress(t);
         if (mapped) return this.route({ ...t, fromLlm: true }, mapped, text).then(() => undefined);
       }
@@ -498,6 +512,10 @@ export class Agent {
         return (await this.handoff(t, 'customer_says_paid', 'paid_ack'), true);
       case 'damaged':
         return (await this.handoff(t, 'damaged_or_wrong_item', 'damaged_ack'), true);
+      case 'bereaved':
+        return (await this.handoff(t, 'bereavement', 'bereaved_ack'), true);
+      case 'other_parcel':
+        return (await this.handoff(t, 'asks_about_another_order', 'handoff_unclear'), true);
       case 'legal_threat':
         return (await this.handoff(t, 'legal_threat', 'legal_ack'), true);
       case 'complaint':
@@ -787,6 +805,11 @@ export class Agent {
         Object.assign(s, { dayOffset: undefined, weekday: undefined });
         return this.say(t, 'out_of_window');
       }
+    }
+    // 11 PM, "today evening": that slot is over, so offer the next delivery day instead of booking the past
+    if (s.slot && !p.slotAmbiguous && slotHasPassed({ date: s.date, slot: s.slot }, this.now())) {
+      Object.assign(t.patch, { pending: { ...s, date: undefined, dayOffset: undefined, weekday: undefined } });
+      return this.propose(t, { ...p, slot: s.slot }, 0);
     }
     if (!s.slot || p.slotAmbiguous) return this.say(t, 'ask_slot', { date: dateLabel(t.lang, s.date) });
 

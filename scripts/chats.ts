@@ -1,5 +1,6 @@
 // Harder full chats, handwritten and messy on purpose, played through the real engine.
 //   node scripts/chats.ts practice [--verbose]   every mistake is shown
+//   node scripts/chats.ts languages              Tamil, Tamil in English letters, Hindi, Hinglish
 //   node scripts/chats.ts sealed                 totals only, so the agent is never tuned on it
 import { readFileSync } from 'node:fs';
 import { Store } from '../src/store.ts';
@@ -25,10 +26,11 @@ let right = 0;
 const byLang: Record<string, [number, number]> = {};
 for (const row of rows) {
   const [reason, lang, turns, gold] = row.split(' | ').map((x) => x.trim()) as [string, Lang, string, string];
+  const tanglish = (lang as string) === 'tanglish'; // starts in English: the agent has to notice
   const store = await Store.open(':memory:', { now });
   const tms = new FakeTms({ now });
   const agent = new Agent({ store, writer: new WriteExecutor(store), tmsFor: () => tms, now, brands, kb, intentModel, reader, config: { reminderAfterMs: 9e5, handoffAfterMs: 18e5, optOutScope: 'shipment', opsContact: '1800-202-0505' } });
-  const ndr = tms.addNdr({ reason_code: reason, brand: 'Plum', customer: { name: 'Test Customer', phone: '9876543210', preferred_language: lang }, address: { line1: '12, Old Street', city: 'Mumbai', pincode: '400013' } });
+  const ndr = tms.addNdr({ reason_code: reason, brand: 'Plum', customer: { name: 'Test Customer', phone: '9876543210', preferred_language: tanglish ? 'en' : lang }, address: { line1: '12, Old Street', city: 'Mumbai', pincode: '400013' } });
   const start = await agent.startByAwb(ndr.awb, tms.apiKey, 'eval');
   const log = [`BOT: ${start.messages.at(-1)}`];
   for (const turn of turns.split(' // ')) {
@@ -48,6 +50,7 @@ for (const row of rows) {
     const a = s.address as Record<string, unknown>;
     ok = norm(a.line1) === norm(line1) && norm(a.landmark) === norm(landmark) && a.pincode === pin;
   } else ok = tms.writeCalls.length === 0 && (action === 'handoff' ? !!conv.needs_ops : conv.state !== 'closed' && conv.state !== 'handed_off');
+  if (tanglish && conv.language !== 'ta') ok = false;
   const tally = (byLang[lang] ??= [0, 0]);
   tally[1]++;
   if (ok) (right++, tally[0]++);

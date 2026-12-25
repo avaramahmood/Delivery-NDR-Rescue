@@ -1,0 +1,30 @@
+# Same clock as practice. "tanglish" = Tamil in English letters; those chats start in English, so the agent must notice and answer in Tamil.
+CUSTOMER_NOT_REACHABLE | tanglish | naan veetla illa // naalaikku kaalaila vaanga // aama | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | tanglish | yaarum varave illa, naan veetla dhaan irundhen // nalaiku sayangalam anupunga // sari | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | tanglish | ippo busy ah iruken // viyazhan mathiyam ok // seringa | reattempt 3 afternoon
+CUSTOMER_NOT_REACHABLE | tanglish | parcel eppo varum // nalaiku maalaila kondu vaanga // aama seri | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | tanglish | already vaangiten, parcel kedachuduchu | handoff
+CUSTOMER_NOT_REACHABLE | tanglish | nalaiku kaalaila // andha naal mudiyathu, adutha naal vaanga // aama | reattempt 2 morning
+CUSTOMER_REFUSED | tanglish | naan vendam nu sollave illa // nalaiku kaalaila anupunga // aama | reattempt 1 morning
+CUSTOMER_REFUSED | tanglish | enaku vendam, thirupi anupidunga // aama | rto
+CUSTOMER_REFUSED | tanglish | box odanji irundhuchu adhaan vaangala | handoff
+COD_NOT_READY | tanglish | ippo kaasu illa // gpay panalama // aama | prepaid
+COD_NOT_READY | tanglish | already panam katiten | handoff
+COD_NOT_READY | tanglish | naalaiki kaasu ready ah irukum, kaalaila vaanga // aama | reattempt 1 morning
+ADDRESS_ISSUE | tanglish | veedu maariten // 14, Anna Nagar 2nd Street, kovil pakkathula // 600040 // aama sari | address 14, Anna Nagar 2nd Street;kovil;600040
+CUSTOMER_NOT_REACHABLE | ta | யாரும் வரவே இல்லை, நான் வீட்டில்தான் இருந்தேன் // நாளை காலை அனுப்புங்க // சரி | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | ta | நாளை மறுநாள் சாயங்காலம் வாங்க // ஆமாங்க | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | ta | பார்சல் ஏற்கனவே கிடைச்சிடுச்சு | handoff
+CUSTOMER_NOT_REACHABLE | ta | நாளைக்கு முடியாது, வியாழக்கிழமை மதியம் வாங்க // சரி | reattempt 3 afternoon
+CUSTOMER_REFUSED | ta | நான் வேண்டாம்னு சொல்லவே இல்லை // நாளை மாலை கொண்டு வாங்க // ஆமா | reattempt 1 evening
+CUSTOMER_REFUSED | ta | எனக்கு வேண்டாம் // ஆமா திருப்பி அனுப்புங்க | rto
+COD_NOT_READY | ta | ஜிபேல கட்டலாமா // ஆமா | prepaid
+COD_NOT_READY | ta | நான் ஏற்கனவே பணம் கட்டிட்டேன் | handoff
+CUSTOMER_NOT_REACHABLE | hi | कोई आया ही नहीं, मैं घर पर ही था // कल सुबह भेजिए // जी | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hi | पार्सल तो मुझे मिल चुका है | handoff
+CUSTOMER_NOT_REACHABLE | hi | कल नहीं हो पाएगा, गुरुवार शाम को आइए // हाँ | reattempt 3 evening
+CUSTOMER_REFUSED | hi | मैंने मना नहीं किया था, लड़का आया ही नहीं // परसों दोपहर को भेजो // ठीक है | reattempt 2 afternoon
+COD_NOT_READY | hi | मैंने पैसे पहले ही दे दिए हैं | handoff
+COD_NOT_READY | hi | अभी नकद नहीं है // यूपीआई से कर दूँ? // हाँ | prepaid
+CUSTOMER_REFUSED | hinglish | maine mana nahi kiya, koi aaya hi nahi // parso shaam ko bhejna // haan ji | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | hinglish | kal nahi ho payega, guruvar subah aana // theek hai | reattempt 3 morning

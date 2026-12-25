@@ -60,15 +60,17 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test`: 165 tests, run on GitHub on every push |
+| Unit + integration tests | `npm test`: 172 tests, run on GitHub on every push |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
+| Tamil, Tamil in English letters, Hindi and Hinglish chats (`npm run chats:languages`) | 29/29 |
+| Full sweep (`npm run sweep`): 3,836 messages x 6 situations = 23,016 chats, each followed by a yes | no booking, payment switch or unsubscribe that wasn't asked for |
 | Harder full chats, sealed: only the total is ever looked at | **30/32**; the same agent without our model gets 22/32 |
 | Same, with every TMS write response lost (`--chaos`) | 300/300, no double booking |
 | AI cost per rescue | ₹0 in the 300 samples: the model runs on our own server |
 
-The sealed chats were written before the model was connected, by the same AI that built the agent, so they are harder than the samples but not independent. No native speaker has reviewed the Hindi or Tamil replies yet.
+The sweep uses the messages our model was trained on, so it tests what the agent does with them, not how well the model reads new ones. The sealed chats were written before the model was connected, by the same AI that built the agent, so they are harder than the samples but not independent. No native speaker has reviewed the Hindi or Tamil replies yet.
 
 ## How it works (short)
 
@@ -85,7 +87,7 @@ Requires Node 24+ (TypeScript runs natively, no build step).
 
 ```bash
 npm ci
-npm run model            # download our trained reader (115 MB, checksum verified); without it the app runs on rules
+npm run model            # download our trained reader (108 MB, checksum verified); without it the app runs on rules
 cp .env.example .env     # then fill in; see "Configuration"
 npm test                 # unit + integration tests
 npm run eval             # replay the 300 sample conversations + adversarial suite

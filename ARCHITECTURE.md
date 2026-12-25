@@ -59,7 +59,7 @@ flowchart LR
 | Write executor | `src/tms/writer.ts` | The only path that changes the TMS. Key = sha256(awb, ndr_id, action, canonical payload). Ledger row per write. On a lost response: read the shipment back. Guards: no second booking per NDR, nothing after RTO |
 | Agent engine | `src/agent/engine.ts` | Conversation state machine, confirmation before every write, reminders, hand-off, takeover, ops actions |
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
-| Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (6 layers, 8-bit, 115 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
+| Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (8 layers, 4-bit, 108 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
 | Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write |
 | Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
 | Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
@@ -108,7 +108,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Decision | Chosen | Alternative | Why |
 |---|---|---|---|
 | Understanding messages | Rules for facts, our own small model for meaning | An outside LLM for every message | Customer text stays on our server (legal); ₹0 per message; no daily limit; usually under 100 ms, even on the free server. The price: we had to build the training data, and rare phrasings are weaker than a large model's |
-| Model size | 6-layer student taught by three larger teachers, vocabulary trimmed to our four languages | The full model | The full one needs more memory than the free server has. The student gives the same total on our locked test within about two points |
+| Model size | 8-layer student taught by three larger teachers, vocabulary trimmed to our four languages | The full model | The full one needs more memory than the free server has. The student gives the same total on our locked test within about two points |
 | Replies | Fixed templates in 4 languages | LLM-generated replies | No invented promises or dates; native script; zero latency and cost. Cost: less conversational variety |
 | Idempotency key | Derived from the intent (awb + ndr + action + payload) | Random UUID per request | Any retry of the same intent, from any code path (bot, ops, background), dedupes at the TMS. A changed slot is a new intent, and the business guard blocks a second booking |
 | Lost write responses | Read the shipment back | Retry blindly | Retrying is safe with the key, but read-back gives a confirmed answer to the customer within the same request |

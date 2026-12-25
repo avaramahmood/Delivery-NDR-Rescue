@@ -17,6 +17,8 @@
     "gen-data": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/gen-intent-data.ts",
     "train": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/train-intent.ts",
     "model": "node scripts/fetch-model.mjs",
+    "chats:languages": "node --disable-warning=ExperimentalWarning scripts/chats.ts languages",
+    "sweep": "node --disable-warning=ExperimentalWarning scripts/sweep.ts",
     "chats": "node --disable-warning=ExperimentalWarning scripts/chats.ts practice"
   },
   "dependencies": {

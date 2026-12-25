@@ -342,6 +342,18 @@ export const T = {
     hi: "इसके लिए हमें खेद है। हमारी टीम सामान की इस समस्या को देखेगी और यहाँ जवाब देगी।",
     ta: "இதற்கு வருந்துகிறோம். பொருளில் உள்ள பிரச்சினையை எங்கள் குழு பார்த்து இங்கே பதிலளிக்கும்.",
   },
+  bereaved_ack: {
+    en: "I'm very sorry for your loss. You don't need to do anything now. A member of our team will take care of this order, and you can reach them at {ops}.",
+    hinglish: 'Aapke is dukh ke liye humein bahut afsos hai. Abhi aapko kuch karne ki zaroorat nahi hai. Hamari team is order ko sambhaal legi, aap {ops} par baat kar sakte hain.',
+    hi: 'आपके इस दुख के लिए हमें बहुत अफ़सोस है। अभी आपको कुछ करने की ज़रूरत नहीं है। हमारी टीम इस ऑर्डर को संभाल लेगी, आप {ops} पर बात कर सकते हैं।',
+    ta: 'உங்கள் இழப்பிற்கு ஆழ்ந்த இரங்கல்கள். இப்போது நீங்கள் எதுவும் செய்ய வேண்டியதில்லை. இந்த ஆர்டரை எங்கள் குழு கவனித்துக்கொள்ளும், {ops} என்ற எண்ணில் தொடர்பு கொள்ளலாம்.',
+  },
+  other_language: {
+    en: "Sorry, I can only read English, Hindi and Tamil. I've asked a member of our team to help you here.",
+    hinglish: 'Maaf kijiye, main sirf English, Hindi aur Tamil padh sakta hoon. Maine hamari team ke ek member ko madad ke liye bulaya hai.',
+    hi: 'माफ़ कीजिए, मैं सिर्फ़ अंग्रेज़ी, हिंदी और तमिल पढ़ सकता हूँ। मैंने हमारी टीम के एक सदस्य को मदद के लिए बुलाया है।',
+    ta: 'மன்னிக்கவும், என்னால் ஆங்கிலம், இந்தி, தமிழ் மட்டுமே படிக்க முடியும். உதவ எங்கள் குழுவில் ஒருவரை அழைத்துள்ளேன்.',
+  },
   legal_ack: {
     en: "I'm sorry it has come to this. I'm passing it to a member of our team now. You can also reach them at {ops}.",
     hinglish: "Is pareshani ke liye maafi chahte hain. Main ise abhi hamari team ko de raha hoon. Aap {ops} par bhi baat kar sakte hain.",

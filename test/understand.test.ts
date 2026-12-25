@@ -145,3 +145,31 @@ test('tokenizer: longest pieces first, punctuation apart, unknown words marked',
 test('missing model files: no reader, no crash', async () => {
   assert.equal(await Reader.load('does/not/exist'), null);
 });
+
+test('a word inside another word is not a yes or a STOP (Hindi and Tamil)', () => {
+  for (const m of ['मेरा सामान कहाँ है', 'नेटवर्क खराब है यहाँ लिखो', 'घर में किसी का देहांत हो गया है', 'சரியில்ல', 'நெட்வொர்க் சரியில்ல']) assert.equal(parseMessage(m).yes, false, m);
+  for (const m of ['बाहर रुको कुत्ता खुला है', 'पर्स ढूँढ रहा हूँ रुको', 'சந்து சின்னது பைக் வெளிய நிறுத்துங்க']) assert.equal(parseMessage(m).optOut, false, m);
+  for (const m of ['हाँ', 'जी हाँ!', 'ठीक है', 'ஆமா', 'சரிங்க']) assert.equal(parseMessage(m).yes, true, m);
+  for (const m of ['डिब्बे में चार्जर नहीं है', 'मेरा सामान कहाँ है जी', 'நான் வீட்டில் இல்லை']) assert.equal(isPlainReply(m), false, `${m} must reach the reader`);
+  assert.equal(isPlainReply('हाँ जी।'), false);
+  assert.equal(isPlainReply('नहीं!'), true);
+});
+
+test('loose times are understood, unclear ones are still asked', () => {
+  for (const [m, slot] of [['tomorrow after 7', 'evening'], ['tomorrow between 4 and 6', 'evening'], ['kal 11 baje', 'morning'], ['nalaiku 5 manikku', 'evening'], ['anytime tomorrow', 'evening'], ['tomorrow at 9', undefined], ['Flat 12, near 5 star bakery, by 7 hills road', undefined]] as const)
+    assert.equal(parseMessage(m).slot, slot, m);
+  assert.equal(parseMessage('any day any time').postpone, true, 'we propose a slot');
+});
+
+test('a bereavement, another parcel and an unreadable language all go to a person', () => {
+  assert.equal(parseMessage('the person who ordered has passed away').situation, 'bereaved');
+  assert.equal(parseMessage('what about my other parcel').situation, 'other_parcel');
+  assert.equal(fuse(parseMessage('घर में किसी का देहांत हो गया है'), says('postpone', 0.99)).situation, 'bereaved');
+});
+
+test('a pincode is never taken for a payment, and a doubtful yes never counts, whatever the model says', () => {
+  for (const m of ['pincode 400021', '600040', 'pin 560038']) assert.equal(fuse(parseMessage(m), says('prepaid', 0.99), m).wantsPrepaid, false, m);
+  for (const m of ['yes?', 'ok wait', 'ok but why', 'not ok', 'haan bolo', 'ok ruko', 'theek nahi hai', 'confirm mat karo', 'हाँ बोलिए', 'ठीक नहीं है', 'சரி இல்லை', 'ஆமா சொல்லுங்க', 'ok illa', 'aama sollunga'])
+    assert.equal(fuse(parseMessage(m), says('confirm_yes', 0.99), m).yes, false, m);
+  for (const m of ['yes please', 'haan ji', 'जी हाँ', 'ஆமா வாங்க', 'seri anupunga', 'done', 'kandippa']) assert.equal(parseMessage(m).yes, true, m);
+});

@@ -1,20 +1,21 @@
 # Model card: message reader
 
-**What it is.** The model that decides what a customer's message means. A small student of Google's MuRIL (`google/muril-base-cased`, Apache-2.0), cut to 6 layers and to the 92,700 word pieces our languages use, stored in 8 bits (115 MB). It was taught by three larger fine-tuned teachers. It sorts a message into one of 43 meanings, in English, Hindi, Hinglish, Tamil and Tanglish. Training: `kaggle/train_reader.py` on a free Kaggle GPU. Running: `src/agent/reader.ts`, inside our own server.
+**What it is.** The model that decides what a customer's message means. A small student of Google's MuRIL (`google/muril-base-cased`, Apache-2.0), cut to 8 layers and to the 92,700 word pieces our languages use, stored in 4 bits (108 MB, `kaggle/shrink_reader.py`). It was taught by three larger fine-tuned teachers. It sorts a message into one of 43 meanings, in English, Hindi, Hinglish, Tamil and Tamil in English letters. Training: `kaggle/train_reader.py` on a free Kaggle GPU. Running: `src/agent/reader.ts`, inside our own server.
 
 **What it may do.** Say what a message is about, when it is at least 80% sure (55% if the rules found nothing). **What it may not do.** Read dates, pincodes or addresses, write replies, override STOP, or say yes on its own. Every booking still needs a read-back and a clear yes.
 
-**Training data.** 2,259 handwritten phrases, 1,243 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
+**Training data.** 2,259 handwritten phrases, 1,577 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
 
 | Test (messages never trained on) | Right |
 |---|---|
-| Locked test, 159 messages: only totals are looked at | 93.1%, 3 of the mistakes harmful (e.g. "a day later" read as "a day earlier") |
-| Practice test, 232 messages | 97.0% |
-| Hard split of the training data, by language | English 73%, Hinglish 93%, Hindi 86%, Tamil 62% |
+| Locked test, 159 messages: only totals are looked at | 94.3%, 3 of the mistakes harmful (e.g. "a day later" read as "a day earlier"); 97.9% right when at least 80% sure |
+| Practice messages, 225 | 97.8% |
+| Tamil in English letters, 50 new messages | 92% (the previous version: 82%) |
+| Hard split of the training data, by language | English 84%, Hinglish 93%, Hindi 90%, Tamil script 67%, Tamil in English letters 84% |
 
-**Why training stopped here.** A fourth round, with a bigger 8-layer student and more English and Tamil examples, got 150 of 159 on the locked test against 148 for this one. That is within noise. It needs about 180 MB more memory than this one, too much for our 512 MB server, and the versions small enough to fit lost the gain on the validation messages. In full chats it was no better (29 of 32 sealed, against 30). On a server with 1 GB or more it would be worth testing again.
+**What we got wrong once.** We nearly dropped this version: it looked too big for the server, and on the average score it was only slightly better. Splitting the score by language showed that it was much better at Tamil typed in English letters. Storing only the weights in 4 bits, instead of the usual 8-bit method, kept the accuracy and made it smaller than the version before.
 
-**Known weak spots.** Later and earlier days in Hindi and Tanglish, and short Tamil messages. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
+**Known weak spots.** Tamil script is the weakest, mostly short messages. Later and earlier days can be mixed up. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
 
 ---
 

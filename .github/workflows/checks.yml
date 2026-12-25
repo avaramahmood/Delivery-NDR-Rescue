@@ -34,3 +34,5 @@ jobs:
       - run: npm run eval
       - run: npm run eval -- --chaos
       - run: npm run chats
+      - run: npm run chats:languages
+      - run: npm run sweep -- --shard 1/16
