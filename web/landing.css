@@ -68,6 +68,7 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
   .scene { align-items: end; padding: 76px 16px 28px; } .scene > div { max-width: 560px; } .scene.tall { min-height: 140svh; }
   .stage::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(233,234,237,0) 40%, rgba(233,234,237,.95) 60%); transition: opacity 500ms; } .night .stage::after { background: linear-gradient(180deg, rgba(8,8,10,0) 40%, rgba(8,8,10,.93) 60%); }
   h1 { font-size: clamp(40px, 11.5vw, 60px); } .lede { margin-top: 12px; font-size: 16px; } .ask { margin-top: 18px; padding: 16px; }
+  .two { grid-template-columns: 1.9fr 1fr; } .ask .select { font-size: 15px; padding-left: 9px; padding-right: 4px; }
   .nav a.link { display: none; } .flat { left: 6%; right: 6%; width: 88%; top: 26%; }
   .desk-top, .rules { grid-template-columns: 1fr; gap: 28px; } .fact { grid-template-columns: 140px 1fr; gap: 14px; } .fact b { font-size: 27px; }
 }

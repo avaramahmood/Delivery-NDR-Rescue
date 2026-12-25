@@ -59,15 +59,19 @@ const livery = () => canvas(2048, 872, (g, w, h) => {
 });
 const cabBlade = () => canvas(1024, 160, (g, w) => blade(g, 60, w - 60, 80));
 const underArt = () => canvas(256, 512, (g) => { g.scale(1, 2); const r = g.createRadialGradient(128, 128, 30, 128, 128, 126); r.addColorStop(0, 'rgba(47,107,255,.95)'); r.addColorStop(0.55, 'rgba(47,107,255,.45)'); r.addColorStop(1, 'rgba(47,107,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
+// warehouse concrete, drawn as marks over the page background: slab joints, mottling and tyre scuffs, fading outwards
 const floorArt = () => canvas(2048, 2048, (g, w) => {
-  const c = w / 2, u = w / 18, col = 'rgba(31,79,255,.62)'; g.strokeStyle = col; g.fillStyle = col;
-  // a painted loading bay: side lines, stop bar, hatching, distance ticks and a turning arc
-  g.lineWidth = 9; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(c + s * 2.05 * u, c - 5.6 * u); g.lineTo(c + s * 2.05 * u, c + 3.4 * u); g.stroke(); }
-  g.fillRect(c - 2.05 * u, c + 3.35 * u, 4.1 * u, 12); g.lineWidth = 2.5; for (let i = 0; i <= 36; i++) for (const s of [-1, 1]) { const y = c - 5.6 * u + i * 0.25 * u, l = i % 4 ? 0.12 : 0.28; g.beginPath(); g.moveTo(c + s * 2.2 * u, y); g.lineTo(c + s * (2.2 + l) * u, y); g.stroke(); }
-  g.save(); g.beginPath(); g.rect(c - 2.05 * u, c + 3.75 * u, 4.1 * u, 0.7 * u); g.clip(); g.lineWidth = 12; for (let x = -3; x < 4; x += 0.36) { g.beginPath(); g.moveTo(c + x * u, c + 4.6 * u); g.lineTo(c + (x + 0.9) * u, c + 3.7 * u); g.stroke(); } g.restore();
-  g.lineWidth = 2.5; for (const r of [6.2, 6.4, 8]) { g.beginPath(); g.arc(c, c, r * u, 0, 7); g.stroke(); } for (let i = 0; i < 180; i++) { const a = (i / 180) * Math.PI * 2, r2 = i % 15 ? 6.55 : 6.85; g.beginPath(); g.moveTo(c + Math.cos(a) * 6.4 * u, c + Math.sin(a) * 6.4 * u); g.lineTo(c + Math.cos(a) * r2 * u, c + Math.sin(a) * r2 * u); g.stroke(); }
-  g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(c, c, 3 * u, c, c, 8.6 * u); m.addColorStop(0, '#000'); m.addColorStop(0.55, 'rgba(0,0,0,.6)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, w, w);
+  const u = w / 20, c = w / 2;
+  for (let i = 0; i < 260; i++) { const x = rnd(i) * w, y = rnd(i + 0.4) * w, r = (0.2 + rnd(i + 0.8) * 1.1) * u, m = g.createRadialGradient(x, y, 0, x, y, r); m.addColorStop(0, rnd(i + 0.6) > 0.5 ? 'rgba(20,22,28,.05)' : 'rgba(255,255,255,.10)'); m.addColorStop(1, 'rgba(128,128,128,0)'); g.fillStyle = m; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(20,22,28,${0.04 + rnd(i + 0.2) * 0.1})`; g.fillRect(rnd(i + 0.1) * w, rnd(i + 0.5) * w, 2, 2); }
+  for (let k = -3; k <= 3; k++) for (const v of [0, 1]) { const a = c + (k * 3.2 + 1.6) * u; g.fillStyle = 'rgba(20,22,28,.24)'; v ? g.fillRect(a, 0, 3, w) : g.fillRect(0, a, w, 3); g.fillStyle = 'rgba(255,255,255,.4)'; v ? g.fillRect(a + 3, 0, 2, w) : g.fillRect(0, a + 3, w, 2); }
+  for (const s of [-1, 1]) for (let n = 0; n < 3; n++) { g.strokeStyle = 'rgba(20,22,28,.055)'; g.lineWidth = 0.2 * u; g.beginPath(); g.moveTo(c + (s + n * 0.05) * u, c + (4 - n) * u); g.bezierCurveTo(c + s * u, c, c + (s + n * 0.1) * u, c - 4 * u, c + (s + n * 0.9) * u, c - 9 * u); g.stroke(); }
+  g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(c, c, 3 * u, c, c, 9.6 * u); m.addColorStop(0, '#000'); m.addColorStop(0.5, 'rgba(0,0,0,.7)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, w, w);
 });
+// floor tape: flat colour, lightly scuffed and worn through at the edges
+const wear = (g, w, h) => { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 130; i++) { const e = rnd(i + 0.9) > 0.35; g.fillStyle = `rgba(0,0,0,${0.15 + rnd(i) * 0.45})`; g.fillRect(rnd(i + 0.2) * w, e ? (rnd(i + 0.5) > 0.5 ? h - 3 : 0) : rnd(i + 0.7) * h, 4 + rnd(i + 0.4) * 34, e ? 3 : 1.5); } };
+const blueTape = () => canvas(1024, 48, (g, w, h) => { g.fillStyle = '#2f6bff'; g.fillRect(0, 0, w, h); wear(g, w, h); });
+const hazardTape = () => canvas(2048, 96, (g, w, h) => { g.fillStyle = '#f6f6f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#131417'; for (let x = -h; x < w; x += 128) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 64, h); g.lineTo(x + 64 + h, 0); g.lineTo(x + h, 0); g.fill(); } wear(g, w, h); });
 const chipArt = (t, time) => canvas(768, 256, (g, w, h) => {
   g.font = `600 78px ${SANS}`; const tw = Math.min(w - 30, Math.max(300, g.measureText(t).width + 88)), x = (w - tw) / 2;
   g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = '#111216'; g.beginPath(); g.roundRect(x, 24, tw, 190, [34, 34, 6, 34]); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 5; g.strokeStyle = BLUE; g.stroke();
@@ -119,7 +123,14 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   // soft contact shadow, so the truck sits on the floor from every angle
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 9.2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvas(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 20, 128, 128, 126); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(0.6, 'rgba(0,0,0,.2)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }) })); blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.006, -0.9);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 9), new THREE.MeshBasicMaterial({ map: underArt(), transparent: true, depthWrite: false, opacity: 0.4 })); under.rotation.x = -Math.PI / 2; under.position.set(0, 0.009, -0.9); under.renderOrder = 1;
-  const marks = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), new THREE.MeshBasicMaterial({ map: floorArt(), transparent: true, depthWrite: false, opacity: 0.55 })); marks.rotation.x = -Math.PI / 2; marks.position.y = 0.003; scene.add(marks);
+  // the bay turns with the truck, so it is always parked square between its lines
+  const bayFloor = new THREE.Group(); scene.add(bayFloor);
+  const decalMat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }), blueMat = decalMat(blueTape()), hazardMat = decalMat(hazardTape()), concrete = decalMat(floorArt());
+  const lay = (mat, len, wide, x, z, along, y = 0.004) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(len, wide), mat); m.rotation.set(-Math.PI / 2, 0, along ? Math.PI / 2 : 0); m.position.set(x, y, z); bayFloor.add(m); };
+  lay(concrete, 20, 20, 0, 0, false, 0.002);
+  for (const s of [-1, 1]) lay(blueMat, 8.9, 0.11, s * 1.78, -1.05, true);
+  lay(blueMat, 3.72, 0.11, 0, -5.5, false, 0.005); lay(hazardMat, 3.9, 0.2, 0, 3.5, false, 0.005);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { lay(blueMat, 0.42, 0.08, sx * 0.76 + 0.69, 4.47 + sz * 0.7, false); lay(blueMat, 0.42, 0.08, sx * 0.93 + 0.69, 4.47 + sz * 0.53, true, 0.005); }
   const cool = new THREE.PointLight('#2f62ff', 0, 12, 1.3); cool.position.set(-3.6, 2.6, 5); scene.add(cool);
 
   const paint = new THREE.MeshPhysicalMaterial({ color: '#1a1c20', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
@@ -238,12 +249,12 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     const i = Math.min(K.length - 2, Math.floor(p)), u = clamp(p - i), f = ease(u), a = K[i], b = K[i + 1], L = (k) => lerp(a[k], b[k], f), V = (k) => a[k].map((v, n) => lerp(v, b[k][n], f));
     const flash = Math.max(0, 1 - (t - flashAt) / 0.9), blink = flash > 0 ? (Math.sin(flash * 19) > 0 ? 1 : 0) : 0, night = L('night');
     const c = V('cam'); camera.position.set(c[0] + px * 0.9, c[1] - py * 0.4, c[2]); look.set(...V('look')); camera.lookAt(look);
-    const turn = L('turn') + px * 0.05, go = i === 3 ? 15 * f * f : L('go'); truck.rotation.y = turn; truck.position.set(-Math.sin(turn) * go, 0, -Math.cos(turn) * go);
+    const turn = L('turn') + px * 0.05, go = i === 3 ? 15 * f * f : L('go'); truck.rotation.y = turn; bayFloor.rotation.y = i === 3 ? K[3].turn + px * 0.05 : turn; truck.position.set(-Math.sin(turn) * go, 0, -Math.cos(turn) * go);
     rolled += (go - lastGo) / 0.5; lastGo = go; for (const w of wheels) w.rotation.x = -rolled;
     const gate = L('gate'); hinge.rotation.x = -gate * 1.78; bay.intensity = gate * (3 + night * 9); inside.emissiveIntensity = 0.12 + gate * 0.3; strip.visible = gate > 0.02;
     // lights go down when the delivery fails, and come back when the customer answers
     key.intensity = lerp(2.2, 0.35, night); scene.environmentIntensity = lerp(1, 0.32, night); floor.material.opacity = lerp(0.34, 0.6, night); renderer.toneMappingExposure = lerp(1.05, 1, night);
-    cool.intensity = night * 14; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; marks.material.opacity = lerp(0.5, 0.85, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.85, night) + blink * 0.6);
+    cool.intensity = night * 14; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; blueMat.color.setScalar(lerp(1, 0.75, night)); hazardMat.color.setScalar(lerp(1, 0.5, night)); concrete.opacity = lerp(1, 0.35, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.85, night) + blink * 0.6);
     under.material.opacity = lerp(0.38, 0.95, night) + blink * 0.3;
     { const r = hinge.rotation.x, ay = Y0 + H - 0.95, by = hinge.position.y - 0.8 * Math.cos(r), bz = hinge.position.z - 0.8 * Math.sin(r), dy = by - ay, dz = bz - back + 0.06, n = Math.hypot(dy, dz); for (const m of struts) { m.visible = gate > 0.15; m.position.set(m.userData.s * 0.99, ay + dy / 2, back - 0.06 + dz / 2); m.scale.y = n; m.rotation.x = Math.atan2(dz, dy); } }
     tail.emissiveIntensity = 1.6 + night * 2.4 + blink * 5; tailGlow.intensity = (0.35 + blink * 6) * (1 - gate); beam.emissiveIntensity = 2 + blink * 6; head.intensity = (i === 3 ? 18 : 0) + blink * 40;
