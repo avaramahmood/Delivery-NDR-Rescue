@@ -1,0 +1,410 @@
+// HTTP surface:
+//   /api/eval/*   automated-test hooks (env-gated, exact contract from the brief)
+//   /api/chat/*   the WhatsApp-style customer channel (capability URL: the conversation id)
+//   /api/ops/*    ops console API (RBAC: viewer < agent < admin)
+//   /api/cron/tick  background work for the free-tier host (reminders, write retries, NDR poll)
+//   /api/tms/webhook  ndr.created events (re-verified against the TMS, never trusted)
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { ZodError } from 'zod';
+import type { Config } from './config.ts';
+import type { Store, Conversation } from './store.ts';
+import type { WriteExecutor } from './tms/writer.ts';
+import { TmsError, type TmsApi } from './tms/client.ts';
+import { Agent, NotFoundError, PolicyError } from './agent/engine.ts';
+import type { Poller } from './poller.ts';
+import { EvalStartBody, MessageBody, OpsActionBody, SandboxNdrBody, ROLES, type Role } from './schemas.ts';
+import { issueToken, verifyToken, checkPassword, hasRole, type Session } from './auth.ts';
+import { computeMetrics } from './metrics.ts';
+import { Observability, log } from './obs.ts';
+import { BrandRegistry } from './brands.ts';
+import { z } from 'zod';
+
+export type AppDeps = {
+  config: Config;
+  store: Store;
+  agent: Agent;
+  writer: WriteExecutor;
+  tmsFor: (tenantKey: string) => TmsApi;
+  poller?: Poller | null;
+  opsTms?: TmsApi | null;
+  now?: () => Date;
+  obs?: Observability;
+  brands?: BrandRegistry;
+  llmProviders?: string[];
+};
+
+type Req = Request & { traceId?: string; session?: Session | null };
+
+const asyncH =
+  (fn: (req: Req, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    fn(req as Req, res).catch(next);
+  };
+
+/** Never expose the TMS key or the phone hash outside the server. */
+function publicConversation(c: Conversation) {
+  const { tenant_key: _k, phone_hash: _h, ...rest } = c;
+  return rest;
+}
+
+export function createApp(d: AppDeps) {
+  const app = express();
+  const obs = d.obs ?? new Observability();
+  const startedAt = Date.now();
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+  app.use(express.json({ limit: '64kb' }));
+
+  // ---------------------------------------------------------------- tracing + access log
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const r = req as Req;
+    r.traceId = (req.header('x-request-id') ?? randomUUID()).slice(0, 36);
+    res.setHeader('x-request-id', r.traceId);
+    const t0 = Date.now();
+    res.on('finish', () => {
+      const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path;
+      obs.recordHttp({ method: req.method, route, status: res.statusCode, ms: Date.now() - t0 });
+      if (req.path.startsWith('/api/')) log('info', 'http', { traceId: r.traceId, method: req.method, route, status: res.statusCode, ms: Date.now() - t0 });
+    });
+    next();
+  });
+
+  // ---------------------------------------------------------------- simple per-IP abuse limiter for public endpoints
+  const hits = new Map<string, { n: number; reset: number }>();
+  app.use(['/api/chat', '/api/eval', '/api/ops/login'], (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.ip}:${req.baseUrl}`;
+    const now = Date.now();
+    const h = hits.get(key);
+    if (!h || h.reset < now) hits.set(key, { n: 1, reset: now + 60_000 });
+    else if (++h.n > (req.baseUrl === '/api/ops/login' ? 20 : 600)) {
+      res.status(429).json({ error: 'too many requests' });
+      return;
+    }
+    next();
+  });
+
+  app.get('/healthz', async (_req, res) => {
+    try {
+      const t = Date.now();
+      await d.store.client.execute('SELECT 1');
+      res.json({ ok: true, db: 'up', dbMs: Date.now() - t, evalHooks: d.config.evalHooks, uptimeSec: Math.round((Date.now() - startedAt) / 1000) });
+    } catch {
+      res.status(503).json({ ok: false, db: 'down' });
+    }
+  });
+
+  // ---------------------------------------------------------------- eval hooks (contract kept exactly)
+  app.use('/api/eval', (_req: Request, res: Response, next: NextFunction) => {
+    if (!d.config.evalHooks) {
+      res.status(404).json({ error: 'eval hooks disabled' });
+      return;
+    }
+    next();
+  });
+
+  app.post(
+    '/api/eval/conversations',
+    asyncH(async (req, res) => {
+      const body = EvalStartBody.parse(req.body);
+      const r = await d.agent.startByAwb(body.awb.trim(), body.tms_api_key.trim(), 'eval', req.traceId);
+      res.json({ conversation_id: r.conversation.id, messages: r.messages.map((text) => ({ text })) });
+    }),
+  );
+
+  app.post(
+    '/api/eval/conversations/:id/messages',
+    asyncH(async (req, res) => {
+      const body = MessageBody.parse(req.body);
+      const replies = await d.agent.handleCustomerMessage(String(req.params.id), body.text, req.traceId);
+      res.json({ messages: replies.map((text) => ({ text })) });
+    }),
+  );
+
+  // ---------------------------------------------------------------- customer chat channel
+  app.get(
+    '/api/chat/:id',
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      const after = Number(req.query.after ?? 0) || 0;
+      const messages = await d.store.listMessages(c.id, after);
+      res.json({
+        conversation: { id: c.id, brand: c.brand, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
+        messages: messages.map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
+      });
+    }),
+  );
+
+  app.post(
+    '/api/chat/:id/messages',
+    asyncH(async (req, res) => {
+      const body = MessageBody.parse(req.body);
+      const replies = await d.agent.handleCustomerMessage(String(req.params.id), body.text, req.traceId);
+      res.json({ messages: replies.map((text) => ({ text })) });
+    }),
+  );
+
+  // ---------------------------------------------------------------- ops auth
+  const authed =
+    (min: Role) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+      const r = req as Req;
+      const token = req.header('authorization')?.replace(/^Bearer\s+/i, '');
+      r.session = verifyToken(d.config.sessionSecret, token);
+      if (!r.session) {
+        res.status(401).json({ error: 'login required' });
+        return;
+      }
+      if (!hasRole(r.session, min)) {
+        res.status(403).json({ error: `requires ${min} role` });
+        return;
+      }
+      next();
+    };
+
+  app.post(
+    '/api/ops/login',
+    asyncH(async (req, res) => {
+      const body = z.object({ role: z.enum(ROLES), password: z.string().max(200), user: z.string().min(1).max(40) }).parse(req.body);
+      if (!checkPassword(d.config.opsPasswords[body.role], body.password)) {
+        res.status(401).json({ error: 'invalid credentials' });
+        return;
+      }
+      res.json({ token: issueToken(d.config.sessionSecret, body.role, body.user), role: body.role, user: body.user });
+    }),
+  );
+
+  app.get('/api/ops/me', authed('viewer'), (req: Request, res: Response) => {
+    res.json((req as Req).session);
+  });
+
+  app.get(
+    '/api/ops/conversations',
+    authed('viewer'),
+    asyncH(async (req, res) => {
+      const q = req.query as Record<string, string | undefined>;
+      const list = await d.store.listConversations({
+        state: q.state,
+        reason: q.reason,
+        brand: q.brand,
+        language: q.language,
+        source: q.source,
+        needsOps: q.needsOps === '1' || q.needsOps === 'true',
+        q: q.q,
+        limit: Number(q.limit ?? 200),
+      });
+      res.json({
+        conversations: list.map((c) => {
+          const { ndr: _n, ...rest } = publicConversation(c);
+          return rest;
+        }),
+      });
+    }),
+  );
+
+  app.get(
+    '/api/ops/conversations/:id',
+    authed('viewer'),
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      const [messages, events, writes] = await Promise.all([d.store.listMessages(c.id), d.store.listEvents({ awb: c.awb }), d.store.writesForNdr(c.awb, c.ndr_id)]);
+      res.json({ conversation: publicConversation(c), messages, events, writes });
+    }),
+  );
+
+  app.get(
+    '/api/ops/conversations/:id/tms',
+    authed('viewer'),
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      res.json({ shipment: await d.tmsFor(c.tenant_key).getShipment(c.awb) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/takeover',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      res.json({ conversation: publicConversation(await d.agent.takeover(String(req.params.id), req.session!.user)) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/release',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      res.json({ conversation: publicConversation(await d.agent.release(String(req.params.id), req.session!.user)) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/messages',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const body = MessageBody.extend({ text: z.string().min(1).max(2000) }).parse(req.body);
+      await d.agent.opsSend(String(req.params.id), body.text, req.session!.user);
+      res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/actions',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const body = OpsActionBody.parse(req.body);
+      const supersede = req.body?.supersede === true && hasRole(req.session!, 'admin');
+      const r = await d.agent.opsAction(String(req.params.id), body as never, req.session!.user, { supersede });
+      res.status(r.ok ? 200 : 409).json(r);
+    }),
+  );
+
+  app.get(
+    '/api/ops/metrics',
+    authed('viewer'),
+    asyncH(async (req, res) => {
+      res.json(await computeMetrics(d.store, { source: (req.query.source as string | undefined) || undefined }));
+    }),
+  );
+
+  app.get(
+    '/api/ops/health',
+    authed('viewer'),
+    asyncH(async (_req, res) => {
+      res.json({
+        ...obs.summary(),
+        writes: await d.store.writeStats(),
+        unconfirmedWrites: (await d.store.writesByStatus('unconfirmed')).length,
+        config: {
+          evalHooks: d.config.evalHooks,
+          llmProviders: d.llmProviders ?? [],
+          pollEnabled: !!d.poller,
+          reminderAfterMin: d.config.agent.reminderAfterMs / 60_000,
+          handoffAfterMin: d.config.agent.handoffAfterMs / 60_000,
+          optOutScope: d.config.agent.optOutScope,
+        },
+      });
+    }),
+  );
+
+  app.get('/api/ops/brands', authed('viewer'), (_req: Request, res: Response) => {
+    res.json(d.brands?.all() ?? {});
+  });
+
+  app.post(
+    '/api/ops/sandbox-ndr',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      if (!d.opsTms?.createSandboxNdr) {
+        res.status(503).json({ error: 'TMS_API_KEY not configured' });
+        return;
+      }
+      const body = SandboxNdrBody.parse(req.body);
+      const ndr = await d.opsTms.createSandboxNdr(body);
+      const r = await d.agent.startFromNdr(ndr, d.opsTms.apiKey, 'demo', req.traceId);
+      res.json({ conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map((text) => ({ text })) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/poll',
+    authed('admin'),
+    asyncH(async (_req, res) => {
+      res.json(d.poller ? await d.poller.pollOnce() : { error: 'poller disabled' });
+    }),
+  );
+
+  // ---------------------------------------------------------------- background work + webhook
+  const tick = createTick(d);
+  app.post(
+    '/api/cron/tick',
+    asyncH(async (req, res) => {
+      if (!d.config.cronSecret || req.header('x-cron-secret') !== d.config.cronSecret) {
+        res.status(401).json({ error: 'bad cron secret' });
+        return;
+      }
+      res.json(await tick());
+    }),
+  );
+
+  app.post(
+    '/api/tms/webhook',
+    asyncH(async (req, res) => {
+      const b = (req.body ?? {}) as Record<string, any>;
+      const awb = b.awb ?? b.data?.awb ?? b.ndr?.awb ?? b.payload?.awb;
+      if (typeof awb !== 'string' || !d.poller) {
+        res.status(202).json({ accepted: false });
+        return;
+      }
+      res.status(202).json({ accepted: true });
+      d.poller.ingestAwb(awb).catch((e) => log('warn', 'webhook_ingest_failed', { awb, error: (e as Error).message }));
+    }),
+  );
+
+  // ---------------------------------------------------------------- static UI fallback (the same files Vercel serves)
+  const webDir = fileURLToPath(new URL('../web', import.meta.url));
+  app.use(express.static(webDir, { extensions: ['html'] }));
+
+  // ---------------------------------------------------------------- errors
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const traceId = (req as Req).traceId;
+    if (err instanceof ZodError) return res.status(400).json({ error: 'invalid request', issues: err.issues.slice(0, 5), traceId });
+    if (err instanceof NotFoundError) return res.status(404).json({ error: err.message, traceId });
+    if (err instanceof PolicyError) return res.status(422).json({ error: err.message, traceId });
+    if (err instanceof TmsError) {
+      const status = err.code === 'NOT_FOUND' ? 404 : err.status === 401 || err.status === 403 ? 401 : err.transient ? 502 : 400;
+      return res.status(status).json({ error: `TMS: ${err.message}`, code: err.code, traceId });
+    }
+    if ((err as { type?: string })?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON', traceId });
+    log('error', 'unhandled', { traceId, error: (err as Error)?.message, stack: (err as Error)?.stack?.split('\n').slice(0, 4).join(' | ') });
+    return res.status(500).json({ error: 'internal error', traceId });
+  });
+
+  return app;
+}
+
+/** Reminders, retries of unconfirmed writes, and NDR polling. Safe to call concurrently: overlapping calls coalesce. */
+export function createTick(d: AppDeps) {
+  let running: Promise<Record<string, unknown>> | null = null;
+  return () => {
+    if (running) return running;
+    running = (async () => {
+      const out: Record<string, unknown> = {};
+      try {
+        out.reminders = await d.agent.sweepReminders();
+      } catch (e) {
+        out.reminders = { error: (e as Error).message };
+      }
+      try {
+        // each write must be retried with the TMS key of the tenant it belongs to
+        const keys = new Map<string, string>();
+        for (const w of await d.store.writesByStatus('unconfirmed')) {
+          if (!w.conversation_id || keys.has(w.conversation_id)) continue;
+          const c = await d.store.getConversation(w.conversation_id);
+          if (c) keys.set(w.conversation_id, c.tenant_key);
+        }
+        const recovered = await d.writer.retryUnconfirmed((w) => {
+          if (!w.conversation_id) return d.opsTms ?? undefined;
+          const key = keys.get(w.conversation_id);
+          return key ? d.tmsFor(key) : undefined;
+        });
+        for (const w of recovered) await d.agent.onWriteRecovered(w);
+        out.recoveredWrites = recovered.length;
+      } catch (e) {
+        out.recoveredWrites = { error: (e as Error).message };
+      }
+      try {
+        out.poll = d.poller ? await d.poller.pollOnce() : 'disabled';
+      } catch (e) {
+        out.poll = { error: (e as Error).message };
+      }
+      return out;
+    })().finally(() => {
+      running = null;
+    });
+    return running;
+  };
+}

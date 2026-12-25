@@ -55,10 +55,10 @@ export const T = {
     ta: 'ஆர்டர் வாசலில் மறுக்கப்பட்டது. இன்னும் வேண்டுமா? மீண்டும் டெலிவரி செய்ய நாள், நேரம் சொல்லுங்கள்; வேண்டாம் என்றால் RETURN என்று பதிலளியுங்கள்.',
   },
   ask_slot: {
-    en: 'Sure, {date}. What time suits you: morning (9am–12pm), afternoon (12–4pm) or evening (4–8pm)?',
-    hinglish: 'Theek hai, {date}. Kaunsa time: subah (9–12), dopahar (12–4) ya shaam (4–8)?',
-    hi: 'ठीक है, {date}। कौन सा समय: सुबह (9–12), दोपहर (12–4) या शाम (4–8)?',
-    ta: 'சரி, {date}. எந்த நேரம்: காலை (9–12), மதியம் (12–4) அல்லது மாலை (4–8)?',
+    en: 'Sure, {date}. What time suits you: morning, afternoon or evening?',
+    hinglish: 'Theek hai, {date}. Kaunsa time: subah, dopahar ya shaam?',
+    hi: 'ठीक है, {date}। कौन सा समय: सुबह, दोपहर या शाम?',
+    ta: 'சரி, {date}. எந்த நேரம்: காலை, மதியம் அல்லது மாலை?',
   },
   ask_day: {
     en: 'Sure, {slot}. Which day works: {options}?',
@@ -246,6 +246,12 @@ export const T = {
     hi: 'क्षमा करें, अभी यह अपडेट नहीं हो पाया। हमारी टीम जल्द आपसे संपर्क करके इसे ठीक करेगी।',
     ta: 'மன்னிக்கவும், இப்போது புதுப்பிக்க முடியவில்லை. எங்கள் குழு விரைவில் தொடர்பு கொண்டு சரிசெய்யும்.',
   },
+  handoff_unclear: {
+    en: "I'll ask a member of our team to help you with this. They'll reply here shortly.",
+    hinglish: 'Main hamari team ke ek member ko is mein madad ke liye bula raha hoon. Woh jald yahan reply karenge.',
+    hi: 'मैं हमारी टीम के एक सदस्य को इसमें मदद के लिए बुला रहा हूँ। वे जल्द यहाँ जवाब देंगे।',
+    ta: 'இதற்கு உதவ எங்கள் குழுவைச் சேர்ந்த ஒருவரை அழைக்கிறேன். அவர் விரைவில் இங்கே பதிலளிப்பார்.',
+  },
   ops_joined: {
     en: 'A member of our delivery team has joined this chat.',
     hinglish: 'Hamari delivery team ka ek member is chat mein jud gaya hai.',
@@ -257,10 +263,10 @@ export const T = {
 export type TemplateKey = keyof typeof T;
 
 const SLOT_LABELS: Record<Lang, Record<Slot, string>> = {
-  en: { morning: 'morning (9am–12pm)', afternoon: 'afternoon (12–4pm)', evening: 'evening (4–8pm)' },
-  hinglish: { morning: 'subah (9–12)', afternoon: 'dopahar (12–4)', evening: 'shaam (4–8)' },
-  hi: { morning: 'सुबह (9–12)', afternoon: 'दोपहर (12–4)', evening: 'शाम (4–8)' },
-  ta: { morning: 'காலை (9–12)', afternoon: 'மதியம் (12–4)', evening: 'மாலை (4–8)' },
+  en: { morning: 'morning', afternoon: 'afternoon', evening: 'evening' },
+  hinglish: { morning: 'subah', afternoon: 'dopahar', evening: 'shaam' },
+  hi: { morning: 'सुबह', afternoon: 'दोपहर', evening: 'शाम' },
+  ta: { morning: 'காலை', afternoon: 'மதியம்', evening: 'மாலை' },
 };
 
 const WEEKDAY_LABELS: Record<Lang, string[]> = {

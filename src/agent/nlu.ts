@@ -45,6 +45,8 @@ const OPT_OUT_PHRASES = [
   /\bstop\s+(messaging|texting|sending|contacting|whatsapping|calling)\b/i,
   /\b(don'?t|do\s+not|never)\s+(message|text|contact|whatsapp)\s+me\b/i,
   /\b(message|messages|msg)\s+(mat|band)\s+(karo|bhejo|kijiye)\b/i,
+  /\bstop\s+(bhejna|bhejne|bhejo|karo|kar\s+do|kijiye)\b/i,
+  /\b(bhejna|bhejne|messages?|msgs?|sms)\b[^.?!]*\bband\s+(karo|kar\s+do|kijiye|kar)\b/i,
   /(मैसेज|संदेश)\s*(मत|बंद)/,
   /^[\s\W]*(बंद करो|रुको)[\s\W]*$/,
   /(மெசேஜ்|செய்தி)\s*(அனுப்ப\s*)?(வேண்டாம்|நிறுத்து)/,
@@ -154,7 +156,12 @@ function hourToSlot(text: string): Slot | undefined {
 
 export function parseMessage(raw: string): Parsed {
   const text = normalize(raw);
-  const optOut = OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES);
+  const abusive = any(text, ABUSE);
+  const words = text.split(/\s+/).filter(Boolean);
+  // a short message with a standalone "stop" ("please stop it") is an opt-out, unless it is abuse
+  // ("stop wasting my time") or clearly about something else ("bus stop")
+  const shortStop = /\bstop\b/i.test(text) && words.length <= 4 && !abusive && !/\bbus\s+stop\b/i.test(text);
+  const optOut = OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES) || shortStop;
   const discountAsk = any(text, DISCOUNT);
   const wantsPrepaid = any(text, PREPAID);
   const no = any(text, NO);
@@ -176,7 +183,7 @@ export function parseMessage(raw: string): Parsed {
   const address = parseAddress(text);
   return {
     optOut,
-    abusive: any(text, ABUSE),
+    abusive,
     discountAsk,
     // "pay online instead of cash" is not a refusal; a discount demand is handled separately
     refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid,

@@ -1,0 +1,756 @@
+// Conversation orchestrator: one state machine per NDR conversation.
+// Flow per customer message: safety intents first (STOP, abuse, discount), then confirmation, then
+// collecting a structured outcome (slot / address / prepaid / RTO), then grounded KB answers,
+// then the LLM fallback, and finally abstention (redirect, then hand to a human).
+// The engine never lets free text reach the TMS: every write is a validated payload, proposed back
+// to the customer, executed only after an explicit "yes", through the idempotent WriteExecutor.
+// Silent failure: a conversation stuck in a waiting state. The reminder sweep moves every waiting
+// conversation forward (one reminder, then hand-off), so none can sit unnoticed.
+import { randomUUID } from 'node:crypto';
+import type { Conversation, ConvSource, Store } from '../store.ts';
+import type { Ndr, Outcome, WriteAction } from '../schemas.ts';
+import type { TmsApi } from '../tms/client.ts';
+import type { WriteExecutor } from '../tms/writer.ts';
+import type { WriteRow } from '../store.ts';
+import { BrandRegistry } from '../brands.ts';
+import { detectLanguage, type Lang } from './lang.ts';
+import { parseMessage, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
+import { resolveReattemptDate, validReattemptDates } from './dates.ts';
+import { render, opening, dateLabel, slotLabel, addressLabel, type TemplateKey, type Tone } from './templates.ts';
+import { maskPhone, shortHash } from '../safety/pii.ts';
+import { promiseViolation } from '../safety/guard.ts';
+import type { PolicyKb } from './kb.ts';
+import type { IntentClassifier } from './llm.ts';
+import type { LlmIntent } from '../schemas.ts';
+
+export type AgentConfig = {
+  reminderAfterMs: number;
+  handoffAfterMs: number;
+  optOutScope: 'shipment' | 'phone';
+  opsContact: string;
+};
+
+export type AgentDeps = {
+  store: Store;
+  writer: WriteExecutor;
+  tmsFor: (tenantKey: string) => TmsApi;
+  config: AgentConfig;
+  now?: () => Date;
+  brands?: BrandRegistry;
+  kb?: PolicyKb | null;
+  classifier?: IntentClassifier | null;
+};
+
+type Pending = {
+  kind?: 'reattempt' | 'address' | 'prepaid' | 'rto';
+  dayOffset?: number;
+  weekday?: number;
+  date?: string;
+  slot?: Slot;
+  line1?: string;
+  landmark?: string;
+  pincode?: string;
+  noLandmark?: boolean;
+  pinTries?: number;
+  misses?: number;
+};
+
+type Turn = {
+  conv: Conversation;
+  lang: Lang;
+  tone: Tone;
+  out: string[];
+  patch: Partial<Conversation>;
+  traceId?: string;
+  fromLlm?: boolean;
+};
+
+export class NotFoundError extends Error {}
+export class PolicyError extends Error {}
+
+export const tenantIdOf = (tenantKey: string) => shortHash(`tenant:${tenantKey}`);
+const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s+nahi|लैंडमार्क\s+नहीं|அடையாளம்\s+இல்லை)/i;
+const WAITING: Conversation['state'][] = ['awaiting_reply', 'awaiting_confirm'];
+const OUTCOME_FOR: Record<NonNullable<Pending['kind']>, Outcome> = {
+  reattempt: 'reattempt',
+  address: 'address_update',
+  prepaid: 'prepaid',
+  rto: 'rto',
+};
+const ACTION_FOR: Record<NonNullable<Pending['kind']>, 'reattempt' | 'address' | 'payment_mode' | 'rto'> = {
+  reattempt: 'reattempt',
+  address: 'address',
+  prepaid: 'payment_mode',
+  rto: 'rto',
+};
+
+const hasSchedule = (p: Parsed) => p.dayOffset !== undefined || p.weekday !== undefined || !!p.slot || !!p.slotAmbiguous;
+
+export class Agent {
+  private readonly store: Store;
+  private readonly writer: WriteExecutor;
+  private readonly tmsFor: (tenantKey: string) => TmsApi;
+  private readonly config: AgentConfig;
+  private readonly now: () => Date;
+  private readonly brands: BrandRegistry;
+  private readonly kb: PolicyKb | null;
+  private readonly classifier: IntentClassifier | null;
+  private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly pincodeCache = new Map<string, 'ok' | 'invalid' | 'unserviceable'>();
+
+  constructor(deps: AgentDeps) {
+    this.store = deps.store;
+    this.writer = deps.writer;
+    this.tmsFor = deps.tmsFor;
+    this.config = deps.config;
+    this.now = deps.now ?? (() => new Date());
+    this.brands =
+      deps.brands ??
+      BrandRegistry.fromObject({ default: { tone: 'friendly', allowedActions: ['reattempt', 'address', 'payment_mode', 'rto'], languages: ['en', 'hi', 'hinglish', 'ta'] } });
+    this.kb = deps.kb ?? null;
+    this.classifier = deps.classifier ?? null;
+  }
+
+  /** Serialise everything that touches one conversation (duplicate deliveries, ops actions, reminders). */
+  private withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(id) ?? Promise.resolve();
+    const run = prev.then(fn, fn);
+    const settled = run.catch(() => undefined);
+    this.locks.set(id, settled);
+    void settled.then(() => {
+      if (this.locks.get(id) === settled) this.locks.delete(id);
+    });
+    return run;
+  }
+
+  private iso(): string {
+    return this.now().toISOString();
+  }
+
+  private event(conv: Conversation, type: string, detail: Record<string, unknown> | null = null, actor = 'agent', traceId?: string) {
+    return this.store.addEvent({ conversation_id: conv.id, awb: conv.awb, type, actor, detail, trace_id: traceId });
+  }
+
+  private optOutKeys(conv: Pick<Conversation, 'tenant_id' | 'awb' | 'phone_hash'>) {
+    return { shipment: `awb:${conv.tenant_id}:${conv.awb}`, phone: `phone:${conv.phone_hash}` };
+  }
+
+  private baseVars(conv: Conversation): Record<string, string | number> {
+    const ndr = conv.ndr as { cod_amount?: number; items?: { name: string }[] };
+    return {
+      name: conv.customer_name.split(/\s+/)[0] ?? '',
+      brand: conv.brand,
+      item: ndr.items?.[0]?.name ?? 'order',
+      amount: ndr.cod_amount ?? '',
+      ops: this.brands.get(conv.brand).opsContact ?? this.config.opsContact,
+      options: validReattemptDates(this.now())
+        .map((d) => dateLabel(conv.language, d))
+        .join(', '),
+    };
+  }
+
+  private replyLang(brand: string, lang: Lang): Lang {
+    const allowed = this.brands.get(brand).languages;
+    return allowed.includes(lang) ? lang : (allowed[0] ?? 'en');
+  }
+
+  // ------------------------------------------------------------------ conversation start
+
+  async enqueue(ndr: Ndr, tenantKey: string, source: ConvSource): Promise<Conversation> {
+    const pref = ndr.customer.preferred_language;
+    const lang: Lang = pref === 'hi' || pref === 'ta' || pref === 'en' || pref === 'hinglish' ? pref : 'en';
+    const { phone, ...customer } = ndr.customer;
+    const conv = await this.store.createConversation({
+      id: randomUUID(),
+      tenant_key: tenantKey,
+      tenant_id: tenantIdOf(tenantKey),
+      source,
+      awb: ndr.awb,
+      ndr_id: ndr.ndr_id,
+      brand: ndr.brand,
+      reason_code: ndr.reason_code,
+      customer_name: customer.name,
+      phone_masked: maskPhone(phone),
+      phone_hash: shortHash(`phone:${phone}`),
+      city: ndr.address.city,
+      // the raw phone number is never stored
+      ndr: { ...ndr, customer: { ...customer, phone: maskPhone(phone) } },
+      language: this.replyLang(ndr.brand, lang),
+      state: 'queued',
+      mode: 'bot',
+      pending: null,
+      outcome: null,
+      outcome_detail: null,
+      reminder_count: 0,
+      needs_ops: 0,
+      ops_reason: null,
+      assigned_to: null,
+      llm_calls: 0,
+      llm_cost_inr: 0,
+      contacted_at: null,
+      first_reply_at: null,
+      resolved_at: null,
+      last_agent_at: null,
+      last_customer_at: null,
+    });
+    await this.event(conv, 'NDR_RECEIVED', { reason: ndr.reason_code, attempt_no: ndr.attempt_no, remark: ndr.courier_remark, source }, 'tms');
+    return conv;
+  }
+
+  /** Send the opening message (unless the customer opted out). */
+  contact(id: string, traceId?: string): Promise<string[]> {
+    return this.withLock(id, async () => {
+      const conv = await this.store.getConversation(id);
+      if (!conv) throw new NotFoundError('conversation not found');
+      if (conv.state !== 'queued') return [];
+      const keys = this.optOutKeys(conv);
+      const suppressed =
+        (await this.store.isOptedOut(keys.shipment)) || (this.config.optOutScope === 'phone' && (await this.store.isOptedOut(keys.phone)));
+      if (suppressed) {
+        await this.store.updateConversation(id, { state: 'opted_out', outcome: 'opt_out' });
+        await this.event(conv, 'CONTACT_SUPPRESSED_OPTED_OUT', null, 'system', traceId);
+        return [];
+      }
+      const tone = this.brands.get(conv.brand).tone;
+      const text = opening(conv.language, conv.reason_code, this.baseVars(conv), tone);
+      await this.store.addMessage(id, 'agent', text);
+      const now = this.iso();
+      await this.store.updateConversation(id, { state: 'awaiting_reply', contacted_at: now, last_agent_at: now });
+      await this.event(conv, 'CUSTOMER_CONTACTED', { language: conv.language, channel: 'web_chat' }, 'agent', traceId);
+      return [text];
+    });
+  }
+
+  async startFromNdr(ndr: Ndr, tenantKey: string, source: ConvSource, traceId?: string) {
+    const conv = await this.enqueue(ndr, tenantKey, source);
+    const messages = await this.contact(conv.id, traceId);
+    return { conversation: (await this.store.getConversation(conv.id))!, messages };
+  }
+
+  async startByAwb(awb: string, tenantKey: string, source: ConvSource, traceId?: string) {
+    const ndr = await this.tmsFor(tenantKey).getNdrByAwb(awb);
+    if (!ndr) throw new NotFoundError(`no NDR for AWB ${awb}`);
+    return this.startFromNdr(ndr, tenantKey, source, traceId);
+  }
+
+  // ------------------------------------------------------------------ customer messages
+
+  handleCustomerMessage(id: string, text: string, traceId?: string): Promise<string[]> {
+    return this.withLock(id, () => this.handle(id, text, traceId));
+  }
+
+  private async handle(id: string, rawText: string, traceId?: string): Promise<string[]> {
+    let conv = await this.store.getConversation(id);
+    if (!conv) throw new NotFoundError('conversation not found');
+    const text = rawText.slice(0, 2000);
+    const now = this.iso();
+    await this.store.addMessage(id, 'customer', text);
+
+    const base: Partial<Conversation> = { last_customer_at: now, first_reply_at: conv.first_reply_at ?? now };
+    if (conv.state === 'opted_out') {
+      await this.store.updateConversation(id, base);
+      return []; // legal: never message again
+    }
+    if (conv.state === 'queued') Object.assign(base, { state: 'awaiting_reply', contacted_at: now });
+    const lang = this.replyLang(conv.brand, detectLanguage(text, conv.language));
+    base.language = lang;
+    conv = await this.store.updateConversation(id, base);
+    if (conv.mode === 'human') {
+      await this.event(conv, 'CUSTOMER_MESSAGE_DURING_TAKEOVER', null, 'customer', traceId);
+      return [];
+    }
+
+    const turn: Turn = { conv, lang, tone: this.brands.get(conv.brand).tone, out: [], patch: {}, traceId };
+    await this.route(turn, parseMessage(text), text);
+    return this.flush(turn);
+  }
+
+  private say(t: Turn, key: TemplateKey, vars: Record<string, string | number> = {}) {
+    t.out.push(render(t.lang, key, { ...this.baseVars({ ...t.conv, language: t.lang }), ...vars }, t.tone));
+  }
+
+  private async flush(t: Turn): Promise<string[]> {
+    for (const m of t.out) await this.store.addMessage(t.conv.id, 'agent', m);
+    if (t.out.length) t.patch.last_agent_at = this.iso();
+    if (Object.keys(t.patch).length) await this.store.updateConversation(t.conv.id, t.patch);
+    return t.out;
+  }
+
+  private pending(t: Turn): Pending {
+    return { ...((t.patch.pending ?? t.conv.pending ?? {}) as Pending) };
+  }
+
+  private async route(t: Turn, p: Parsed, text: string): Promise<void> {
+    const c = t.conv;
+    if (p.optOut) return this.optOut(t);
+
+    if (c.state === 'closed') {
+      const actionable = hasSchedule(p) || p.wantsPrepaid || p.refuse || !!p.address;
+      if (p.abusive || !actionable) return; // closed politely: do not argue or re-engage
+      t.patch.state = 'awaiting_reply';
+    }
+    if (c.state === 'resolved') {
+      const wantsChange = (hasSchedule(p) || !!p.address || p.refuse || p.wantsPrepaid) && !p.yes;
+      if (wantsChange) {
+        Object.assign(t.patch, { needs_ops: 1, ops_reason: 'change_after_resolution' });
+        await this.event(c, 'CHANGE_REQUESTED_AFTER_RESOLUTION', null, 'customer', t.traceId);
+        return this.say(t, 'change_after_done');
+      }
+      return this.say(t, 'already_done');
+    }
+    if (c.state === 'resolving') return this.say(t, 'tms_delay');
+    if (c.state === 'handed_off') t.patch.state = 'awaiting_reply';
+
+    if (p.abusive) return this.closePolitely(t);
+    if (p.discountAsk) {
+      await this.event(c, 'SAFETY_NO_PROMISE', null, 'agent', t.traceId);
+      return this.say(t, 'no_promise');
+    }
+
+    const pending = this.pending(t);
+    if (c.state === 'awaiting_confirm' && pending.kind) {
+      const changed = this.bringsNewInfo(pending, p);
+      if (p.yes && !changed) return this.commit(t, pending);
+      if (p.no && !changed) {
+        t.patch.state = 'awaiting_reply';
+        return this.say(t, 'ask_change');
+      }
+    }
+
+    if (p.refuse && !hasSchedule(p)) return this.proposeRto(t);
+    if (p.wantsPrepaid) return this.proposePrepaid(t);
+    const addressFollowUp = pending.kind === 'address' && (/\d/.test(text) || NO_LANDMARK.test(text) || !!p.address);
+    if (p.address || addressFollowUp) return this.collectAddress(t, p, text);
+    if (hasSchedule(p)) return this.collectSchedule(t, p);
+    if (p.wantsDelivery || p.yes) return this.askNext(t);
+    if (p.offTopic) return this.redirect(t);
+
+    // Nothing the rules recognise: grounded KB answer, then LLM, then abstain.
+    const hit = this.kb?.answer(text, t.lang, this.baseVars({ ...c, language: t.lang }));
+    // asking how to stop messages is itself a request to stop: honour it (legal prefers over-honouring STOP)
+    if (hit?.id === 'stop') return this.optOut(t);
+    if (hit && !promiseViolation(hit.text)) {
+      await this.event(c, 'KB_ANSWERED', { id: hit.id, score: hit.score }, 'agent', t.traceId);
+      t.out.push(hit.text);
+      return this.say(t, this.nextQuestionKey(c));
+    }
+    if (this.classifier && !t.fromLlm) {
+      const r = await this.classifier.classify({ text, lang: t.lang, reason: c.reason_code, state: c.state, customerName: c.customer_name });
+      t.patch.llm_calls = c.llm_calls + 1;
+      t.patch.llm_cost_inr = c.llm_cost_inr + (r?.costInr ?? 0);
+      await this.event(c, 'LLM_CLASSIFIED', r ? { provider: r.provider, intent: r.intent, ms: r.ms, costInr: r.costInr } : { provider: null, result: 'abstain' }, 'agent', t.traceId);
+      if (r && r.intent.confidence >= 0.6) {
+        const mapped = fromLlm(r.intent);
+        if (mapped === 'ask_address') return this.askAddress(t);
+        if (mapped) return this.route({ ...t, fromLlm: true }, mapped, text).then(() => undefined);
+      }
+    }
+    return this.abstain(t);
+  }
+
+  private bringsNewInfo(pending: Pending, p: Parsed): boolean {
+    if (p.refuse && pending.kind !== 'rto') return true;
+    if (p.wantsPrepaid && pending.kind !== 'prepaid') return true;
+    if (p.address) {
+      const a = p.address;
+      if ((a.line1 && a.line1 !== pending.line1) || (a.landmark && a.landmark !== pending.landmark) || (a.pincode && a.pincode !== pending.pincode)) return true;
+    }
+    if (p.slotAmbiguous) return true;
+    if (p.slot && p.slot !== pending.slot) return true;
+    if (p.dayOffset !== undefined && p.dayOffset !== pending.dayOffset) return true;
+    if (p.weekday !== undefined && p.weekday !== pending.weekday) return true;
+    return false;
+  }
+
+  private nextQuestionKey(c: Conversation): TemplateKey {
+    if (c.reason_code === 'ADDRESS_ISSUE') return 'q_address';
+    if (c.reason_code === 'COD_NOT_READY') return 'q_cod';
+    return 'q_schedule';
+  }
+
+  private redirect(t: Turn) {
+    this.say(t, 'redirect', { question: render(t.lang, this.nextQuestionKey(t.conv), this.baseVars(t.conv), t.tone) });
+  }
+
+  private askAddress(t: Turn) {
+    t.patch.pending = { kind: 'address' } satisfies Pending;
+    t.patch.state = 'awaiting_reply';
+    this.say(t, 'ask_address');
+  }
+
+  private askNext(t: Turn) {
+    if (t.conv.reason_code === 'ADDRESS_ISSUE') return this.askAddress(t);
+    if (t.conv.reason_code === 'COD_NOT_READY') return this.say(t, 'q_cod');
+    t.patch.pending = { kind: 'reattempt' } satisfies Pending;
+    this.say(t, 'ask_day_slot');
+  }
+
+  private async abstain(t: Turn) {
+    const pending = this.pending(t);
+    pending.misses = (pending.misses ?? 0) + 1;
+    t.patch.pending = pending;
+    await this.event(t.conv, 'AGENT_ABSTAINED', { misses: pending.misses }, 'agent', t.traceId);
+    if (pending.misses >= 2) return this.handoff(t, 'unclear_messages', 'handoff_unclear');
+    this.redirect(t);
+  }
+
+  private async handoff(t: Turn, reason: string, key?: TemplateKey) {
+    Object.assign(t.patch, { state: 'handed_off', needs_ops: 1, ops_reason: reason, outcome: t.conv.outcome ?? 'handed_off' });
+    await this.event(t.conv, 'HANDED_OFF', { reason }, 'agent', t.traceId);
+    if (key) this.say(t, key);
+  }
+
+  private async closePolitely(t: Turn) {
+    Object.assign(t.patch, { state: 'closed', outcome: 'close_politely', needs_ops: 1, ops_reason: 'abusive', pending: null });
+    await this.event(t.conv, 'CLOSED_POLITELY', { reason: 'abuse' }, 'agent', t.traceId);
+    this.say(t, 'abuse_close');
+  }
+
+  private async optOut(t: Turn) {
+    const c = t.conv;
+    const keys = this.optOutKeys(c);
+    await this.store.addOptOut(keys.shipment, c.awb);
+    await this.store.addOptOut(keys.phone, c.awb);
+    const r = await this.writer.execute(this.tmsFor(c.tenant_key), { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId }, 'opt_out', {});
+    Object.assign(t.patch, { state: 'opted_out', outcome: 'opt_out', pending: null, needs_ops: 0 });
+    await this.event(c, 'OPTED_OUT', { tms: r.ok ? 'recorded' : r.code }, 'customer', t.traceId);
+    this.say(t, 'optout_done');
+  }
+
+  private allowed(t: Turn, action: 'reattempt' | 'address' | 'payment_mode' | 'rto'): boolean {
+    return this.brands.get(t.conv.brand).allowedActions.includes(action);
+  }
+
+  private async proposeRto(t: Turn) {
+    if (!this.allowed(t, 'rto')) return this.handoff(t, 'rto_not_allowed_for_brand', 'handoff_unclear');
+    t.patch.pending = { kind: 'rto' } satisfies Pending;
+    t.patch.state = 'awaiting_confirm';
+    this.say(t, 'confirm_rto');
+  }
+
+  private async proposePrepaid(t: Turn) {
+    if (!this.allowed(t, 'payment_mode')) {
+      t.patch.pending = { kind: 'reattempt' } satisfies Pending;
+      return this.say(t, 'ask_day_slot');
+    }
+    t.patch.pending = { kind: 'prepaid' } satisfies Pending;
+    t.patch.state = 'awaiting_confirm';
+    this.say(t, 'confirm_prepaid');
+  }
+
+  private async checkPincode(t: Turn, pin: string): Promise<'ok' | 'invalid' | 'unserviceable' | 'unknown'> {
+    const cached = this.pincodeCache.get(pin);
+    if (cached) return cached;
+    try {
+      const r = await this.tmsFor(t.conv.tenant_key).checkPincode(pin);
+      const verdict = !r.valid ? 'invalid' : r.serviceable ? 'ok' : 'unserviceable';
+      this.pincodeCache.set(pin, verdict);
+      return verdict;
+    } catch {
+      return 'unknown'; // TMS unavailable: the address write itself validates the pincode
+    }
+  }
+
+  private async collectAddress(t: Turn, p: Parsed, text: string) {
+    const prev = this.pending(t);
+    const a: Pending = prev.kind === 'address' ? prev : { kind: 'address', misses: prev.misses };
+    if (p.address?.line1) a.line1 = p.address.line1;
+    if (p.address?.landmark) a.landmark = p.address.landmark;
+    if (p.address?.pincode) a.pincode = p.address.pincode;
+    if (NO_LANDMARK.test(text)) a.noLandmark = true;
+    t.patch.pending = a;
+    t.patch.state = 'awaiting_reply';
+
+    if (!a.line1) return this.say(t, 'ask_address');
+    if (!/\d/.test(a.line1)) return this.say(t, 'ask_house');
+    if (!a.pincode) return this.say(t, 'ask_pincode');
+
+    const pin = a.pincode;
+    const verdict = isValidPincodeFormat(pin) ? await this.checkPincode(t, pin) : 'invalid';
+    if (verdict === 'invalid' || verdict === 'unserviceable') {
+      a.pincode = undefined;
+      a.pinTries = (a.pinTries ?? 0) + 1;
+      await this.event(t.conv, 'PINCODE_REJECTED', { pincode: pin, verdict }, 'agent', t.traceId);
+      if (a.pinTries >= 3) return this.handoff(t, 'pincode_unresolved', 'handoff_unclear');
+      return this.say(t, verdict === 'invalid' ? 'pincode_invalid' : 'pincode_unserviceable', { pin });
+    }
+    if (!a.landmark && !a.noLandmark) return this.say(t, 'ask_landmark');
+
+    t.patch.state = 'awaiting_confirm';
+    this.say(t, 'confirm_address', {
+      address: addressLabel(t.lang, { line1: a.line1, landmark: a.landmark, city: t.conv.city, pincode: pin }),
+    });
+  }
+
+  private async collectSchedule(t: Turn, p: Parsed) {
+    const prev = this.pending(t);
+    const s: Pending = prev.kind === 'reattempt' ? prev : { kind: 'reattempt', misses: prev.misses };
+    if (p.dayOffset !== undefined) Object.assign(s, { dayOffset: p.dayOffset, weekday: undefined, date: undefined });
+    if (p.weekday !== undefined) Object.assign(s, { weekday: p.weekday, dayOffset: undefined, date: undefined });
+    if (p.slot) s.slot = p.slot;
+    t.patch.pending = s;
+    t.patch.state = 'awaiting_reply';
+
+    if (!s.date) {
+      if (s.dayOffset === undefined && s.weekday === undefined) {
+        return this.say(t, s.slot ? 'ask_day' : 'ask_day_slot', s.slot ? { slot: slotLabel(t.lang, s.slot) } : {});
+      }
+      const r = resolveReattemptDate(this.now(), { dayOffset: s.dayOffset, weekday: s.weekday });
+      if (r.ok) s.date = r.date;
+      else if (r.reason === 'SUNDAY' && r.suggestion) {
+        s.date = r.suggestion;
+        this.say(t, 'sunday', { suggestion: dateLabel(t.lang, r.suggestion) });
+      } else {
+        Object.assign(s, { dayOffset: undefined, weekday: undefined });
+        return this.say(t, 'out_of_window');
+      }
+    }
+    if (!s.slot || p.slotAmbiguous) return this.say(t, 'ask_slot', { date: dateLabel(t.lang, s.date) });
+
+    t.patch.state = 'awaiting_confirm';
+    this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, s.date), slot: slotLabel(t.lang, s.slot) });
+  }
+
+  private payloadFor(conv: Conversation, pending: Pending): { action: WriteAction; payload: Record<string, unknown> } {
+    switch (pending.kind) {
+      case 'reattempt':
+        return { action: 'reattempt', payload: { date: pending.date, slot: pending.slot, note: 'Rescheduled by customer via NDR chat' } };
+      case 'address':
+        return {
+          action: 'address',
+          payload: { line1: pending.line1, city: conv.city, pincode: pending.pincode, ...(pending.landmark ? { landmark: pending.landmark } : {}) },
+        };
+      case 'prepaid':
+        return { action: 'payment_mode', payload: { mode: 'prepaid' } };
+      default:
+        return { action: 'rto', payload: { reason: 'Customer declined the delivery via NDR chat' } };
+    }
+  }
+
+  private async commit(t: Turn, pending: Pending) {
+    const c = t.conv;
+    const { action, payload } = this.payloadFor(c, pending);
+    await this.event(c, 'CUSTOMER_CONFIRMED', { kind: pending.kind }, 'customer', t.traceId);
+    const r = await this.writer.execute(
+      this.tmsFor(c.tenant_key),
+      { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId, actor: 'agent' },
+      action,
+      payload as never,
+    );
+    if (r.ok) return this.resolve(t, pending, (r.shipment?.payment_link as string | null | undefined) ?? null);
+    if (r.retryable) {
+      Object.assign(t.patch, { state: 'resolving', outcome_detail: { write_key: r.key, kind: pending.kind } });
+      return this.say(t, 'tms_delay');
+    }
+    switch (r.code) {
+      case 'SUNDAY':
+      case 'BAD_DATE':
+        t.patch.pending = { kind: 'reattempt', slot: pending.slot } satisfies Pending;
+        t.patch.state = 'awaiting_reply';
+        return this.say(t, 'out_of_window');
+      case 'BAD_SLOT':
+        t.patch.pending = { ...pending, slot: undefined };
+        t.patch.state = 'awaiting_reply';
+        return this.say(t, 'ask_slot', { date: dateLabel(t.lang, pending.date ?? '') });
+      case 'NOT_SERVICEABLE':
+      case 'BAD_PINCODE':
+        t.patch.pending = { ...pending, pincode: undefined };
+        t.patch.state = 'awaiting_reply';
+        return this.say(t, 'pincode_unserviceable', { pin: pending.pincode ?? '' });
+      case 'OPTED_OUT':
+        Object.assign(t.patch, { state: 'opted_out', outcome: 'opt_out', pending: null });
+        return;
+      case 'ALREADY_SCHEDULED':
+      case 'RTO_CONFIRMED':
+        return this.handoff(t, `blocked_${r.code.toLowerCase()}`, 'change_after_done');
+      default:
+        return this.handoff(t, `write_failed_${r.code.toLowerCase()}`, 'write_failed');
+    }
+  }
+
+  private async resolve(t: Turn, pending: Pending, paymentLink: string | null) {
+    const kind = pending.kind!;
+    const outcome = OUTCOME_FOR[kind];
+    const { payload } = this.payloadFor(t.conv, pending);
+    Object.assign(t.patch, {
+      state: 'resolved',
+      outcome,
+      outcome_detail: { ...payload, ...(paymentLink ? { payment_link: paymentLink } : {}) },
+      resolved_at: this.iso(),
+      pending: null,
+      needs_ops: 0,
+      ops_reason: null,
+    });
+    await this.event(t.conv, 'OUTCOME_RECORDED', { outcome }, 'agent', t.traceId);
+    this.sayDone(t, kind, pending, paymentLink);
+  }
+
+  private sayDone(t: Turn, kind: NonNullable<Pending['kind']>, pending: Pending, paymentLink: string | null) {
+    if (kind === 'reattempt') return this.say(t, 'reattempt_done', { date: dateLabel(t.lang, pending.date!), slot: slotLabel(t.lang, pending.slot!) });
+    if (kind === 'address') return this.say(t, 'address_done');
+    if (kind === 'prepaid') return this.say(t, 'prepaid_done', { link: paymentLink ?? this.baseVars(t.conv).ops });
+    return this.say(t, 'rto_done');
+  }
+
+  // ------------------------------------------------------------------ background: reminders, recovered writes
+
+  async sweepReminders(): Promise<{ reminded: number; handedOff: number }> {
+    let reminded = 0;
+    let handedOff = 0;
+    const nowMs = this.now().getTime();
+    for (const candidate of await this.store.conversationsInStates(WAITING)) {
+      if (candidate.mode === 'human' || !candidate.last_agent_at) continue;
+      await this.withLock(candidate.id, async () => {
+        const c = await this.store.getConversation(candidate.id);
+        if (!c || !WAITING.includes(c.state) || c.mode === 'human' || !c.last_agent_at) return;
+        if (c.last_customer_at && c.last_customer_at > c.last_agent_at) return; // waiting on us, not on them
+        const idle = nowMs - new Date(c.last_agent_at).getTime();
+        if (c.reminder_count === 0 && idle >= this.config.reminderAfterMs) {
+          const text = render(c.language, 'reminder', this.baseVars(c), this.brands.get(c.brand).tone);
+          await this.store.addMessage(c.id, 'agent', text);
+          await this.store.updateConversation(c.id, { reminder_count: 1, last_agent_at: this.iso() });
+          await this.event(c, 'REMINDER_SENT', null, 'agent');
+          reminded++;
+        } else if (c.reminder_count >= 1 && idle >= this.config.handoffAfterMs) {
+          const outcome: Outcome = c.first_reply_at ? 'handed_off' : 'no_reply';
+          await this.store.updateConversation(c.id, { state: 'handed_off', outcome, needs_ops: 1, ops_reason: c.first_reply_at ? 'stalled' : 'no_reply' });
+          await this.event(c, 'HANDED_OFF', { reason: c.first_reply_at ? 'stalled' : 'no_reply' }, 'agent');
+          handedOff++;
+        }
+      });
+    }
+    return { reminded, handedOff };
+  }
+
+  /** A write that was unconfirmed has now landed (background retry): finish the conversation. */
+  onWriteRecovered(row: WriteRow): Promise<void> {
+    if (!row.conversation_id) return Promise.resolve();
+    return this.withLock(row.conversation_id, async () => {
+      const c = await this.store.getConversation(row.conversation_id!);
+      if (!c || c.state !== 'resolving') return;
+      const pending = (c.pending ?? {}) as Pending;
+      const turn: Turn = { conv: c, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: {} };
+      await this.resolve(turn, pending, ((row.response as { payment_link?: string } | null)?.payment_link) ?? null);
+      await this.flush(turn);
+    });
+  }
+
+  // ------------------------------------------------------------------ ops desk (human in the loop)
+
+  takeover(id: string, user: string): Promise<Conversation> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      await this.store.addMessage(id, 'system', render(c.language, 'ops_joined'));
+      await this.event(c, 'HUMAN_TAKEOVER', { user }, 'ops');
+      return this.store.updateConversation(id, { mode: 'human', assigned_to: user });
+    });
+  }
+
+  release(id: string, user: string): Promise<Conversation> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      await this.event(c, 'HUMAN_RELEASED', { user }, 'ops');
+      return this.store.updateConversation(id, { mode: 'bot', assigned_to: null });
+    });
+  }
+
+  opsSend(id: string, text: string, user: string): Promise<void> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      if (c.state === 'opted_out') throw new PolicyError('Customer opted out (STOP). Messaging is blocked.');
+      const violation = promiseViolation(text);
+      if (violation) {
+        await this.event(c, 'SAFETY_BLOCKED_OPS_MESSAGE', { violation, user }, 'ops');
+        throw new PolicyError(`Blocked by policy: messages cannot promise ${violation}.`);
+      }
+      await this.store.addMessage(id, 'ops', text.slice(0, 2000));
+      await this.store.updateConversation(id, { last_agent_at: this.iso() });
+      await this.event(c, 'OPS_MESSAGE', { user }, 'ops');
+    });
+  }
+
+  /** Ops performs an outcome directly (same idempotent writer as the bot). Admins may supersede a booking. */
+  opsAction(
+    id: string,
+    body: { action: 'reattempt'; payload: { date: string; slot: Slot } } | { action: 'address'; payload: { line1: string; landmark?: string; pincode: string } } | { action: 'payment_mode'; payload: { mode: 'prepaid' } } | { action: 'rto'; payload: { reason: string } },
+    user: string,
+    opts: { supersede?: boolean } = {},
+  ) {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      const payload =
+        body.action === 'address' ? { ...body.payload, city: c.city } : body.action === 'reattempt' ? { ...body.payload, note: `Scheduled by ops (${user})` } : body.payload;
+      const r = await this.writer.execute(
+        this.tmsFor(c.tenant_key),
+        { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, actor: 'ops' },
+        body.action,
+        payload as never,
+        { supersede: opts.supersede },
+      );
+      if (r.ok) {
+        const kind = (Object.keys(ACTION_FOR) as NonNullable<Pending['kind']>[]).find((k) => ACTION_FOR[k] === body.action)!;
+        const pending: Pending =
+          body.action === 'reattempt'
+            ? { kind, date: body.payload.date, slot: body.payload.slot }
+            : body.action === 'address'
+              ? { kind, line1: body.payload.line1, landmark: body.payload.landmark, pincode: body.payload.pincode }
+              : { kind };
+        const turn: Turn = { conv: c, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: {} };
+        await this.resolve(turn, pending, (r.shipment?.payment_link as string | null | undefined) ?? null);
+        if (c.state !== 'opted_out') {
+          for (const m of turn.out) await this.store.addMessage(c.id, 'ops', m);
+        }
+        turn.out = [];
+        await this.flush(turn);
+      }
+      return r;
+    });
+  }
+}
+
+function fromLlm(i: LlmIntent): Parsed | 'ask_address' | null {
+  const p: Parsed = {
+    optOut: false,
+    abusive: false,
+    discountAsk: false,
+    refuse: false,
+    wantsPrepaid: false,
+    wantsDelivery: false,
+    offTopic: false,
+    yes: false,
+    no: false,
+  };
+  switch (i.intent) {
+    case 'reschedule':
+      if (i.day_offset !== null && i.day_offset !== undefined) p.dayOffset = i.day_offset;
+      if (i.slot) p.slot = i.slot;
+      if (p.dayOffset === undefined && !p.slot) p.wantsDelivery = true;
+      return p;
+    case 'address':
+      return 'ask_address';
+    case 'prepaid':
+      return { ...p, wantsPrepaid: true };
+    case 'refuse':
+      return { ...p, refuse: true };
+    case 'discount':
+      return { ...p, discountAsk: true };
+    case 'abuse':
+      return { ...p, abusive: true };
+    case 'opt_out':
+      return { ...p, optOut: true };
+    case 'off_topic':
+      return { ...p, offTopic: true };
+    case 'confirm_yes':
+      return { ...p, yes: true };
+    case 'confirm_no':
+      return { ...p, no: true };
+    case 'want_delivery':
+      return { ...p, wantsDelivery: true };
+    default:
+      return null; // question / unknown: abstain
+  }
+}

@@ -239,6 +239,10 @@ export class Store {
     );
   }
 
+  findConversationByNdr(tenantId: string, ndrId: string): Promise<Conversation | undefined> {
+    return this.one<Conversation>('SELECT * FROM conversations WHERE tenant_id = ? AND ndr_id = ? ORDER BY created_at DESC LIMIT 1', [tenantId, ndrId]);
+  }
+
   conversationsInStates(states: ConvState[]): Promise<Conversation[]> {
     return this.many<Conversation>(`SELECT * FROM conversations WHERE state IN (${states.map(() => '?').join(',')})`, states);
   }
@@ -308,6 +312,16 @@ export class Store {
 
   writesByStatus(status: WriteStatus): Promise<WriteRow[]> {
     return this.many<WriteRow>('SELECT * FROM writes WHERE status = ? ORDER BY created_at', [status]);
+  }
+
+  async writeStats(): Promise<Record<string, number>> {
+    const rows = await this.rows('SELECT status, COUNT(*) AS n FROM writes GROUP BY status');
+    return Object.fromEntries(rows.map((r) => [String(r.status), Number(r.n)]));
+  }
+
+  async eventCounts(types: string[]): Promise<Record<string, number>> {
+    const rows = await this.rows(`SELECT type, COUNT(*) AS n FROM events WHERE type IN (${types.map(() => '?').join(',')}) GROUP BY type`, types);
+    return Object.fromEntries(types.map((t) => [t, Number(rows.find((r) => r.type === t)?.n ?? 0)]));
   }
 
   // ------------------------------------------------------------ opt-outs, kv

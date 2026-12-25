@@ -58,6 +58,10 @@ export class FakeTms implements TmsApi {
     return ndr;
   }
 
+  async createSandboxNdr(body: { reason_code: string; language: string; customer_name: string }): Promise<Ndr> {
+    return this.addNdr({ reason_code: body.reason_code, customer: { name: body.customer_name, phone: '9167021521', preferred_language: body.language } });
+  }
+
   events(awb: string, event: string): number {
     return this.shipments.get(awb)?.timeline.filter((t) => t.event === event).length ?? 0;
   }

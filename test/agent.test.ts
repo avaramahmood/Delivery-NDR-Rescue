@@ -4,6 +4,7 @@ import { Store } from '../src/store.ts';
 import { WriteExecutor } from '../src/tms/writer.ts';
 import { Agent } from '../src/agent/engine.ts';
 import { FakeTms } from './support/fakeTms.ts';
+import { PolicyKb } from '../src/agent/kb.ts';
 import type { Ndr } from '../src/schemas.ts';
 
 const MONDAY = new Date('2026-12-28T04:30:00Z'); // Mon 10:00 IST
@@ -19,6 +20,7 @@ async function setup(now = MONDAY) {
     writer: new WriteExecutor(store),
     tmsFor: () => tms,
     now: nowFn,
+    kb: PolicyKb.load(),
     config: { reminderAfterMs: 15 * 60_000, handoffAfterMs: 30 * 60_000, optOutScope: 'shipment', opsContact: '1800-000-0000' },
   });
   const start = async (partial: Partial<Ndr> & { reason_code: string }) => {
@@ -194,4 +196,11 @@ test('human takeover pauses the bot', async () => {
   assert.deepEqual(await h.say(convId, 'Tomorrow morning'), []);
   await h.agent.opsSend(convId, 'Hi, this is Fatima from Dellivery', 'fatima');
   assert.equal((await h.store.listMessages(convId)).at(-1)!.sender, 'ops');
+});
+
+test('"how do I stop these messages?" is honoured as an opt-out, not just answered', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'How do I stop these messages?');
+  assert.equal(h.tms.shipments.get(ndr.awb)!.opted_out, true);
 });

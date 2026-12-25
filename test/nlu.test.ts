@@ -145,3 +145,11 @@ test('bare ONLINE / RETURN keywords from our own prompts are understood', () => 
   assert.equal(parseMessage('ONLINE').wantsPrepaid, true);
   assert.equal(parseMessage('return').refuse, true);
 });
+
+test('opt-out: Hinglish phrasings and short messages with a standalone STOP', () => {
+  for (const t of ['stop bhejna band karo', 'messages band karo', 'Please stop it', 'msg bhejna band kar do']) {
+    assert.equal(parseMessage(t).optOut, true, t);
+  }
+  assert.equal(parseMessage('Stop wasting my time you idiots').optOut, false);
+  assert.equal(parseMessage('kal shaam ko aana, abhi bus stop pe hoon').optOut, false);
+});

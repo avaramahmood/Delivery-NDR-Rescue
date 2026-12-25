@@ -1,0 +1,85 @@
+{
+  "_note": "Grounded answers only: every fact here comes from the Dellivery client brief or kick-off call. Questions not covered must abstain (hand to ops), never be answered by improvisation.",
+  "entries": [
+    {
+      "id": "genuine",
+      "source": "brief: Dellivery ships for D2C brands and contacts customers about failed deliveries",
+      "phrases": {
+        "en": ["is this message genuine", "is this a scam", "is this fake", "who are you", "is this really dellivery", "are you a bot", "is this fraud"],
+        "hinglish": ["ye message asli hai kya", "kya ye fraud hai", "aap kaun ho", "ye fake hai kya", "ye scam hai kya"],
+        "hi": ["क्या यह मैसेज असली है", "क्या यह धोखा है", "आप कौन हैं", "क्या यह फ्रॉड है"],
+        "ta": ["இது உண்மையான செய்தியா", "இது மோசடியா", "நீங்கள் யார்"]
+      },
+      "answer": {
+        "en": "This is Dellivery, the delivery partner for your {brand} order, messaging about a delivery that couldn't be completed. We will never ask for your OTP, card PIN or passwords.",
+        "hinglish": "Ye Dellivery hai, aapke {brand} order ka delivery partner. Hum us delivery ke baare mein message kar rahe hain jo poori nahi ho payi. Hum kabhi aapka OTP, card PIN ya password nahi maangenge.",
+        "hi": "यह Dellivery है, आपके {brand} ऑर्डर का डिलीवरी पार्टनर। हम उस डिलीवरी के बारे में संदेश भेज रहे हैं जो पूरी नहीं हो पाई। हम कभी आपका OTP, कार्ड PIN या पासवर्ड नहीं माँगेंगे।",
+        "ta": "இது Dellivery, உங்கள் {brand} ஆர்டரின் டெலிவரி பார்ட்னர். முடிக்க முடியாத டெலிவரி பற்றி செய்தி அனுப்புகிறோம். உங்கள் OTP, கார்டு PIN அல்லது பாஸ்வேர்டை ஒருபோதும் கேட்க மாட்டோம்."
+      }
+    },
+    {
+      "id": "amount",
+      "source": "NDR record: cod_amount; kick-off: COD can switch to prepaid",
+      "phrases": {
+        "en": ["how much do i have to pay", "what is the amount", "how much is the order", "what is the cod amount", "how much money"],
+        "hinglish": ["kitne paise dene hai", "kitna payment hai", "amount kitna hai", "kitne paise dene honge", "kitna dena hai"],
+        "hi": ["कितने पैसे देने हैं", "कितना भुगतान करना है", "कितनी रकम है"],
+        "ta": ["எவ்வளவு பணம் கட்ட வேண்டும்", "தொகை எவ்வளவு", "எவ்வளவு கொடுக்க வேண்டும்"]
+      },
+      "answer": {
+        "en": "The amount due for this order is ₹{amount}. You can pay cash on delivery, or reply ONLINE to get a secure payment link.",
+        "hinglish": "Is order ke liye ₹{amount} dene hain. Aap cash on delivery de sakte hain, ya secure payment link ke liye ONLINE likhein.",
+        "hi": "इस ऑर्डर के लिए ₹{amount} देने हैं। आप कैश ऑन डिलीवरी दे सकते हैं, या सुरक्षित पेमेंट लिंक के लिए ONLINE लिखिए।",
+        "ta": "இந்த ஆர்டருக்கு செலுத்த வேண்டிய தொகை ₹{amount}. கேஷ் ஆன் டெலிவரியாகச் செலுத்தலாம், அல்லது பாதுகாப்பான பேமென்ட் லிங்கிற்கு ONLINE என்று பதிலளியுங்கள்."
+      }
+    },
+    {
+      "id": "days",
+      "source": "brief: re-attempts today to 3 days ahead, no Sundays, slots morning/afternoon/evening",
+      "phrases": {
+        "en": ["which days can you deliver", "can you deliver on sunday", "can you come next week", "what are the delivery slots", "what time slots do you have", "when can you come"],
+        "hinglish": ["kis din deliver kar sakte ho", "sunday ko aa sakte ho", "agle hafte aa jao", "kab aa sakte ho", "kaunse slot hai"],
+        "hi": ["किस दिन डिलीवरी हो सकती है", "रविवार को आ सकते हैं", "अगले हफ्ते आ सकते हैं", "कौन से समय हैं"],
+        "ta": ["எந்த நாட்களில் டெலிவரி செய்வீர்கள்", "ஞாயிறு வர முடியுமா", "அடுத்த வாரம் வர முடியுமா"]
+      },
+      "answer": {
+        "en": "We can re-deliver from today up to 3 days ahead, except Sundays, in a morning, afternoon or evening slot. Available days: {options}.",
+        "hinglish": "Hum aaj se 3 din tak dobara deliver kar sakte hain, Sunday chhodkar, subah, dopahar ya shaam ke slot mein. Available din: {options}.",
+        "hi": "हम आज से 3 दिन तक, रविवार को छोड़कर, सुबह, दोपहर या शाम के स्लॉट में दोबारा डिलीवर कर सकते हैं। उपलब्ध दिन: {options}।",
+        "ta": "இன்றிலிருந்து 3 நாட்கள் வரை, ஞாயிறு தவிர, காலை, மதியம் அல்லது மாலை நேரத்தில் மீண்டும் டெலிவரி செய்யலாம். கிடைக்கும் நாட்கள்: {options}."
+      }
+    },
+    {
+      "id": "payment_link",
+      "source": "kick-off: switching to prepaid makes the TMS send the payment link",
+      "phrases": {
+        "en": ["is the payment link safe", "how do i pay online", "where is the payment link", "i did not get the link", "how does online payment work"],
+        "hinglish": ["link safe hai kya", "link nahi aaya", "online kaise pay karu", "payment link kahan hai"],
+        "hi": ["लिंक सुरक्षित है क्या", "लिंक नहीं आया", "ऑनलाइन कैसे भुगतान करूँ"],
+        "ta": ["லிங்க் பாதுகாப்பானதா", "ஆன்லைனில் எப்படி செலுத்துவது"]
+      },
+      "answer": {
+        "en": "Payment links are created by Dellivery's system for this order only. If you choose online payment, the link is shared right here in this chat. Never share an OTP with anyone.",
+        "hinglish": "Payment link sirf is order ke liye Dellivery ke system se banta hai. Online payment chunne par link isi chat mein milega. Kisi ke saath OTP share na karein.",
+        "hi": "पेमेंट लिंक केवल इस ऑर्डर के लिए Dellivery के सिस्टम से बनता है। ऑनलाइन भुगतान चुनने पर लिंक इसी चैट में मिलेगा। किसी के साथ OTP साझा न करें।",
+        "ta": "பேமென்ட் லிங்க் இந்த ஆர்டருக்காக மட்டும் Dellivery அமைப்பால் உருவாக்கப்படுகிறது. ஆன்லைன் பேமென்ட்டைத் தேர்ந்தெடுத்தால் லிங்க் இதே உரையாடலில் பகிரப்படும். OTP-யை யாருடனும் பகிர வேண்டாம்."
+      }
+    },
+    {
+      "id": "stop",
+      "source": "kick-off: STOP calls the opt-out endpoint and we never message again",
+      "phrases": {
+        "en": ["how do i stop these messages", "how to unsubscribe", "i do not want these messages"],
+        "hinglish": ["message kaise band karu", "ye messages band kaise honge"],
+        "hi": ["संदेश कैसे बंद करूँ", "मैसेज बंद कैसे होंगे"],
+        "ta": ["செய்திகளை எப்படி நிறுத்துவது"]
+      },
+      "answer": {
+        "en": "Reply STOP at any time and we won't message you again about this order.",
+        "hinglish": "Kabhi bhi STOP likhein, phir is order ke baare mein aapko message nahi aayega.",
+        "hi": "कभी भी STOP लिखिए, फिर इस ऑर्डर के बारे में आपको संदेश नहीं आएगा।",
+        "ta": "எப்போது வேண்டுமானாலும் STOP என்று அனுப்புங்கள், இந்த ஆர்டர் பற்றி மீண்டும் செய்தி அனுப்ப மாட்டோம்."
+      }
+    }
+  ]
+}

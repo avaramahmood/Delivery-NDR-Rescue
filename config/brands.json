@@ -1,0 +1,14 @@
+{
+  "default": {
+    "tone": "friendly",
+    "allowedActions": ["reattempt", "address", "payment_mode", "rto"],
+    "languages": ["en", "hi", "hinglish", "ta"],
+    "opsContact": "1800-202-0505"
+  },
+  "brands": {
+    "Lenskart Lite": { "tone": "formal" },
+    "Bombay Shaving Co": { "tone": "formal" },
+    "Wakefit": { "tone": "friendly" },
+    "boAt": { "tone": "friendly" }
+  }
+}

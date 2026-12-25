@@ -73,6 +73,8 @@ export interface TmsApi {
   getShipment(awb: string): Promise<Shipment>;
   checkPincode(pincode: string): Promise<PincodeResult>;
   write<A extends WriteAction>(action: A, awb: string, payload: WritePayload<A>, idempotencyKey: string): Promise<Shipment>;
+  createSandboxNdr?(body: { reason_code: string; language: string; customer_name: string }): Promise<Ndr>;
+  registerWebhook?(url: string): Promise<void>;
 }
 
 export class TmsClient implements TmsApi {
