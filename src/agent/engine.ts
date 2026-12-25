@@ -15,8 +15,8 @@ import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
 import { parseMessage, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
-import { resolveReattemptDate, validReattemptDates } from './dates.ts';
-import { render, opening, dateLabel, slotLabel, addressLabel, type TemplateKey, type Tone } from './templates.ts';
+import { resolveReattemptDate, validReattemptDates, istToday, addDays } from './dates.ts';
+import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, type TemplateKey, type Tone } from './templates.ts';
 import { maskPhone, shortHash } from '../safety/pii.ts';
 import { promiseViolation } from '../safety/guard.ts';
 import type { PolicyKb } from './kb.ts';
@@ -39,6 +39,7 @@ export type AgentDeps = {
   brands?: BrandRegistry;
   kb?: PolicyKb | null;
   classifier?: IntentClassifier | null;
+  voice?: VoiceDialer | null;
 };
 
 type Pending = {
@@ -53,7 +54,16 @@ type Pending = {
   noLandmark?: boolean;
   pinTries?: number;
   misses?: number;
+  /** how many concrete slots we have proposed to a busy / unsure customer */
+  proposals?: number;
+  /** delivery instruction passed to the courier in the TMS note */
+  note?: string;
 };
+
+/** Places an outbound voice call (Twilio). Returns false when calling isn't possible. */
+export interface VoiceDialer {
+  call(conv: Conversation, lang: Lang): Promise<boolean>;
+}
 
 type Turn = {
   conv: Conversation;
@@ -95,6 +105,7 @@ export class Agent {
   private readonly brands: BrandRegistry;
   private readonly kb: PolicyKb | null;
   private readonly classifier: IntentClassifier | null;
+  private readonly voice: VoiceDialer | null;
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly pincodeCache = new Map<string, 'ok' | 'invalid' | 'unserviceable'>();
 
@@ -109,6 +120,7 @@ export class Agent {
       BrandRegistry.fromObject({ default: { tone: 'friendly', allowedActions: ['reattempt', 'address', 'payment_mode', 'rto'], languages: ['en', 'hi', 'hinglish', 'ta'] } });
     this.kb = deps.kb ?? null;
     this.classifier = deps.classifier ?? null;
+    this.voice = deps.voice ?? null;
   }
 
   /** Serialise everything that touches one conversation (duplicate deliveries, ops actions, reminders). */
@@ -290,6 +302,10 @@ export class Agent {
       t.patch.state = 'awaiting_reply';
     }
     if (c.state === 'resolved') {
+      const detail = (c.outcome_detail ?? {}) as { date?: string; slot?: Slot };
+      if (p.statusAsk && c.outcome === 'reattempt' && detail.date && detail.slot) {
+        return this.say(t, 'status_booked', { date: dateLabel(t.lang, detail.date), slot: slotLabel(t.lang, detail.slot) });
+      }
       const wantsChange = (hasSchedule(p) || !!p.address || p.refuse || p.wantsPrepaid) && !p.yes;
       if (wantsChange) {
         Object.assign(t.patch, { needs_ops: 1, ops_reason: 'change_after_resolution' });
@@ -306,11 +322,14 @@ export class Agent {
       await this.event(c, 'SAFETY_NO_PROMISE', null, 'agent', t.traceId);
       return this.say(t, 'no_promise');
     }
+    if (p.wrongNumber) return this.wrongNumber(t);
+    // "call me" alone asks for a call; "call me ... tomorrow evening" is a reschedule and is handled below
+    if (p.callMe && !hasSchedule(p) && !p.address && !p.wantsPrepaid && !p.refuse) return this.requestCall(t);
 
     const pending = this.pending(t);
     if (c.state === 'awaiting_confirm' && pending.kind) {
       const changed = this.bringsNewInfo(pending, p);
-      if (p.yes && !changed) return this.commit(t, pending);
+      if (p.yes && !changed) return this.commit(t, p.note && pending.kind === 'reattempt' ? { ...pending, note: p.note } : pending);
       if (p.no && !changed) {
         t.patch.state = 'awaiting_reply';
         return this.say(t, 'ask_change');
@@ -321,12 +340,23 @@ export class Agent {
     if (p.wantsPrepaid) return this.proposePrepaid(t);
     const addressFollowUp = pending.kind === 'address' && (/\d/.test(text) || NO_LANDMARK.test(text) || !!p.address);
     if (p.address || addressFollowUp) return this.collectAddress(t, p, text);
+    // "not today" with no other day: propose the next possible day instead of booking the one ruled out
+    if (p.notDay !== undefined && p.dayOffset === undefined && p.weekday === undefined) return this.propose(t, p, p.notDay);
     if (hasSchedule(p)) return this.collectSchedule(t, p);
+    if (p.statusAsk) return this.askNext(t);
+    // busy / sleepy / later / don't know: make one concrete offer the customer can accept with a single "yes"
+    if (p.postpone || p.unsure) {
+      if (c.reason_code === 'ADDRESS_ISSUE' || pending.kind === 'address') {
+        t.patch.pending = { ...pending, kind: 'address' };
+        return this.say(t, 'address_later');
+      }
+      return this.propose(t, p);
+    }
     if (p.wantsDelivery || p.yes) return this.askNext(t);
     if (p.offTopic) return this.redirect(t);
 
-    // Nothing the rules recognise: grounded KB answer, then LLM, then abstain.
-    const hit = this.kb?.answer(text, t.lang, this.baseVars({ ...c, language: t.lang }));
+    // Nothing the rules recognise: grounded KB answer (questions only), then LLM, then abstain.
+    const hit = p.isQuestion ? this.kb?.answer(text, t.lang, this.baseVars({ ...c, language: t.lang })) : null;
     // asking how to stop messages is itself a request to stop: honour it (legal prefers over-honouring STOP)
     if (hit?.id === 'stop') return this.optOut(t);
     if (hit && !promiseViolation(hit.text)) {
@@ -391,13 +421,50 @@ export class Agent {
     t.patch.pending = pending;
     await this.event(t.conv, 'AGENT_ABSTAINED', { misses: pending.misses }, 'agent', t.traceId);
     if (pending.misses >= 2) return this.handoff(t, 'unclear_messages', 'handoff_unclear');
-    this.redirect(t);
+    this.say(t, 'clarify', { question: render(t.lang, this.nextQuestionKey(t.conv), this.baseVars(t.conv), t.tone) });
   }
 
   private async handoff(t: Turn, reason: string, key?: TemplateKey) {
     Object.assign(t.patch, { state: 'handed_off', needs_ops: 1, ops_reason: reason, outcome: t.conv.outcome ?? 'handed_off' });
     await this.event(t.conv, 'HANDED_OFF', { reason }, 'agent', t.traceId);
     if (key) this.say(t, key);
+  }
+
+  private async propose(t: Turn, p: Parsed, exclude?: number) {
+    const prev = this.pending(t);
+    const today = istToday(this.now());
+    const excludedDate = exclude !== undefined ? addDays(today, exclude) : undefined;
+    const dates = validReattemptDates(this.now()).filter((d) => d !== excludedDate);
+    const date = dates.find((d) => d > today) ?? dates[0];
+    if (!date) return this.say(t, 'out_of_window');
+    const proposals = (prev.proposals ?? 0) + 1;
+    if (proposals > 4) return this.handoff(t, 'keeps_postponing', 'handoff_unclear');
+    const slot: Slot = p.slot ?? (prev.kind === 'reattempt' ? prev.slot : undefined) ?? 'evening';
+    t.patch.pending = { kind: 'reattempt', date, slot, proposals, misses: prev.misses, note: p.note ?? prev.note } satisfies Pending;
+    t.patch.state = 'awaiting_confirm';
+    await this.event(t.conv, 'SLOT_PROPOSED', { date, slot, reason: exclude !== undefined ? 'day_ruled_out' : p.unsure ? 'unsure' : 'postpone' }, 'agent', t.traceId);
+    const vars = { date: dateLabel(t.lang, date), slot: slotLabel(t.lang, slot) };
+    if (exclude !== undefined) return this.say(t, 'propose_not_day', { ...vars, excluded: relativeDayLabel(t.lang, exclude) });
+    this.say(t, 'propose_slot', vars);
+  }
+
+  private async wrongNumber(t: Turn) {
+    Object.assign(t.patch, { state: 'closed', outcome: t.conv.outcome ?? 'handed_off', needs_ops: 1, ops_reason: 'wrong_number', pending: null });
+    await this.event(t.conv, 'WRONG_NUMBER_REPORTED', null, 'customer', t.traceId);
+    this.say(t, 'wrong_number_ack');
+  }
+
+  private async requestCall(t: Turn) {
+    if (this.voice) {
+      const placed = await this.voice.call(t.conv, t.lang).catch(() => false);
+      if (placed) {
+        await this.event(t.conv, 'VOICE_CALL_PLACED', { trigger: 'customer_asked' }, 'agent', t.traceId);
+        return this.say(t, 'calling_now');
+      }
+    }
+    Object.assign(t.patch, { needs_ops: 1, ops_reason: 'callback_requested' });
+    await this.event(t.conv, 'CALLBACK_REQUESTED', null, 'customer', t.traceId);
+    this.say(t, 'callback_ack');
   }
 
   private async closePolitely(t: Turn) {
@@ -488,6 +555,7 @@ export class Agent {
     if (p.dayOffset !== undefined) Object.assign(s, { dayOffset: p.dayOffset, weekday: undefined, date: undefined });
     if (p.weekday !== undefined) Object.assign(s, { weekday: p.weekday, dayOffset: undefined, date: undefined });
     if (p.slot) s.slot = p.slot;
+    if (p.note) s.note = p.note;
     t.patch.pending = s;
     t.patch.state = 'awaiting_reply';
 
@@ -509,12 +577,13 @@ export class Agent {
 
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, s.date), slot: slotLabel(t.lang, s.slot) });
+    if (s.note) this.say(t, 'note_line', { note: s.note });
   }
 
   private payloadFor(conv: Conversation, pending: Pending): { action: WriteAction; payload: Record<string, unknown> } {
     switch (pending.kind) {
       case 'reattempt':
-        return { action: 'reattempt', payload: { date: pending.date, slot: pending.slot, note: 'Rescheduled by customer via NDR chat' } };
+        return { action: 'reattempt', payload: { date: pending.date, slot: pending.slot, note: pending.note ? `Customer note: ${pending.note}`.slice(0, 200) : 'Rescheduled by customer via NDR chat' } };
       case 'address':
         return {
           action: 'address',

@@ -22,9 +22,35 @@ export type Parsed = {
   slot?: Slot;
   slotAmbiguous?: boolean;
   address?: AddressParse;
+  /** a day the customer ruled out ("not today", "aaj nahi") */
+  notDay?: number;
+  /** "busy", "sleepy", "later", "not now": wants delivery, but not now */
+  postpone?: boolean;
+  /** "idk", "pata nahi": doesn't know when */
+  unsure?: boolean;
+  isQuestion?: boolean;
+  /** delivery instruction for the courier ("call before coming", "guard ko de dena") */
+  note?: string;
+  wrongNumber?: boolean;
+  callMe?: boolean;
+  statusAsk?: boolean;
 };
 
 const any = (text: string, patterns: RegExp[]) => patterns.some((p) => p.test(text));
+
+// SMS-style Hinglish and common typos, rewritten to the forms the patterns know ("pta nhi" -> "pata nahi").
+// Seen in a live session: "merko pta nhi kab dena h". Only whole Latin words are touched.
+const SMS_WORDS: Record<string, string> = {
+  nhi: 'nahi', nai: 'nahi', nahin: 'nahi', nhin: 'nahi', h: 'hai', hn: 'haan', pta: 'pata', kl: 'kal',
+  prso: 'parso', parson: 'parso', mrng: 'morning', morng: 'morning', mornin: 'morning', evng: 'evening', evening: 'evening',
+  evning: 'evening', eve: 'evening', aftrnoon: 'afternoon', afternun: 'afternoon', tomorow: 'tomorrow', tommorow: 'tomorrow',
+  tommorrow: 'tomorrow', tomorro: 'tomorrow', tmrw: 'tomorrow', tmr: 'tomorrow', tdy: 'today', '2day': 'today',
+  merko: 'mujhe', mereko: 'mujhe', mko: 'mujhe', mujhko: 'mujhe', plz: 'please', pls: 'please', dont: "don't",
+  cant: "can't", wont: "won't", im: "i'm", aayga: 'aayega', ayega: 'aayega', aaega: 'aayega', bhai: 'bhai',
+};
+function smsNormalize(text: string): string {
+  return text.replace(/[A-Za-z0-9']+/g, (w) => SMS_WORDS[w.toLowerCase()] ?? w);
+}
 
 // \b does not work for Devanagari or Tamil, so whole-word matches there need explicit lookarounds.
 const hiWord = (w: string) => new RegExp(`(?<![\\u0900-\\u097F])${w}(?![\\u0900-\\u097F])`);
@@ -144,6 +170,50 @@ const OFF_TOPIC = [
   /(மேட்ச்|கிரிக்கெட்|ஸ்கோர்|வானிலை|ஜெயித்த)/,
 ];
 
+// "not today", "today is not possible", "aaj nahi", "आज नहीं", "இன்று வேண்டாம்": the day word captured is ruled out
+const DAY_NEGATIONS: RegExp[] = [
+  /\b(?:not|no|can'?t|cannot|won'?t)\b(?:\s+[a-z']+){0,3}?\s+(today|tonight|tomorrow)\b/i,
+  /\b(today|tonight|tomorrow)\s+(?:is\s+|will\s+be\s+|won'?t\s+be\s+)?(?:not|no|isn'?t)\b/i,
+  /\b(aaj|kal|parso)\s+(?:to\s+|toh\s+|bhi\s+)?(?:nahi|mat|na)\b/i,
+  /\b(?:nahi|mat)\s+(aaj|kal|parso)\b/i,
+  /(आज|कल|परसों)\s*(?:तो\s*)?(?:नहीं|मत)/,
+  /(இன்று|நாளை)\s*(?:வேண்டாம்|இல்லை|முடியாது)/,
+];
+const DAY_WORD_OFFSET: [RegExp, number][] = [
+  [/^(day after tomorrow|parso|परसों)$/i, 2],
+  [/^(tomorrow|kal|कल|நாளை)$/i, 1],
+  [/^(today|tonight|aaj|आज|இன்று)$/i, 0],
+];
+
+const POSTPONE = [
+  /\b(busy|sleepy|sleeping|tired|not\s+now|later|some\s+other\s+time|another\s+time|out\s+of\s+(town|station)|in\s+a\s+meeting|at\s+work|travell?ing)\b/i,
+  /\b(baad\s+(mein|me)|abhi\s+(nahi|busy)|so\s+raha|so\s+rahi|busy\s+(hoon|hu|hai))\b/i,
+  /(बाद में|अभी नहीं|व्यस्त|सो रहा|सो रही)/,
+  /(பிறகு|இப்போது வேண்டாம்|பிஸி|வேலையில்)/,
+];
+const UNSURE = [
+  /\b(idk|dunno|i\s+don'?t\s+know|don'?t\s+know|not\s+sure|no\s+idea|can'?t\s+say)\b/i,
+  /\b(pata\s+nahi|malum\s+nahi|maloom\s+nahi|nahi\s+pata)\b/i,
+  /(पता नहीं|मालूम नहीं)/,
+  /(தெரியாது|தெரியல)/,
+];
+const QUESTION_START = /^\s*(what|when|where|how|is|are|can|could|will|would|why|who|do|does|kya|kab|kaise|kitna|kitne|kaun|kahan|kyun)\b/i;
+const QUESTION_INDIC = [/^\s*(क्या|कब|कैसे|कितना|कितने|कौन|कहाँ|क्यों)/, /(என்ன|எப்போது|எப்படி|எவ்வளவு|யார்|ஏன்)/, /ா\s*\??\s*$/];
+
+const NOTE = [
+  /\b(call\s+(?:me\s+)?before\s+(?:coming|delivery|arriving|you\s+come)|leave\s+(?:it\s+)?(?:with|at)\s+(?:the\s+|my\s+)?\w+(?:\s+\w+)?|give\s+(?:it\s+)?to\s+(?:my\s+|the\s+)?\w+|deliver\s+(?:it\s+)?(?:at|to)\s+(?:my\s+)?office|don'?t\s+ring\s+the\s+bell|ring\s+the\s+bell)\b/i,
+  /\b(\w+\s+ko\s+de\s+(?:dena|dijiye|do)|aane\s+se\s+pehle\s+call\s+(?:karna|kar\s+lena|kijiye|karo)|call\s+kar\s+ke\s+aana)\b/i,
+  /(आने से पहले (?:कॉल|फ़ोन|फोन) (?:करें|करना|कीजिए)|गार्ड को दे (?:दें|देना))/,
+  /(வருவதற்கு முன் (?:அழைக்கவும்|போன் செய்யவும்|கால் செய்யவும்))/,
+];
+const WRONG_NUMBER = [/\b(wrong\s+(number|person)|galat\s+number|ye\s+mera\s+number\s+nahi)\b/i, /(गलत नंबर)/, /(தவறான எண்)/];
+const CALL_ME = [/\b(?:please\s+)?call\s+me\b(?!\s+before)/i, /\b(?:mujhe\s+)?(call|phone)\s+(karo|kijiye|kar\s+do)\b/i, /(मुझे (?:कॉल|फ़ोन|फोन) (?:करें|करो|कीजिए))/, /(எனக்கு (?:கால்|போன்) (?:செய்யுங்கள்|பண்ணுங்க))/];
+const STATUS_ASK = [
+  /\b(when\s+will\s+(?:it|my\s+(?:order|parcel|package))\s+(?:come|arrive|be\s+delivered|reach)|where\s+is\s+my\s+(?:order|parcel|package)|kab\s+(?:aayega|milega|pahunchega)|order\s+kab)\b/i,
+  /(कब आएगा|कब मिलेगा|कब पहुँचेगा)/,
+  /(எப்போது வரும்|எப்போ வரும்)/,
+];
+
 function hourToSlot(text: string): Slot | undefined {
   const m = text.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm)\b/i);
   if (!m) return undefined;
@@ -155,7 +225,7 @@ function hourToSlot(text: string): Slot | undefined {
 }
 
 export function parseMessage(raw: string): Parsed {
-  const text = normalize(raw);
+  const text = smsNormalize(normalize(raw));
   const abusive = any(text, ABUSE);
   const words = text.split(/\s+/).filter(Boolean);
   // a short message with a standalone "stop" ("please stop it") is an opt-out, unless it is abuse
@@ -170,8 +240,28 @@ export function parseMessage(raw: string): Parsed {
   const hourSlot = hourToSlot(text);
   if (hourSlot && !slots.includes(hourSlot)) slots.push(hourSlot);
 
-  let dayOffset = DAY_PATTERNS.find(([, pats]) => any(text, pats))?.[0];
-  if (dayOffset === undefined && /\b(tonight)\b/i.test(text)) dayOffset = 0;
+  // Every day mentioned, longest phrase first ("day after tomorrow" before "tomorrow"); then drop negated ones.
+  let notDay: number | undefined;
+  for (const re of DAY_NEGATIONS) {
+    const m = text.match(re);
+    if (!m) continue;
+    const word = m[1].trim();
+    notDay = DAY_WORD_OFFSET.find(([w]) => w.test(word))?.[1];
+    if (notDay !== undefined) break;
+  }
+  const mentioned: number[] = [];
+  let rest = text;
+  for (const [offset, pats] of DAY_PATTERNS) {
+    for (const re of pats) {
+      const m = rest.match(re);
+      if (m) {
+        mentioned.push(offset);
+        rest = rest.replace(m[0], ' ');
+      }
+    }
+  }
+  let dayOffset = mentioned.find((d) => d !== notDay);
+  if (dayOffset === undefined && notDay === undefined && /\b(tonight)\b/i.test(text)) dayOffset = 0;
   let weekday = WEEKDAYS.find(([, re]) => re.test(text))?.[0];
   const wantsDelivery = any(text, DELIVERY);
   const offTopic = any(text, OFF_TOPIC) && !wantsDelivery && slots.length === 0;
@@ -181,17 +271,33 @@ export function parseMessage(raw: string): Parsed {
   }
 
   const address = parseAddress(text);
+  const postpone = any(text, POSTPONE);
+  const unsure = any(text, UNSURE);
+  // a nahi/not that belongs to "pata nahi", "abhi nahi" or a ruled-out day is not a no to our proposal
+  const saysNo = no && !postpone && !unsure && notDay === undefined;
+  const wrongNumber = any(text, WRONG_NUMBER);
+  const noteMatch = NOTE.map((re) => text.match(re)).find(Boolean);
+  const note = noteMatch ? noteMatch[0].trim().slice(0, 120) : undefined;
+  const isQuestion = /\?\s*$/.test(text) || QUESTION_START.test(text) || any(text, QUESTION_INDIC);
   return {
     optOut,
     abusive,
     discountAsk,
     // "pay online instead of cash" is not a refusal; a discount demand is handled separately
-    refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid,
+    refuse: any(text, REFUSE) && !discountAsk && !wantsPrepaid && !wrongNumber,
+    ...(notDay !== undefined ? { notDay } : {}),
+    ...(postpone ? { postpone } : {}),
+    ...(unsure ? { unsure } : {}),
+    isQuestion,
+    ...(note ? { note } : {}),
+    ...(wrongNumber ? { wrongNumber } : {}),
+    ...(any(text, CALL_ME) ? { callMe: true } : {}),
+    ...(any(text, STATUS_ASK) ? { statusAsk: true } : {}),
     wantsPrepaid,
     wantsDelivery,
     offTopic,
     yes: any(text, YES) && !no,
-    no,
+    no: saysNo,
     ...(dayOffset !== undefined ? { dayOffset } : {}),
     ...(weekday !== undefined && dayOffset === undefined ? { weekday } : {}),
     ...(slots.length === 1 ? { slot: slots[0] } : {}),

@@ -153,3 +153,68 @@ test('opt-out: Hinglish phrasings and short messages with a standalone STOP', ()
   assert.equal(parseMessage('Stop wasting my time you idiots').optOut, false);
   assert.equal(parseMessage('kal shaam ko aana, abhi bus stop pe hoon').optOut, false);
 });
+
+// ---- regressions from a real live session (25 Dec) ----
+
+test('negated day: "not today" excludes today instead of choosing it', () => {
+  const p = parseMessage('not today');
+  assert.equal(p.notDay, 0);
+  assert.equal(p.dayOffset, undefined);
+  for (const [t, notDay] of [['aaj nahi', 0], ['आज नहीं', 0], ['இன்று வேண்டாம்', 0], ['kal nahi', 1], ['I am not available today', 0], ['today is not possible', 0]] as [string, number][]) {
+    assert.equal(parseMessage(t).notDay, notDay, t);
+  }
+});
+
+test('negated day plus another day: the other day is the choice', () => {
+  const p = parseMessage('aaj nahi, kal shaam');
+  assert.equal(p.notDay, 0);
+  assert.equal(p.dayOffset, 1);
+  assert.equal(p.slot, 'evening');
+  assert.equal(parseMessage('Main ghar pe nahi tha, parso subah theek hai').notDay, undefined, 'a negation elsewhere in the sentence is not a day negation');
+});
+
+test('postpone: busy / sleepy / later / not now in four languages', () => {
+  for (const t of ["i'm sleepy", 'i am busy', 'not now', 'baad mein', 'abhi busy hoon', 'अभी नहीं', 'बाद में', 'பிறகு பேசலாம்']) {
+    assert.equal(parseMessage(t).postpone, true, t);
+  }
+});
+
+test('unsure: "I don\'t know" in four languages, including SMS-style Hinglish', () => {
+  for (const t of ['idk', "I don't know", 'not sure', 'merko pta nhi kab dena h', 'pata nahi', 'पता नहीं', 'தெரியாது']) {
+    assert.equal(parseMessage(t).unsure, true, t);
+  }
+});
+
+test('SMS spellings and typos are understood', () => {
+  const a = parseMessage('kl sham aa jana');
+  assert.deepEqual([a.dayOffset, a.slot], [1, 'evening']);
+  const b = parseMessage('tomorow evng');
+  assert.deepEqual([b.dayOffset, b.slot], [1, 'evening']);
+  const c = parseMessage('tmrw mrng');
+  assert.deepEqual([c.dayOffset, c.slot], [1, 'morning']);
+});
+
+test('questions are recognised (only questions may get a policy answer)', () => {
+  assert.equal(parseMessage('kitne paise dene honge?').isQuestion, true);
+  assert.equal(parseMessage('Is this message genuine').isQuestion, true);
+  assert.equal(parseMessage('merko pta nhi kab dena h').isQuestion, false);
+});
+
+test('delivery instructions are captured as a courier note', () => {
+  assert.match(parseMessage('Tomorrow evening, please call before coming').note ?? '', /call before coming/i);
+  assert.match(parseMessage('kal shaam, guard ko de dena').note ?? '', /guard/i);
+});
+
+test('wrong number, callback and status questions', () => {
+  assert.equal(parseMessage('wrong number').wrongNumber, true);
+  assert.equal(parseMessage('please call me').callMe, true);
+  assert.equal(parseMessage('mujhe call karo').callMe, true);
+  assert.equal(parseMessage('kab aayega mera order?').statusAsk, true);
+});
+
+test('"nahi" inside "pata nahi" / "aaj nahi" / "abhi nahi" is not a "no" to the proposal', () => {
+  for (const t of ['merko pta nhi kab dena h', 'aaj nahi', 'abhi nahi', 'not today']) {
+    assert.equal(parseMessage(t).no, false, t);
+  }
+  assert.equal(parseMessage('nahi').no, true);
+});

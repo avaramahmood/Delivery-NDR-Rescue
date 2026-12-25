@@ -246,6 +246,60 @@ export const T = {
     hi: 'क्षमा करें, अभी यह अपडेट नहीं हो पाया। हमारी टीम जल्द आपसे संपर्क करके इसे ठीक करेगी।',
     ta: 'மன்னிக்கவும், இப்போது புதுப்பிக்க முடியவில்லை. எங்கள் குழு விரைவில் தொடர்பு கொண்டு சரிசெய்யும்.',
   },
+  propose_slot: {
+    en: 'No problem. Shall we come on {date}, {slot}? Reply YES to book it, or tell me a day and time that suits you.',
+    hinglish: 'Koi baat nahi. Kya hum {date}, {slot} ko aayein? Book karne ke liye HAAN likhein, ya apna din aur time batayein.',
+    hi: 'कोई बात नहीं। क्या हम {date}, {slot} को आएँ? बुक करने के लिए "हाँ" लिखिए, या अपना दिन और समय बताइए।',
+    ta: 'பரவாயில்லை. {date}, {slot} வரலாமா? பதிவு செய்ய "ஆம்" என்று பதிலளியுங்கள், அல்லது உங்களுக்கு வசதியான நாள், நேரம் சொல்லுங்கள்.',
+  },
+  propose_not_day: {
+    en: "Okay, not {excluded}. Shall we come on {date}, {slot} instead? Reply YES to book it, or tell me another day and time.",
+    hinglish: 'Theek hai, {excluded} nahi. Kya hum {date}, {slot} ko aayein? Book karne ke liye HAAN likhein, ya doosra din aur time batayein.',
+    hi: 'ठीक है, {excluded} नहीं। क्या हम {date}, {slot} को आएँ? बुक करने के लिए "हाँ" लिखिए, या कोई और दिन और समय बताइए।',
+    ta: 'சரி, {excluded} வேண்டாம். அதற்குப் பதிலாக {date}, {slot} வரலாமா? பதிவு செய்ய "ஆம்" என்று பதிலளியுங்கள், அல்லது வேறு நாள், நேரம் சொல்லுங்கள்.',
+  },
+  address_later: {
+    en: "No problem. Whenever you're ready, send your full address with house number, a landmark and the 6-digit pincode, and we'll deliver.",
+    hinglish: 'Koi baat nahi. Jab bhi time mile, ghar number, landmark aur 6-digit pincode ke saath poora address bhej dijiye, hum deliver kar denge.',
+    hi: 'कोई बात नहीं। जब भी समय मिले, मकान नंबर, लैंडमार्क और 6 अंकों के पिनकोड के साथ पूरा पता भेज दीजिए, हम डिलीवर कर देंगे।',
+    ta: 'பரவாயில்லை. நேரம் கிடைக்கும்போது வீட்டு எண், அடையாளம், 6 இலக்க பின்கோடுடன் முழு முகவரியை அனுப்புங்கள், டெலிவரி செய்கிறோம்.',
+  },
+  clarify: {
+    en: "Sorry, I didn't quite get that. {question}",
+    hinglish: 'Maaf kijiye, main samajh nahi paya. {question}',
+    hi: 'क्षमा करें, मैं समझ नहीं पाया। {question}',
+    ta: 'மன்னிக்கவும், எனக்குப் புரியவில்லை. {question}',
+  },
+  note_line: {
+    en: 'Note for the courier: "{note}"',
+    hinglish: 'Courier ke liye note: "{note}"',
+    hi: 'कूरियर के लिए नोट: "{note}"',
+    ta: 'கூரியருக்கான குறிப்பு: "{note}"',
+  },
+  status_booked: {
+    en: 'Your delivery is booked for {date}, {slot}. Please keep your phone reachable.',
+    hinglish: 'Aapki delivery {date}, {slot} ke liye booked hai. Kripya phone chalu rakhein.',
+    hi: 'आपकी डिलीवरी {date}, {slot} के लिए बुक है। कृपया फ़ोन चालू रखें।',
+    ta: 'உங்கள் டெலிவரி {date}, {slot} அன்று பதிவு செய்யப்பட்டுள்ளது. தயவுசெய்து போனை ஆனில் வைத்திருங்கள்.',
+  },
+  wrong_number_ack: {
+    en: "Sorry for the trouble. We'll stop messaging this number.",
+    hinglish: 'Pareshani ke liye maafi. Hum is number par message bhejna band kar denge.',
+    hi: 'असुविधा के लिए क्षमा करें। हम इस नंबर पर संदेश भेजना बंद कर देंगे।',
+    ta: 'சிரமத்திற்கு மன்னிக்கவும். இந்த எண்ணுக்கு செய்தி அனுப்புவதை நிறுத்துகிறோம்.',
+  },
+  callback_ack: {
+    en: 'Sure. A member of our team will call you shortly about this delivery.',
+    hinglish: 'Zaroor. Hamari team ka ek member is delivery ke baare mein jald aapko call karega.',
+    hi: 'ज़रूर। हमारी टीम का एक सदस्य इस डिलीवरी के बारे में जल्द आपको कॉल करेगा।',
+    ta: 'நிச்சயமாக. இந்த டெலிவரி பற்றி எங்கள் குழுவைச் சேர்ந்த ஒருவர் விரைவில் உங்களை அழைப்பார்.',
+  },
+  calling_now: {
+    en: "Sure, we're calling you now from our delivery line.",
+    hinglish: 'Zaroor, hum abhi aapko apni delivery line se call kar rahe hain.',
+    hi: 'ज़रूर, हम अभी आपको अपनी डिलीवरी लाइन से कॉल कर रहे हैं।',
+    ta: 'நிச்சயமாக, இப்போது எங்கள் டெலிவரி லைனிலிருந்து உங்களை அழைக்கிறோம்.',
+  },
   handoff_unclear: {
     en: "I'll ask a member of our team to help you with this. They'll reply here shortly.",
     hinglish: 'Main hamari team ke ek member ko is mein madad ke liye bula raha hoon. Woh jald yahan reply karenge.',
@@ -291,6 +345,18 @@ const NEAR: Record<Lang, (lm: string) => string> = {
 export function dateLabel(lang: Lang, isoDate: string): string {
   const [, m, d] = isoDate.split('-').map(Number);
   return `${WEEKDAY_LABELS[lang][dayOfWeek(isoDate)]}, ${d} ${MONTH_LABELS[lang][m - 1]}`;
+}
+
+const RELATIVE_DAY: Record<Lang, string[]> = {
+  en: ['today', 'tomorrow', 'the day after tomorrow'],
+  hinglish: ['aaj', 'kal', 'parso'],
+  hi: ['आज', 'कल', 'परसों'],
+  ta: ['இன்று', 'நாளை', 'நாளை மறுநாள்'],
+};
+
+/** "today" / "kal" / "நாளை": how the customer referred to a day they ruled out */
+export function relativeDayLabel(lang: Lang, offset: number): string {
+  return RELATIVE_DAY[lang][offset] ?? RELATIVE_DAY[lang][0];
 }
 
 export function slotLabel(lang: Lang, slot: Slot): string {

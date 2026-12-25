@@ -167,11 +167,14 @@ async function loadMetrics() {
     ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
     ['Need a human', m.needsOps, `${m.optOuts} opted out`],
   ];
+  // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
   $('metrics').replaceChildren(
-    ...cells.map(([k, v, s], i) =>
-      el('div', { class: `metric${i === 6 && m.needsOps > 0 ? ' alert' : ''}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s })]),
-    ),
+    ...cells.map(([k, v, s], i) => {
+      const tone = i === 6 ? (m.needsOps > 0 ? ' alert' : ' calm') : '';
+      return el('div', { class: `plate${tone}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s })]);
+    }),
   );
+  document.title = m.needsOps > 0 ? `(${m.needsOps}) NDR desk` : 'NDR desk';
 }
 
 // ------------------------------------------------------------------ list
@@ -199,7 +202,7 @@ async function loadList() {
         [
           el('div', { class: 'row-top' }, [el('span', { class: 'row-name', text: `${c.customer_name}, ${c.brand}` }), el('span', { class: 'small muted', text: timeAgo(c.updated_at) })]),
           el('div', { class: 'row-meta' }, [
-            el('span', { class: 'data', text: c.awb }),
+            el('span', { class: 'awb', text: c.awb }),
             el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
             el('span', { class: 'tag', text: LANGS[c.language] ?? c.language }),
             c.needs_ops ? el('span', { class: 'tag tag-tape', text: 'Needs a human' }) : null,
@@ -272,7 +275,7 @@ async function loadDetail() {
         el('div', {}, [
           el('h2', { text: `${c.customer_name}, ${c.brand}` }),
           el('div', { class: 'd-facts' }, [
-            el('span', { class: 'data', text: c.awb }),
+            el('span', { class: 'awb', text: c.awb }),
             el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
             el('span', { text: c.city }),
             el('span', { text: LANGS[c.language] ?? c.language }),

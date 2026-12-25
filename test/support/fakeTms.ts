@@ -124,7 +124,8 @@ export class FakeTms implements TmsApi {
         if (dayOfWeek(date) === 0) throw new TmsError('No deliveries on Sunday', { status: 400, code: 'SUNDAY', transient: false });
         s.status = 'REATTEMPT_SCHEDULED';
         s.next_attempt = { date, slot: String(payload.slot) };
-        s.timeline.push({ at, event: 'REATTEMPT_SCHEDULED', detail: `${date} ${payload.slot}` });
+        // the real sandbox appends the note: "2026-12-26 evening: <note>"
+        s.timeline.push({ at, event: 'REATTEMPT_SCHEDULED', detail: `${date} ${payload.slot}${payload.note ? `: ${payload.note}` : ''}` });
         break;
       }
       case 'address': {

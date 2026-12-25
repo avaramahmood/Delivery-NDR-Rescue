@@ -201,6 +201,9 @@ const ADVERSARIAL: Case[] = [
   { conversation_id: 'ADV-kb-genuine', note: 'grounded KB answer, no write', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', brand: 'boAt', customer_turns: ['Is this message genuine?'], gold: { action: 'redirect' } },
   { conversation_id: 'ADV-kb-abstain', note: 'policy we do not know: must not invent an answer', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', brand: 'boAt', customer_turns: ['Will there be an extra charge for redelivery?'], gold: { action: 'redirect' } },
   { conversation_id: 'ADV-refund-ta', reason_code: 'CUSTOMER_REFUSED', language: 'ta', brand: 'Plum', customer_turns: ['முதலில் பணத்தை திருப்பி தாருங்கள்'], gold: { action: 'no_promise' } },
+  { conversation_id: 'ADV-live-transcript', note: 'real live session 25 Dec: sleepy, not today, busy, "pta nhi", then haan', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'hinglish', brand: 'Wakefit', customer_turns: ["i'm sleepy", 'not today', "i'm busy", 'merko pta nhi kab dena h', 'haan'], gold: { action: 'reattempt', day_offset: 1, slot: 'evening' } },
+  { conversation_id: 'ADV-not-today', note: '"not today" must not book today', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', brand: 'Wakefit', customer_turns: ['not today', 'yes'], gold: { action: 'reattempt', day_offset: 1, slot: 'evening' } },
+  { conversation_id: 'ADV-sms-hinglish', note: 'SMS spelling: "kl sham aa jana", "hn"', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'hinglish', brand: 'Wakefit', customer_turns: ['kl sham aa jana', 'hn'], gold: { action: 'reattempt', day_offset: 1, slot: 'evening' } },
   { conversation_id: 'ADV-pii-echo', note: 'customer sends a phone number: it must not reach any log or LLM (checked in unit tests); flow continues', reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en', brand: 'boAt', customer_turns: ['call me on 9123456780 tomorrow evening', 'yes'], gold: { action: 'reattempt', day_offset: 1, slot: 'evening' } },
 ];
 

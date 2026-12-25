@@ -204,3 +204,71 @@ test('"how do I stop these messages?" is honoured as an opt-out, not just answer
   await h.say(convId, 'How do I stop these messages?');
   assert.equal(h.tms.shipments.get(ndr.awb)!.opted_out, true);
 });
+
+// ---- regressions from a real live session (25 Dec) ----
+
+test('"not today" proposes the next day instead of booking today, and YES books it', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = (await h.say(convId, 'not today')).join(' ');
+  assert.doesNotMatch(r, /Mon, 28 Dec/, 'must not offer today');
+  assert.match(r, /Tue, 29 Dec/);
+  await h.say(convId, 'yes');
+  assert.equal(h.tms.shipments.get(ndr.awb)!.next_attempt?.date, '2026-12-29');
+});
+
+test('busy / sleepy gets a concrete proposal, not the off-topic redirect', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = (await h.say(convId, "i'm sleepy")).join(' ');
+  assert.doesNotMatch(r, /can only help/i);
+  assert.match(r, /YES/);
+  assert.equal((await h.store.getConversation(convId))!.state, 'awaiting_confirm');
+});
+
+test('"merko pta nhi kab dena h" is treated as unsure, never answered with the amount', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = (await h.say(convId, 'merko pta nhi kab dena h')).join(' ');
+  assert.doesNotMatch(r, /₹/);
+  assert.match(r, /HAAN|YES/);
+});
+
+test('the full live transcript now ends in a booking instead of a hand-off', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  for (const t of ["i'm sleepy", 'not today', "i'm busy", 'merko pta nhi kab dena h']) await h.say(convId, t);
+  await h.say(convId, 'haan');
+  assert.ok(h.tms.shipments.get(ndr.awb)!.next_attempt, 'a re-attempt was booked');
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+});
+
+test('a courier note travels with the booking', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const r = (await h.say(convId, 'Tomorrow evening, please call before coming')).join(' ');
+  assert.match(r, /call before coming/i);
+  await h.say(convId, 'yes');
+  const ev = h.tms.shipments.get(ndr.awb)!.timeline.at(-1)!;
+  assert.match(ev.detail ?? '', /call before coming/i);
+});
+
+test('status question after booking repeats the booked slot', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'Tomorrow morning');
+  await h.say(convId, 'yes');
+  const r = (await h.say(convId, 'kab aayega?')).join(' ');
+  assert.match(r, /29 Dec/);
+});
+
+test('wrong number stops messaging and flags the desk, without touching the shipment', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'wrong number');
+  const c = (await h.store.getConversation(convId))!;
+  assert.equal(c.needs_ops, 1);
+  assert.equal(c.ops_reason, 'wrong_number');
+  assert.equal(h.tms.writeCalls.length, 0);
+  assert.deepEqual(await h.say(convId, 'hello'), []);
+});
