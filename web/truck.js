@@ -100,6 +100,16 @@ function bake(group, keep = []) {
   }
 }
 
+// the parcel's hop, 0..1: [start, end, bounce height, forward tilt, sideways sway, distance covered by the end]
+const HOPS = [[0, 0.4, 0.95, -0.34, 0.1, 0.7], [0.4, 0.66, 0.42, 0.2, -0.12, 0.89], [0.66, 0.83, 0.16, -0.08, 0.06, 0.97], [0.83, 0.93, 0.05, 0.03, -0.02, 1]];
+function hop(s) {
+  let go = 0, up = 0, tilt = 0, sway = 0, fall = s >= 0.4 ? 1 : s / 0.4, at = 0;
+  for (const [a, b, high, tip, lean, reach] of HOPS) { if (s >= b) { go = at = reach; continue; } if (s > a) { const k = (s - a) / (b - a), arc = 4 * k * (1 - k); go = at + (reach - at) * k; up = high * arc; tilt = tip * Math.sin(k * Math.PI); sway = lean * Math.sin(k * Math.PI); } break; }
+  // cardboard gives a little on each landing, less every time
+  const squash = [[0.4, 0.15], [0.66, 0.08], [0.83, 0.035]].reduce((m, [at, k]) => m + k * Math.exp(-(((s - at) / 0.024) ** 2)), 0);
+  return { go, up, tilt, sway, fall, squash };
+}
+
 export async function createTruck(host, { lite = false, still = false } = {}) {
   await Promise.all(['800 40px "Hanken Grotesk"', '600 40px Hind', '600 40px "Hind Madurai"'].map((f) => document.fonts.load(f, 'Aकந').catch(() => null)));
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -236,7 +246,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     { cam: [-1.2, 2.2, 18.5], look: [0.75, 1.5, 0.2], turn: -2.5, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 0, skin: 'ok' },
     { cam: [-0.4, 1.9, 13.8], look: [0, 1.5, 0], turn: -1.85, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 15, skin: 'ok' },
   ];
-  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0; const look = new THREE.Vector3();
+  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0, out = 0, lastT = 0; const look = new THREE.Vector3();
 
   function size() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
@@ -245,7 +255,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     camera.updateProjectionMatrix();
   }
   function draw(now) {
-    const t = now / 1000; p = still ? target : lerp(p, target, 0.09); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
+    const t = now / 1000, dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t; p = still ? target : lerp(p, target, 0.09); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
     const i = Math.min(K.length - 2, Math.floor(p)), u = clamp(p - i), f = ease(u), a = K[i], b = K[i + 1], L = (k) => lerp(a[k], b[k], f), V = (k) => a[k].map((v, n) => lerp(v, b[k][n], f));
     const flash = Math.max(0, 1 - (t - flashAt) / 0.9), blink = flash > 0 ? (Math.sin(flash * 19) > 0 ? 1 : 0) : 0, night = L('night');
     const c = V('cam'); camera.position.set(c[0] + px * 0.9, c[1] - py * 0.4, c[2]); look.set(...V('look')); camera.lookAt(look);
@@ -258,9 +268,19 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     under.material.opacity = lerp(0.38, 0.95, night) + blink * 0.3;
     { const r = hinge.rotation.x, ay = Y0 + H - 0.95, by = hinge.position.y - 0.8 * Math.cos(r), bz = hinge.position.z - 0.8 * Math.sin(r), dy = by - ay, dz = bz - back + 0.06, n = Math.hypot(dy, dz); for (const m of struts) { m.visible = gate > 0.15; m.position.set(m.userData.s * 0.99, ay + dy / 2, back - 0.06 + dz / 2); m.scale.y = n; m.rotation.x = Math.atan2(dz, dy); } }
     tail.emissiveIntensity = 1.6 + night * 2.4 + blink * 5; tailGlow.intensity = (0.35 + blink * 6) * (1 - gate); beam.emissiveIntensity = 2 + blink * 6; head.intensity = (i === 3 ? 18 : 0) + blink * 40;
-    const q = V('par'), th = lerp(a.ins, b.ins, f) * turn, arc = Math.sin(u * Math.PI) * (i === 0 ? 0.25 : i === 2 ? 0.45 : 0);
-    parcel.position.set(q[0] * Math.cos(th) + q[2] * Math.sin(th) + truck.position.x, q[1] + arc + (L('chip') > 0.4 && !still ? Math.sin(t * 1.3) * 0.05 : 0), q[2] * Math.cos(th) - q[0] * Math.sin(th) + truck.position.z); parcel.rotation.y = L('spin') + turn * lerp(a.ins, b.ins, f); parcel.visible = !(i === 2 && u > 0.62) && i < 3 && !(i === 0 && u < 0.12);
-    const skin = looks[(f < 0.5 ? a : b).skin]; if (pmat.map !== skin) { pmat.map = skin; }
+    // once the door is open the parcel hops out on its own clock: a flight, three shrinking bounces, then rest
+    out = still ? +(p > 0.66) : clamp(out + (p > 0.66 ? dt / 1.55 : -dt / 0.5));
+    const q = V('par'), ride = (v, th) => [v[0] * Math.cos(th) + v[2] * Math.sin(th) + truck.position.x, v[1], v[2] * Math.cos(th) - v[0] * Math.sin(th) + truck.position.z];
+    let pos = ride(q, lerp(a.ins, b.ins, f) * turn), yaw = L('spin') + turn * lerp(a.ins, b.ins, f), tilt = 0, sway = 0, squash = 0;
+    if (i === 0 || (i === 1 && out < 1)) {
+      const from = ride(K[0].par, turn), to = i === 0 ? K[1].par : pos, h = hop(out);
+      pos = [lerp(from[0], to[0], h.go), lerp(from[1], to[1], h.fall) + h.up, lerp(from[2], to[2], h.go)];
+      yaw = lerp(turn, i === 0 ? K[1].spin : yaw, h.go); tilt = h.tilt; sway = h.sway; squash = h.squash;
+    }
+    const drift = L('chip') > 0.4 && !still ? Math.sin(t * 1.3) * 0.05 : 0, rise = i === 2 ? Math.sin(u * Math.PI) * 0.45 : 0;
+    parcel.position.set(pos[0], pos[1] + rise + drift - 0.43 * squash, pos[2]); parcel.rotation.set(tilt, yaw, sway); parcel.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
+    parcel.visible = !(i === 2 && u > 0.62) && i < 3 && !(i === 0 && u < 0.12);
+    const skin = looks[i === 0 ? (out > 0.36 ? 'fail' : 'plain') : (f < 0.5 ? a : b).skin]; if (pmat.map !== skin) { pmat.map = skin; }
     chips.forEach((m, n) => { const o = clamp(L('chip') * 1.7 - 0.35 - n * 0.12), [ox, oy] = m.userData.at; m.visible = o > 0.01; m.material.opacity = o; m.position.set(parcel.position.x + ox * (0.7 + o * 0.3), parcel.position.y + oy + (still ? 0 : Math.sin(t * 1.2 + n * 1.7) * 0.035), parcel.position.z + 0.6); m.quaternion.copy(camera.quaternion); m.scale.setScalar(0.9 + o * 0.1); });
     renderer.render(scene, camera);
   }
