@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dellivery NDR Rescue</title></head>
+<body style="font-family:system-ui;margin:40px">
+<h1>Dellivery NDR Rescue</h1>
+<p>Ops console and customer chat are being deployed. Backend health: <span id="h">checking…</span></p>
+<script>fetch('/healthz').then(r=>r.json()).then(j=>{document.getElementById('h').textContent=j.ok?'up':'down'}).catch(()=>{document.getElementById('h').textContent='unreachable'})</script>
+</body>
+</html>
