@@ -1,227 +1,167 @@
-// The painted truck: procedural geometry and canvas-painted panels, no downloaded models.
+// The delivery truck: smooth procedural bodywork in a photo studio, no downloaded models.
 // landing.js loads this lazily, then drives it with setProgress(0..4), one unit per story section.
 import * as THREE from '/vendor/three.module.min.js';
 
-const C = { teal: '#0b5d5e', teal2: '#0f7b7a', gold: '#f5b700', pink: '#d6246e', green: '#2e9e4f', red: '#e0442b', ink: '#2a1b3d', cream: '#fff6df' };
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const SANS = '"Hanken Grotesk", Hind, "Hind Madurai", sans-serif';
 
-// ------------------------------------------------------------------ painted textures
 function canvas(w, h, draw) {
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-function flower(g, x, y, r, petal, core) {
-  g.fillStyle = petal;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.42, r * 0.24, a, 0, Math.PI * 2); g.fill();
-  }
-  g.fillStyle = core; g.beginPath(); g.arc(x, y, r * 0.3, 0, Math.PI * 2); g.fill();
-}
-function frame(g, w, h, bands) {
-  let i = 0;
-  for (const [color, t] of bands) { g.strokeStyle = color; g.lineWidth = t; g.strokeRect(i + t / 2, i + t / 2, w - 2 * i - t, h - 2 * i - t); i += t; }
-  return i;
-}
-function zigzag(g, x, y, w, step, h, colors) {
-  for (let i = 0; i * step < w; i++) { g.fillStyle = colors[i % colors.length]; g.beginPath(); g.moveTo(x + i * step, y); g.lineTo(x + (i + 1) * step, y); g.lineTo(x + (i + 0.5) * step, y + h); g.fill(); }
-}
-function lettering(g, text, x, y, size, fill, shadow, max) {
-  g.font = `400 ${size}px Bungee, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = shadow; g.fillText(text, x + size * 0.07, y + size * 0.07, max);
-  g.fillStyle = fill; g.fillText(text, x, y, max);
-}
-const FESTIVE = [C.pink, C.teal2, C.green, C.red];
-
-const tailgateArt = () => canvas(1280, 640, (g, w, h) => {
-  g.fillStyle = C.gold; g.fillRect(0, 0, w, h);
-  frame(g, w, h, [[C.ink, 10], [C.pink, 26], [C.cream, 8], [C.teal, 18]]);
-  zigzag(g, 62, 62, w - 124, 44, 30, FESTIVE);
-  for (const x of [150, w - 150]) { flower(g, x, 320, 74, C.pink, C.cream); flower(g, x, 320, 36, C.teal, C.gold); flower(g, x, 200, 28, C.red, C.cream); flower(g, x, 440, 28, C.green, C.cream); }
-  lettering(g, 'HORN OK', w / 2, 210, 142, C.ink, C.pink, 760);
-  lettering(g, 'PLEASE', w / 2, 352, 128, C.teal, C.ink, 700);
-  g.fillStyle = C.ink; g.beginPath(); g.roundRect(w / 2 - 330, 448, 660, 82, 14); g.fill();
-  lettering(g, 'REPLY STOP, WE STOP', w / 2, 491, 46, C.gold, '#0000', 600);
+const decal = (text, size, color = '#fff', w = 1024, h = 256, spacing = '-6px') => canvas(w, h, (g) => { g.font = `800 ${size}px ${SANS}`; g.letterSpacing = spacing; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, w / 2, h / 2 + size * 0.04); });
+const boxArt = (label, color) => canvas(512, 512, (g, w, h) => {
+  g.fillStyle = '#f3f2ef'; g.fillRect(0, 0, w, h); g.fillStyle = '#0b0b0c'; g.fillRect(0, h * 0.43, w, 62);
+  g.font = `800 34px ${SANS}`; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText('dellivery', 40, h * 0.43 + 32);
+  g.fillStyle = '#0b0b0c'; for (let i = 0; i < 22; i++) g.fillRect(300 + i * 7.6, 360, (i * 7) % 5 + 1.4, 74); g.font = `600 26px ${SANS}`; g.fillText('COD ₹999', 40, 398);
+  if (label) { g.fillStyle = color; g.beginPath(); g.roundRect(36, 56, 440, 104, 52); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 50px ${SANS}`; g.fillText(label, 256, 111); }
 });
-const sideArt = () => canvas(2048, 768, (g, w, h) => {
-  g.fillStyle = C.teal; g.fillRect(0, 0, w, h);
-  frame(g, w, h, [[C.ink, 10], [C.gold, 22], [C.pink, 12]]);
-  const n = 5, pw = (w - 120) / n;
-  for (let i = 0; i < n; i++) {
-    const x = 60 + i * pw, cx = x + pw / 2, col = [C.pink, C.gold, C.red, C.gold, C.pink][i];
-    g.fillStyle = [C.gold, C.pink, C.cream, C.pink, C.gold][i]; g.beginPath(); g.roundRect(x + 14, 78, pw - 28, h - 156, 26); g.fill();
-    g.fillStyle = C.teal; g.beginPath(); g.moveTo(cx, 120); g.lineTo(x + pw - 46, h / 2); g.lineTo(cx, h - 120); g.lineTo(x + 46, h / 2); g.fill();
-    flower(g, cx, h / 2, 96, col, C.cream); flower(g, cx, h / 2, 46, C.ink, C.gold);
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) flower(g, cx + dx * (pw / 2 - 58), h / 2 + dy * (h / 2 - 130), 26, C.green, C.gold);
-  }
-  zigzag(g, 48, 46, w - 96, 40, 26, FESTIVE);
-});
-const crownArt = () => canvas(1280, 256, (g, w, h) => {
-  g.fillStyle = C.pink; g.fillRect(0, 0, w, h); frame(g, w, h, [[C.ink, 8], [C.gold, 18]]);
-  lettering(g, 'DELLIVERY', w / 2, h / 2 + 6, 150, C.gold, C.ink, 860);
-  flower(g, 130, h / 2, 70, C.gold, C.teal); flower(g, w - 130, h / 2, 70, C.gold, C.teal);
-});
-const boxArt = (stamp) => canvas(512, 512, (g, w, h) => {
-  g.fillStyle = '#c98f55'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#0000000a'; for (let i = 0; i < 60; i++) g.fillRect(0, i * 9, w, 3);
-  g.fillStyle = C.gold; g.fillRect(w / 2 - 44, 0, 88, h);
-  g.fillStyle = C.cream; g.fillRect(56, 270, 220, 160); g.fillStyle = C.ink; for (let i = 0; i < 24; i++) g.fillRect(74 + i * 7.6, 292, (i * 7) % 5 + 1.5, 62);
-  g.font = '600 26px Hind, sans-serif'; g.fillText('COD ₹999', 76, 396);
-  if (stamp) { g.save(); g.translate(330, 150); g.rotate(-0.22); g.strokeStyle = g.fillStyle = stamp[1]; g.lineWidth = 10; g.strokeRect(-140, -52, 280, 104); g.font = '400 50px Bungee'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(stamp[0], 0, 4, 256); g.restore(); }
-});
-const chipArt = (text, bg, fg) => canvas(512, 256, (g, w, h) => {
-  g.fillStyle = bg; g.beginPath(); g.roundRect(14, 14, w - 28, h - 74, 54); g.fill(); g.beginPath(); g.moveTo(96, h - 70); g.lineTo(70, h - 14); g.lineTo(176, h - 70); g.fill();
-  g.fillStyle = fg; g.font = '700 82px Hind, "Hind Madurai", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, 106, w - 90);
-});
-const stoneArt = () => canvas(256, 384, (g, w, h) => {
-  g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, w, h); g.fillStyle = C.gold; g.fillRect(0, 0, w, 130);
-  g.fillStyle = C.ink; g.textAlign = 'center'; g.font = '700 54px Hind'; g.fillText('घर', w / 2, 86); g.font = '700 46px Hind'; g.fillText('HOME', w / 2, 212); g.font = '400 66px Bungee'; g.fillText('2 KM', w / 2, 300);
+const chipArt = (text, dark) => canvas(640, 220, (g, w, h) => {
+  g.font = `600 74px ${SANS}`; const tw = Math.min(w - 40, g.measureText(text).width + 120), x = (w - tw) / 2;
+  g.fillStyle = dark ? '#0b0b0c' : '#ffffff'; g.beginPath(); g.roundRect(x, 34, tw, 148, [64, 64, dark ? 14 : 64, dark ? 64 : 14]); g.fill();
+  g.fillStyle = dark ? '#fff' : '#0b0b0c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, 112);
 });
 
-// ------------------------------------------------------------------ scene
+function roundRect(w, h, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+}
+const slab = (w, h, d, r = 0.05, bevel = 0.02) => { const g = new THREE.ExtrudeGeometry(roundRect(w - bevel * 2, h - bevel * 2, r), { depth: d - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 10 }); g.translate(0, 0, -(d - bevel * 2) / 2); return g; };
+
 export async function createTruck(host, { lite = false, still = false } = {}) {
-  await Promise.all(['400 40px Bungee', '700 40px Hind', '700 40px "Hind Madurai"'].map((f) => document.fonts.load(f, 'Aஅघ').catch(() => null)));
-  const renderer = new THREE.WebGLRenderer({ antialias: !lite, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.4 : 2));
+  await Promise.all(['800 40px "Hanken Grotesk"', '600 40px Hind', '600 40px "Hind Madurai"'].map((f) => document.fonts.load(f, 'Aकந').catch(() => null)));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
-  renderer.shadowMap.enabled = !lite;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.setAttribute('aria-hidden', 'true');
-  host.append(renderer.domElement);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.setAttribute('aria-hidden', 'true'); host.append(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog('#3a2350', 14, 46);
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, 0.1, 90);
 
-  scene.add(new THREE.HemisphereLight('#ffd9a0', '#2b2148', 1.5));
-  const sun = new THREE.DirectionalLight('#ffe2b0', 3.1);
-  sun.position.set(5, 8, 9); sun.castShadow = !lite;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 6; sun.shadow.bias = -0.0006;
-  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -5, near: 1, far: 30 });
-  scene.add(sun);
-  const rim = new THREE.DirectionalLight('#ff5fa2', 1.7); rim.position.set(-7, 4, -5); scene.add(rim);
-  const mood = new THREE.PointLight(C.red, 0, 7, 1.6); scene.add(mood);
+  // a studio of softboxes, baked once into reflections: this is what makes the paint read as paint
+  const studio = new THREE.Scene(), glowBox = (w, h, x, y, z, k, c = '#fff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); studio.add(m); };
+  studio.background = new THREE.Color('#33353b');
+  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(studio, 0.035).texture; pm.dispose();
 
-  const paint = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.05, clearcoat: lite ? 0 : 0.7, clearcoatRoughness: 0.25, ...o });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#d9dde4', roughness: 0.22, metalness: 0.85 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#1d1526', roughness: 0.85 });
-  const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent?.add(m); return m; };
-  const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
+  const key = new THREE.DirectionalLight('#fff', 2.2); key.position.set(4.5, 10, 6); key.castShadow = true;
+  key.shadow.mapSize.setScalar(lite ? 1024 : 2048); key.shadow.radius = 9; key.shadow.blurSamples = 16; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+  Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 28 }); scene.add(key);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.34 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  // soft contact shadow, so the truck sits on the floor from every angle
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 10.6), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvas(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 20, 128, 128, 126); r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.6, 'rgba(0,0,0,.26)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }) })); blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.006, -0.9);
 
-  // road, verge and sun
-  const ground = mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ color: '#4b2f55', roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; scene.add(ground);
-  const road = mesh(new THREE.PlaneGeometry(6.4, 160), new THREE.MeshStandardMaterial({ color: '#2b2138', roughness: 0.95 })); road.rotation.x = -Math.PI / 2; scene.add(road);
-  const dashes = new THREE.Group(); scene.add(dashes);
-  for (let i = -20; i < 12; i++) { const d = mesh(new THREE.PlaneGeometry(0.14, 1.5), new THREE.MeshBasicMaterial({ color: '#f3d98a' }), 2.35, 0.01, i * 3.4, dashes); d.rotation.x = -Math.PI / 2; d.castShadow = false; }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshBasicMaterial({ color: '#ffb52e', fog: false })); disc.position.set(3, 4.6, -52); scene.add(disc);
-  const glow = canvas(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 30, 128, 128, 128); r.addColorStop(0, '#ff9a5ccc'); r.addColorStop(0.55, '#ff5f7a44'); r.addColorStop(1, '#ff5f7a00'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, fog: false })); halo.position.set(3, 4.6, -53); scene.add(halo);
-  const stone = box(0.62, 0.95, 0.24, new THREE.MeshStandardMaterial({ map: stoneArt(), roughness: 0.9 }), 3.9, 0.47, -2.6, scene); stone.rotation.y = -0.3;
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#1b1d21', roughness: 0.36, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.75, metalness: 0.2 });
+  const rubber = new THREE.MeshStandardMaterial({ color: '#0c0c0d', roughness: 0.92 });
+  const alloy = new THREE.MeshStandardMaterial({ color: '#b9bcc4', roughness: 0.28, metalness: 0.95 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: '#050608', roughness: 0.04, metalness: 0.6, clearcoat: 1, envMapIntensity: 1.6 });
+  const inside = new THREE.MeshStandardMaterial({ color: '#f2f3f5', roughness: 0.6, emissive: '#fff', emissiveIntensity: 0.22, side: THREE.DoubleSide });
+  const tail = new THREE.MeshStandardMaterial({ color: '#ff2a1f', emissive: '#ff1d12', emissiveIntensity: 2 });
+  const beam = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#f4f8ff', emissiveIntensity: 2.4 });
+  const add = (geo, mat, x, y, z, parent, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = shadow; parent.add(m); return m; };
+  const flat = (tex, w, h, x, y, z, ry, parent, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, ...o })); m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m; };
 
-  // truck
-  const truck = new THREE.Group(); scene.add(truck);
-  const body = new THREE.Group(); body.position.y = 1.02; truck.add(body);
-  const W = 2.5, H = 1.95, Z = 4.7, side = sideArt();
-  box(W + 0.1, 0.18, Z + 0.1, paint({ color: C.pink }), 0, 0, 0, body);
-  box(W - 0.1, 0.05, Z - 0.1, new THREE.MeshStandardMaterial({ color: '#8a5a34', roughness: 0.9 }), 0, 0.12, 0, body);
-  for (const s of [-1, 1]) {
-    box(0.09, H, Z, [paint({ map: side }), paint({ map: side }), paint({ color: C.gold }), dark, paint({ color: C.gold }), paint({ color: C.gold })], s * (W / 2), 0.1 + H / 2, 0, body);
-    for (let i = 0; i < 6; i++) box(0.12, H + 0.1, 0.1, paint({ color: C.gold }), s * (W / 2 + 0.03), 0.1 + H / 2, -Z / 2 + 0.05 + (i * (Z - 0.1)) / 5, body);
+  // ------------------------------------------------------------------ bodywork
+  const truck = new THREE.Group(); scene.add(truck); truck.add(blob);
+  const body = new THREE.Group(); truck.add(body);
+  const W = 2.3, H = 2.15, Z = 4.9, Y0 = 0.95, Y = Y0 + H / 2, back = Z / 2;
+  const ring = roundRect(W - 0.06, H - 0.06, 0.2); const hole = new THREE.Path(roundRect(W - 0.24, H - 0.26, 0.1).getPoints(8)); ring.holes.push(hole);
+  const shell = new THREE.ExtrudeGeometry(ring, { depth: Z - 0.06, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 5, curveSegments: 14 }); shell.translate(0, 0, -Z / 2 + 0.03);
+  add(shell, paint, 0, Y, 0, body); add(slab(W - 0.1, H - 0.1, 0.06, 0.16), paint, 0, Y, -back + 0.04, body);
+  add(new THREE.BoxGeometry(W - 0.25, 0.02, Z - 0.1), inside, 0, Y0 + 0.14, 0, body, true); add(new THREE.PlaneGeometry(W - 0.32, H - 0.34), inside, 0, Y, -back + 0.12, body, false);
+  for (const s of [-1, 1]) { const p = add(new THREE.PlaneGeometry(Z - 0.2, H - 0.34), inside, s * (W / 2 - 0.17), Y, 0, body, false); p.rotation.y = -s * Math.PI / 2; }
+  add(new THREE.PlaneGeometry(W - 0.34, Z - 0.2), inside, 0, Y0 + H - 0.18, 0, body, false).rotation.x = Math.PI / 2;
+  const strip = add(new THREE.BoxGeometry(0.05, 0.02, Z - 0.6), beam, 0, Y0 + H - 0.2, 0, body, false);
+  const bay = new THREE.PointLight('#fff', 0, 6, 1.4); bay.position.set(0, Y0 + H - 0.4, 0.9); body.add(bay);
+  add(slab(W - 0.16, 0.2, Z + 1.5, 0.06), trim, 0, Y0 - 0.12, -0.75, body);
+  for (const s of [-1, 1]) flat(decal('dellivery', 236, '#ffffff'), 3.1, 0.775, s * (W / 2 + 0.004), Y + 0.12, 0.15, s * Math.PI / 2, body);
+
+  const hinge = new THREE.Group(); hinge.position.set(0, Y0 + H - 0.04, back + 0.03); body.add(hinge);
+  add(slab(W - 0.04, H - 0.06, 0.07, 0.18), paint, 0, -(H - 0.06) / 2, 0, hinge);
+  flat(decal('dellivery', 210, '#ffffff'), 1.7, 0.425, 0, -0.72, 0.04, 0, hinge);
+  add(slab(W - 0.3, 0.045, 0.03, 0.015, 0.006), tail, 0, -1.5, 0.045, hinge, false);
+  const plateTex = canvas(512, 128, (g, w, h) => { g.fillStyle = '#ffb000'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 18); g.fill(); g.fillStyle = '#0b0b0c'; g.font = `700 74px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HR 26 NDR 01', w / 2, h / 2 + 4); });
+  flat(plateTex, 0.62, 0.155, 0, -1.8, 0.042, 0, hinge);
+  add(slab(W - 0.1, 0.16, 0.16, 0.05), trim, 0, Y0 - 0.12, back + 0.02, body);
+  const tailGlow = new THREE.PointLight('#ff2a1a', 1, 4, 1.6); tailGlow.position.set(0, 1.3, back + 0.7); body.add(tailGlow);
+
+  // cab: one continuous side profile, extruded across the width
+  const prof = new THREE.Shape(); prof.moveTo(0, 0); prof.lineTo(1.72, 0); prof.quadraticCurveTo(2.0, 0.02, 2.0, 0.34); prof.lineTo(1.98, 0.86); prof.quadraticCurveTo(1.95, 1.02, 1.86, 1.2); prof.lineTo(1.42, 1.98); prof.quadraticCurveTo(1.26, 2.26, 0.92, 2.3); prof.lineTo(0, 2.36); prof.closePath();
+  const cg = new THREE.ExtrudeGeometry(prof, { depth: W - 0.26, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 7, curveSegments: 18 }); cg.rotateY(Math.PI / 2); cg.translate(-(W - 0.26) / 2, 0, 0);
+  const cab = new THREE.Group(); cab.position.set(0, 0.56, -back - 0.1); body.add(cab); add(cg, paint, 0, 0, 0, cab);
+  const visor = new THREE.Shape(); visor.moveTo(1.99, 1.1); visor.lineTo(1.5, 1.98); visor.lineTo(1.4, 1.94); visor.lineTo(1.86, 1.08); visor.closePath();
+  const vg = new THREE.ExtrudeGeometry(visor, { depth: W - 0.34, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3 }); vg.rotateY(Math.PI / 2); vg.translate(-(W - 0.34) / 2, 0, 0); add(vg, glass, 0, 0.02, -0.035, cab);
+  const win = new THREE.Shape(); win.moveTo(0.42, 1.16); win.lineTo(1.66, 1.16); win.lineTo(1.3, 1.86); win.quadraticCurveTo(1.22, 1.98, 1.06, 1.98); win.lineTo(0.54, 1.98); win.quadraticCurveTo(0.42, 1.98, 0.42, 1.86); win.closePath();
+  for (const s of [-1, 1]) { const g = new THREE.ShapeGeometry(win, 12); const m = new THREE.Mesh(g, glass.clone()); m.material.side = THREE.DoubleSide; m.rotation.y = Math.PI / 2; m.position.x = s * (W / 2 - 0.044); cab.add(m); add(slab(0.05, 0.3, 0.16, 0.02, 0.01), trim, s * (W / 2 + 0.03), 1.45, -1.62, cab); add(slab(0.5, 0.055, 0.04, 0.02, 0.008), beam, s * 0.72, 0.62, -2.075, cab, false); }
+  add(slab(W - 0.7, 0.018, 0.03, 0.006, 0.004), beam, 0, 0.62, -2.075, cab, false);
+  flat(decal('dellivery', 200, '#fff'), 0.9, 0.225, 0, 0.9, -2.085, Math.PI, cab);
+  const head = new THREE.SpotLight('#eef4ff', 0, 14, 0.5, 0.9, 1.2); head.position.set(0, 1.1, -back - 2.1); head.target.position.set(0, 0, -back - 9); body.add(head, head.target);
+
+  const wheels = [], tyre = new THREE.TorusGeometry(0.36, 0.145, lite ? 12 : 18, lite ? 32 : 52), wall = new THREE.CylinderGeometry(0.4, 0.4, 0.25, 40), face = new THREE.CylinderGeometry(0.285, 0.3, 0.02, 40);
+  for (const z of [-3.35, 1.45]) for (const s of [-1, 1]) {
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.045, 8, 32, Math.PI * 0.72).rotateZ(Math.PI * 0.14), trim); arch.position.set(s * 1.1, 0.5, z); arch.rotation.y = Math.PI / 2; body.add(arch);
+    const w = new THREE.Group(); w.position.set(s * 1.0, 0.505, z); const t = add(tyre, rubber, 0, 0, 0, w); t.rotation.y = Math.PI / 2; const c = add(wall, rubber, 0, 0, 0, w); c.rotation.z = Math.PI / 2; const f = add(face, alloy, s * 0.135, 0, 0, w); f.rotation.z = Math.PI / 2;
+    for (let i = 0; i < 6; i++) { const k = add(new THREE.BoxGeometry(0.012, 0.2, 0.035), trim, s * 0.148, Math.cos(i * 1.047) * 0.15, Math.sin(i * 1.047) * 0.15, w, false); k.rotation.x = i * 1.047; }
+    truck.add(w); wheels.push(w);
   }
-  box(W, H, 0.09, paint({ color: C.teal2 }), 0, 0.1 + H / 2, -Z / 2, body);
-  const crown = box(W + 0.3, 0.52, 0.14, [paint({ color: C.gold }), paint({ color: C.gold }), paint({ color: C.gold }), paint({ color: C.gold }), paint({ map: crownArt() }), paint({ color: C.pink })], 0, H + 0.36, Z / 2, body);
-  for (let i = 0; i < 9; i++) mesh(new THREE.ConeGeometry(0.07, 0.2, 6), paint({ color: FESTIVE[i % 4] }), -1.2 + i * 0.3, H + 0.72, Z / 2, body);
-  const hinge = new THREE.Group(); hinge.position.set(0, 0.1, Z / 2 + 0.02); body.add(hinge);
-  const gate = box(W, 1.34, 0.09, [paint({ color: C.gold }), paint({ color: C.gold }), paint({ color: C.gold }), paint({ color: C.gold }), paint({ map: tailgateArt() }), paint({ color: C.teal })], 0, 0.67, 0, hinge);
-  for (const x of [-0.8, 0, 0.8]) mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 16), chrome, x, 1.34, 0.07, hinge);
 
-  // tassels, bumper, lights, mudflaps
-  const tassels = [];
-  for (let i = 0; i < 7; i++) { const t = new THREE.Group(); t.position.set(-1.14 + i * 0.38, -0.1, Z / 2 + 0.1); mesh(new THREE.ConeGeometry(0.05, 0.34, 6), paint({ color: FESTIVE[i % 4] }), 0, -0.2, 0, t); mesh(new THREE.SphereGeometry(0.045, 8, 8), paint({ color: C.gold }), 0, -0.02, 0, t); body.add(t); tassels.push(t); }
-  box(W + 0.2, 0.16, 0.16, chrome, 0, -0.42, Z / 2 + 0.05, body);
-  const lampMat = new THREE.MeshStandardMaterial({ color: '#ff3b2f', emissive: '#ff2a1a', emissiveIntensity: 1.3 });
-  const lamps = [-1.08, 1.08].map((x) => { mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 20), lampMat, x, -0.24, Z / 2 + 0.1, body).rotation.x = Math.PI / 2; const l = new THREE.PointLight('#ff3b2f', 1.2, 3); l.position.set(x, 0.8, Z / 2 + 0.6); truck.add(l); return l; });
+  // cargo and the parcel the story follows
+  const cardboard = new THREE.MeshStandardMaterial({ map: boxArt(), roughness: 0.7 });
+  for (const [x, y, z, s] of [[-0.62, 0.36, 0.7, 0.72], [0.6, 0.31, 0.5, 0.62], [-0.6, 1.0, 0.65, 0.56], [0.1, 0.3, -0.5, 0.6], [0.62, 0.9, 0.45, 0.5]]) { const b = add(slab(s, s, s, 0.03, 0.012), cardboard, x, Y0 + 0.15 + y, z, body); b.geometry.computeBoundingBox(); boxUV(b.geometry, s); }
+  const looks = { plain: cardboard.map, fail: boxArt('No one home', '#d92d20'), ok: boxArt('Booked', '#0a8f4e') };
+  const parcel = new THREE.Group(); scene.add(parcel); const pmat = new THREE.MeshStandardMaterial({ map: looks.plain, roughness: 0.62 }); const pbox = add(slab(0.92, 0.92, 0.92, 0.035, 0.014), pmat, 0, 0, 0, parcel); boxUV(pbox.geometry, 0.92);
+  const chips = [['कल शाम?', 0], ['kal aa jao', 1], ['நாளை மாலை', 1], ['Tomorrow, 6 pm', 0]].map(([t, d], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.454), new THREE.MeshBasicMaterial({ map: chipArt(t, d), transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); m.userData.at = [[-0.98, 0.8], [0.98, 0.98], [-1.0, 0.02], [1.02, 0.1]][i]; m.renderOrder = 5; scene.add(m); return m; });
 
-  // cab
-  const cab = new THREE.Group(); cab.position.set(0, 0.9, -Z / 2 - 0.95); truck.add(cab);
-  box(2.36, 1.1, 1.5, paint({ color: C.red }), 0, 0.42, 0, cab); box(2.26, 0.86, 1.3, paint({ color: C.gold }), 0, 1.38, 0.06, cab);
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#16323c', roughness: 0.08, metalness: 0.4, clearcoat: 1 });
-  for (const s of [-1, 1]) { box(0.04, 0.54, 0.8, glass, s * 1.14, 1.4, 0.0, cab); box(0.06, 0.3, 1.52, paint({ color: C.gold }), s * 1.18, 0.5, 0, cab); box(0.2, 0.3, 0.05, chrome, s * 1.3, 1.5, -0.52, cab); }
-  box(2.0, 0.56, 0.04, glass, 0, 1.4, -0.6, cab); box(2.5, 0.36, 1.1, paint({ color: C.pink }), 0, 1.98, 0.1, cab);
-
-  const wheels = [];
-  const tyre = new THREE.CylinderGeometry(0.52, 0.52, 0.36, lite ? 18 : 30), hub = new THREE.CylinderGeometry(0.24, 0.24, 0.38, 14);
-  for (const z of [-3.2, 0.85, 1.95]) for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * 1.08, 0.52, z); const a = mesh(tyre, dark, 0, 0, 0, w), b = mesh(hub, paint({ color: C.gold }), 0, 0, 0, w); a.rotation.z = b.rotation.z = Math.PI / 2; for (let i = 0; i < 4; i++) { const n = mesh(new THREE.SphereGeometry(0.035, 6, 6), chrome, s * 0.2, Math.sin(i * 1.57) * 0.13, Math.cos(i * 1.57) * 0.13, w); n.castShadow = false; } truck.add(w); wheels.push(w); }
-
-  // cargo and the hero parcel
-  const plain = new THREE.MeshStandardMaterial({ map: boxArt(), roughness: 0.85 });
-  for (const [x, y, z, s] of [[-0.75, 0.5, 1.1, 0.72], [0.72, 0.46, 0.9, 0.64], [-0.1, 0.44, 0.0, 0.6], [-0.72, 1.14, 1.0, 0.56], [0.7, 1.02, 0.8, 0.48]]) { const b = box(s, s, s, plain, x, y, z, body); b.rotation.y = x * 0.3; }
-  const looks = { plain: plain.map, fail: boxArt(['NO ONE HOME', C.red]), ok: boxArt(['RESCUED', C.green]) };
-  const parcel = new THREE.Group(); scene.add(parcel);
-  const parcelMat = new THREE.MeshStandardMaterial({ map: looks.plain, roughness: 0.8 });
-  const parcelBox = box(0.86, 0.86, 0.86, parcelMat, 0, 0, 0, parcel);
-
-  const chips = [['कल शाम?', C.gold, C.ink], ['Kal aa jao', C.pink, '#fff'], ['நாளை மாலை', C.teal2, '#fff'], ['Tomorrow, 6 pm', C.cream, C.ink]].map(([t, b, f], i) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: chipArt(t, b, f), transparent: true, opacity: 0, depthWrite: false, fog: false })); m.userData.at = [[-0.92, 0.98], [0.98, 1.06], [-1.0, 0.3], [1.04, 0.22]][i]; scene.add(m); return m;
-  });
+  // extruded boxes get flat 0..1 mapping on every face
+  function boxUV(g, s) { const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); const u = az >= ax && az >= ay ? p.getX(i) * Math.sign(n.getZ(i)) : ax >= ay ? -p.getZ(i) * Math.sign(n.getX(i)) : p.getX(i), v = ay > ax && ay > az ? p.getZ(i) : p.getY(i); uv.setXY(i, u / s + 0.5, v / s + 0.5); } uv.needsUpdate = true; }
 
   // ------------------------------------------------------------------ story keyframes, one per section
   const K = [
-    { cam: [2.6, 2.2, 9.6], look: [0, 1.55, 0.6], turn: -0.52, gate: 0, par: [0.25, 1.62, 1.75], spin: 0, chip: 0, mood: 0, tz: 0, look2: 'plain' },
-    { cam: [1.6, 1.15, 8.6], look: [0.1, 0.95, 2.6], turn: -0.2, gate: 1, par: [0.35, 0.46, 4.7], spin: 0.55, chip: 0, mood: 9, tz: 0, look2: 'fail' },
-    { cam: [0.4, 2.0, 10.2], look: [0, 1.95, 3.4], turn: 0.12, gate: 1, par: [0.1, 1.75, 4.5], spin: 3.6, chip: 1, mood: 3, tz: 0, look2: 'fail' },
-    { cam: [-2.6, 2.4, 11.2], look: [-0.35, 1.6, 0.8], turn: 0.3, gate: 0.02, par: [0.1, 1.62, 1.8], spin: 6.28, chip: 0, mood: 5, tz: 0, look2: 'ok' },
-    { cam: [0.6, 2.1, 10.5], look: [0.3, 2.3, -4], turn: 0, gate: 0, par: [0.1, 1.62, 1.8], spin: 6.28, chip: 0, mood: 0, tz: -17, look2: 'ok' },
+    { cam: [5.8, 2.4, 16.2], look: [0, 1.6, -0.3], turn: -0.62, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 0, chip: 0, night: 0, go: 0, skin: 'plain' },
+    { cam: [1.6, 1.7, 13], look: [0, 1.45, 1.6], turn: -0.12, gate: 1, par: [0.15, 0.47, 4.5], ins: 0, spin: 0.5, chip: 0, night: 1, go: 0, skin: 'fail' },
+    { cam: [0.2, 2.2, 14], look: [0, 1.85, 2.4], turn: 0.1, gate: 1, par: [0, 1.75, 4.3], ins: 0, spin: 3.6, chip: 1, night: 0, go: 0, skin: 'fail' },
+    { cam: [-1.2, 2.2, 18.5], look: [0.75, 1.5, 0.2], turn: -2.5, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 0, skin: 'ok' },
+    { cam: [-0.4, 1.9, 13.8], look: [0, 1.5, 0], turn: -1.85, gate: 0, par: [0.1, 1.5, 1.4], ins: 1, spin: 6.28, chip: 0, night: 0, go: 15, skin: 'ok' },
   ];
-  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, honkAt = -9, raf = 0, visible = true, spinWheel = 0, lastTz = 0;
-  const cam = new THREE.Vector3(), look = new THREE.Vector3();
-  const red = new THREE.Color(C.red), green = new THREE.Color(C.green), gold = new THREE.Color(C.gold);
+  let target = 0, p = 0, mx = 0, my = 0, px = 0, py = 0, flashAt = -9, visible = true, raf = 0, rolled = 0, lastGo = 0; const look = new THREE.Vector3();
 
   function size() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 60 : w < 900 ? 46 : 34;
-    // the story text sits left on wide screens and below on phones: slide the view so the truck stays clear of it
-    if (w >= 900) camera.setViewOffset(w, h, -w * 0.21, 0, w, h); else camera.setViewOffset(w, h, 0, h * 0.23, w, h);
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 50 : w < 900 ? 38 : 28;
+    if (w >= 900) camera.setViewOffset(w, h, -w * 0.22, 0, w, h); else camera.setViewOffset(w, h, 0, h * 0.25, w, h);
     camera.updateProjectionMatrix();
   }
   function draw(now) {
-    const t = now / 1000;
-    p = still ? target : lerp(p, target, 0.085); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
-    const i = Math.min(K.length - 2, Math.floor(p)), f = ease(clamp(p - i)), a = K[i], b = K[i + 1], L = (k) => lerp(a[k], b[k], f), V = (k) => a[k].map((v, n) => lerp(v, b[k][n], f));
-    const honk = Math.max(0, 1 - (t - honkAt) / 0.7), idle = still ? 0 : Math.sin(t * 9) * 0.004;
-    cam.set(...V('cam')); cam.x += px * 0.7; cam.y += -py * 0.35; look.set(...V('look')); camera.position.copy(cam); camera.lookAt(look);
-    truck.rotation.y = L('turn') + px * 0.06; truck.position.z = L('tz'); body.position.y = 1.02 + idle + Math.sin(honk * 22) * honk * 0.035; cab.rotation.x = Math.sin(honk * 20) * honk * 0.012;
-    spinWheel += (lastTz - truck.position.z) * 1.9; lastTz = truck.position.z; for (const w of wheels) w.rotation.x = -spinWheel;
-    hinge.rotation.x = L('gate') * 1.95; tassels.forEach((s, n) => { s.rotation.x = still ? 0 : Math.sin(t * 2.1 + n) * 0.09 + honk * 0.4; s.rotation.z = Math.sin(t * 1.6 + n * 0.8) * 0.06; });
-    // the parcel arcs between truck and door; inside the truck it rides along
-    const q = V('par'), inside = lerp(i === 0 || i === 3 ? 1 : 0, i === 2 || i === 3 ? 1 : 0, f) * truck.rotation.y; { const [x, , z] = q; q[0] = x * Math.cos(inside) + z * Math.sin(inside); q[2] = z * Math.cos(inside) - x * Math.sin(inside); } const arc = Math.sin(clamp(p - i) * Math.PI); const lift = i === 0 ? 0.9 : i === 2 ? 1.1 : 0;
-    parcel.position.set(q[0], q[1] + arc * lift + (L('chip') > 0.4 && !still ? Math.sin(t * 1.4) * 0.07 : 0), q[2] + truck.position.z); parcel.rotation.y = L('spin') + truck.rotation.y; parcelBox.rotation.x = arc * lift * 0.5;
-    const skin = looks[(f < 0.5 ? a : b).look2]; if (parcelMat.map !== skin) { parcelMat.map = skin; parcelMat.needsUpdate = true; }
-    mood.intensity = L('mood'); mood.color.copy(p < 1.5 ? red : p < 2.5 ? gold : green); mood.position.set(parcel.position.x + 0.6, parcel.position.y + 0.9, parcel.position.z + 1.1);
-    chips.forEach((m, n) => { const o = clamp(L('chip') * 1.6 - n * 0.14), [ox, oy] = m.userData.at; m.material.opacity = o; m.visible = o > 0.01; m.position.set(parcel.position.x + ox * (0.6 + o * 0.4), parcel.position.y + oy + (still ? 0 : Math.sin(t * 1.3 + n * 1.7) * 0.05), parcel.position.z + 0.55); m.quaternion.copy(camera.quaternion); m.scale.setScalar(0.42 + o * 0.14); });
-    lampMat.emissiveIntensity = 1.3 + honk * 7; for (const l of lamps) l.intensity = 1.2 + honk * 14;
+    const t = now / 1000; p = still ? target : lerp(p, target, 0.09); px = lerp(px, mx, 0.05); py = lerp(py, my, 0.05);
+    const i = Math.min(K.length - 2, Math.floor(p)), u = clamp(p - i), f = ease(u), a = K[i], b = K[i + 1], L = (k) => lerp(a[k], b[k], f), V = (k) => a[k].map((v, n) => lerp(v, b[k][n], f));
+    const flash = Math.max(0, 1 - (t - flashAt) / 0.9), blink = flash > 0 ? (Math.sin(flash * 19) > 0 ? 1 : 0) : 0, night = L('night');
+    const c = V('cam'); camera.position.set(c[0] + px * 0.9, c[1] - py * 0.4, c[2]); look.set(...V('look')); camera.lookAt(look);
+    const turn = L('turn') + px * 0.05, go = i === 3 ? 15 * f * f : L('go'); truck.rotation.y = turn; truck.position.set(-Math.sin(turn) * go, 0, -Math.cos(turn) * go);
+    rolled += (go - lastGo) / 0.5; lastGo = go; for (const w of wheels) w.rotation.x = -rolled;
+    const gate = L('gate'); hinge.rotation.x = -gate * 1.78; bay.intensity = gate * (3 + night * 9); inside.emissiveIntensity = 0.12 + gate * 0.3; strip.visible = gate > 0.02;
+    // lights go down when the delivery fails, and come back when the customer answers
+    key.intensity = lerp(2.2, 0.35, night); scene.environmentIntensity = lerp(1, 0.32, night); floor.material.opacity = lerp(0.34, 0.6, night); renderer.toneMappingExposure = lerp(1.05, 1, night);
+    tail.emissiveIntensity = 1.6 + night * 2.4 + blink * 5; tailGlow.intensity = (0.5 + blink * 8) * (1 - gate); beam.emissiveIntensity = 2 + blink * 6; head.intensity = (i === 3 ? 18 : 0) + blink * 40;
+    const q = V('par'), th = lerp(a.ins, b.ins, f) * turn, arc = Math.sin(u * Math.PI) * (i === 0 ? 0.25 : i === 2 ? 0.45 : 0);
+    parcel.position.set(q[0] * Math.cos(th) + q[2] * Math.sin(th) + truck.position.x, q[1] + arc + (L('chip') > 0.4 && !still ? Math.sin(t * 1.3) * 0.05 : 0), q[2] * Math.cos(th) - q[0] * Math.sin(th) + truck.position.z); parcel.rotation.y = L('spin') + turn * lerp(a.ins, b.ins, f); parcel.visible = !(i === 2 && u > 0.62) && i < 3 && !(i === 0 && u < 0.12);
+    const skin = looks[(f < 0.5 ? a : b).skin]; if (pmat.map !== skin) { pmat.map = skin; pmat.needsUpdate = true; }
+    chips.forEach((m, n) => { const o = clamp(L('chip') * 1.7 - 0.35 - n * 0.12), [ox, oy] = m.userData.at; m.visible = o > 0.01; m.material.opacity = o; m.position.set(parcel.position.x + ox * (0.7 + o * 0.3), parcel.position.y + oy + (still ? 0 : Math.sin(t * 1.2 + n * 1.7) * 0.035), parcel.position.z + 0.6); m.quaternion.copy(camera.quaternion); m.scale.setScalar(0.9 + o * 0.1); });
     renderer.render(scene, camera);
   }
   const loop = (now) => { raf = requestAnimationFrame(loop); if (visible && !document.hidden) draw(now); };
-
   const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
-  const over = (e) => { const r = host.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(pt, camera); return ray.intersectObject(truck, true).length > 0; };
   new ResizeObserver(() => { size(); if (still) draw(0); }).observe(host);
   size(); draw(performance.now()); if (!still) raf = requestAnimationFrame(loop);
-
   return {
     setProgress(v) { target = clamp(v, 0, K.length - 1); if (still) draw(0); },
     pointer(x, y) { mx = x; my = y; },
-    hit: over,
-    honk() { honkAt = performance.now() / 1000; if (still) draw(performance.now()); },
+    hit(e) { const r = host.getBoundingClientRect(); pt.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(pt, camera); return ray.intersectObject(truck, true).some((h) => h.object !== blob); },
+    honk() { flashAt = performance.now() / 1000; if (still) draw(performance.now()); },
     setVisible(v) { visible = v; },
     destroy() { cancelAnimationFrame(raf); renderer.dispose(); renderer.domElement.remove(); },
   };

@@ -1,4 +1,4 @@
-// Landing page behaviour: scroll story, language demo, lost-reply demo, honk, demo chat form.
+// Landing page behaviour: scroll story, language demo, lost-reply demo, light flash, demo chat form.
 // The 3D truck is loaded after the page is readable; everything here works without it.
 import { api, REASONS, LANGS, el } from '/common.js';
 
@@ -23,6 +23,7 @@ function onScroll() {
   const mid = y + h / 2, c = scenes.map((s, i) => s.offsetTop + (i === scenes.length - 1 ? h / 2 : s.offsetHeight / 2));
   let p = 0; for (let i = 0; i < c.length - 1; i++) if (mid >= c[i]) p = i + Math.min(1, (mid - c[i]) / (c[i + 1] - c[i]));
   truck?.setProgress(p);
+  document.body.classList.toggle('night', p > 0.5 && p < 1.5); // the lights go down for the failed delivery
   const now = scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }
@@ -38,22 +39,20 @@ async function load3d() {
     truck = await createTruck(stage, { lite: innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4, still: calm });
     stage.classList.add('on'); onScroll();
     if (matchMedia('(hover: hover)').matches) addEventListener('pointermove', (e) => { truck.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); }, { passive: true });
-    document.addEventListener('click', (e) => { if (!e.target.closest('a,button,select,input,form,.card,.talk,.proof,.fact') && truck.hit(e)) honk(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('a,button,select,input,form,.talk,.proof,.desk') && truck.hit(e)) honk(); });
   } catch { stage.classList.add('none'); } // the flat drawing stays
 }
 ('requestIdleCallback' in window ? requestIdleCallback : setTimeout)(load3d, { timeout: 900 });
 
-// Horn OK Please: two reeds, only ever after a click
+// click the truck: lights flash twice with a soft two-note chirp, like unlocking a car
 let audio;
 function honk() {
   truck?.honk();
   try {
-    audio ??= new AudioContext(); const t = audio.currentTime, out = audio.createGain(); out.connect(audio.destination);
-    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.11, t + 0.02); out.gain.setValueAtTime(0.11, t + 0.34); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
-    for (const f of [311, 392]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(out); o.start(t); o.stop(t + 0.55); }
+    audio ??= new AudioContext(); const t = audio.currentTime;
+    [[880, 0], [1175, 0.11]].forEach(([f, d]) => { const o = audio.createOscillator(), g = audio.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.06, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.13); o.connect(g).connect(audio.destination); o.start(t + d); o.stop(t + d + 0.15); });
   } catch { /* silent is fine */ }
 }
-$('#honk').addEventListener('click', honk);
 
 // ------------------------------------------------------------------ language demo: the agent's real wording
 const TALK = {
