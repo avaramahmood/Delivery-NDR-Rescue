@@ -1,0 +1,52 @@
+# Handoff plan
+
+What stays with Dellivery, what becomes product, and how to run it.
+
+## Reusable core vs. customer-specific glue
+
+| Layer | Reusable core (product) | Dellivery-specific glue |
+|---|---|---|
+| TMS access | Retry/backoff client, per-key limiter, pagination iterator, schema validation, idempotent write executor with ledger and read-back | Endpoint paths and payload shapes (`client.ts` `WRITE_PATHS`, `schemas.ts` TMS section), `writeApplied()` read-back rules, the "no reattempt after RTO" guard |
+| Conversation engine | State machine (collect, confirm, commit, reminder, hand-off, takeover), per-conversation locking, safety-first routing, abstention ladder (KB, then LLM, then human) | The five reason codes and their openings; re-attempt rules (today to +3, no Sundays); COD to prepaid |
+| Language | Script and Hinglish detection, digit normalisation, template renderer with tone | The template text itself, Indian date and slot vocabulary, pincode format |
+| Understanding | Rules-first NLU pattern with LLM fallback; KB with hybrid retrieval and abstention | Patterns tuned on Dellivery's 300 samples; `config/policies.json` content |
+| Safety | PII masking for prompts and logs, promise guard, opt-out ledger | Which promises are forbidden (refund, discount, free delivery); opt-out scope (`shipment` in sandbox, `phone` in production) |
+| Ops console | Live list, conversation view, takeover, timeline, RBAC, metrics framework | Metric definitions (rescued = re-attempt + address + prepaid), brand list, the ops contact number |
+| Eval | Replay harness, adversarial suite runner, chaos mode, cost accounting | Gold labels and the 300 sample conversations |
+| Config | Brand registry (tone, allowed actions, languages) | `config/brands.json` values |
+
+Rule of thumb for the next customer: anything in `config/`, the TMS section of `schemas.ts`, `WRITE_PATHS`, and the template text gets rewritten; everything else is configured.
+
+## Runbook
+
+| Situation | What to do |
+|---|---|
+| Health panel shows many 429s | Another client shares the TMS key, or more than one instance is running. Lower `TMS_RATE_LIMIT_PER_MIN` or confirm a single instance |
+| "waiting for confirmation" count grows in the health panel | TMS writes are timing out. They retry each tick (read-back first). If they stay, check TMS status with Karan; conversations sit in "Updating TMS" and the customer has been told |
+| A customer complains about a wrong booking | Open the shipment in the console, Timeline tab: the confirmation message the customer replied "yes" to, the write key, and whether it was confirmed by response or read-back. An admin can override with "Override an existing booking" |
+| Need-a-human count spikes | Filter "Only chats that need a human"; the reason is shown on each conversation |
+| LLM provider down | Nothing to do: rules handle ≈99% of messages; unclear ones go to the desk. Check `LLM_PROVIDERS` order if it persists |
+| Rotate secrets | Change in Render env (and `.env` locally); `SESSION_SECRET` rotation signs everyone out |
+
+## Week 1 of a real rollout: what to measure
+
+1. **Guardrail counters must stay at zero**: duplicate `REATTEMPT_SCHEDULED` per NDR in the TMS timeline, messages after STOP, promise-guard blocks on bot messages. Any non-zero value stops the rollout.
+2. **Contact latency** (failed attempt to first message): p50 and p95. Target p95 < 30 min. Tells us whether the poller and webhook keep up.
+3. **Reply rate by language and reason**: where the opening message isn't landing (e.g. Tamil "not reachable").
+4. **Confirmation-to-correction rate**: how often a customer says "no" to our read-back. A rising rate means the NLU is misreading a new phrasing; pull those transcripts into the eval set.
+5. **Hand-off rate and reason**: no reply vs. unclear vs. abuse. Unclear above ~5% means the rules need new patterns.
+6. **Re-attempt success** for slots we booked, joined from the TMS delivery feed against the write ledger: the number Ritu's 70% target is about.
+7. **Desk time per conversation** for handed-off chats, and takeover frequency: is the desk being helped or interrupted?
+8. **Cost per rescue**, including the WhatsApp per-conversation fee once on the real channel (LLM spend is ≈₹0).
+
+Every miss gets added to `scripts/eval.ts` as a case before the fix, so the harness grows from real traffic.
+
+## Explaining a wrong reschedule to the ops head (how the system answers it)
+
+The console's Timeline tab for that shipment shows, in order: the slot the bot read back in the customer's language, the customer's "yes", the write with its idempotency key, and how it was confirmed. That separates the three possible causes:
+
+- **The customer confirmed the wrong slot** (e.g. said "kal" late at night meaning the next morning): the read-back is there, and the fix is a clearer read-back (the date is always shown with weekday and date, never only "tomorrow").
+- **We misunderstood and the customer said yes anyway**: an NLU gap. It goes into the eval set with the correct gold, the rule gets fixed, the harness re-runs across all 300 samples.
+- **A duplicate or late write**: the ledger shows one key per intent and the TMS timeline shows how many `REATTEMPT_SCHEDULED` events landed. The design makes a second, different booking impossible without an admin override.
+
+Then: rebook through the console (same idempotent path), and report the guardrail counters for the week.

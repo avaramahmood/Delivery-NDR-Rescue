@@ -73,12 +73,12 @@ export function createApp(d: AppDeps) {
 
   // ---------------------------------------------------------------- simple per-IP abuse limiter for public endpoints
   const hits = new Map<string, { n: number; reset: number }>();
-  app.use(['/api/chat', '/api/eval', '/api/ops/login'], (req: Request, res: Response, next: NextFunction) => {
+  app.use(['/api/chat', '/api/eval', '/api/ops/login', '/api/demo'], (req: Request, res: Response, next: NextFunction) => {
     const key = `${req.ip}:${req.baseUrl}`;
     const now = Date.now();
     const h = hits.get(key);
     if (!h || h.reset < now) hits.set(key, { n: 1, reset: now + 60_000 });
-    else if (++h.n > (req.baseUrl === '/api/ops/login' ? 20 : 600)) {
+    else if (++h.n > (req.baseUrl === '/api/ops/login' || req.baseUrl === '/api/demo' ? 20 : 600)) {
       res.status(429).json({ error: 'too many requests' });
       return;
     }
@@ -304,6 +304,22 @@ export function createApp(d: AppDeps) {
       }
       const body = SandboxNdrBody.parse(req.body);
       const ndr = await d.opsTms.createSandboxNdr(body);
+      const r = await d.agent.startFromNdr(ndr, d.opsTms.apiKey, 'demo', req.traceId);
+      res.json({ conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map((text) => ({ text })) });
+    }),
+  );
+
+  // Public "try it as a customer": creates a sandbox NDR on our own tenant and opens a chat.
+  // Rate-limited per IP; sandbox only. Lets anyone with the live link see the agent work.
+  app.post(
+    '/api/demo/start',
+    asyncH(async (req, res) => {
+      if (!d.opsTms?.createSandboxNdr) {
+        res.status(503).json({ error: 'demo unavailable: TMS_API_KEY not configured' });
+        return;
+      }
+      const body = SandboxNdrBody.omit({ customer_name: true }).extend({ customer_name: z.string().min(1).max(60).optional() }).parse(req.body);
+      const ndr = await d.opsTms.createSandboxNdr({ ...body, customer_name: body.customer_name ?? 'Guest' });
       const r = await d.agent.startFromNdr(ndr, d.opsTms.apiKey, 'demo', req.traceId);
       res.json({ conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map((text) => ({ text })) });
     }),

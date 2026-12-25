@@ -1,0 +1,141 @@
+# Architecture
+
+## System diagram
+
+```mermaid
+flowchart LR
+  subgraph TMS["Dellivery TMS (sandbox)"]
+    NDR[/"GET /v1/ndr (paginated)"/]
+    WH(["ndr.created webhook"])
+    SHIP[/"GET /v1/shipments/:awb"/]
+    PIN[/"GET /v1/pincodes/:pin"/]
+    W[/"POST reattempt | address | payment-mode | rto | opt-out<br/>Idempotency-Key"/]
+  end
+
+  subgraph Backend["Render (Virginia) — single Node 24 process"]
+    POLL["Poller<br/>cursor + wrap, dedupe by ndr_id"]
+    AG["Agent engine<br/>state machine per conversation"]
+    NLU["Rules NLU<br/>en / hi / hinglish / ta"]
+    KB["Policy KB<br/>BM25 + trigram, abstains"]
+    LLM["LLM fallback<br/>Groq → OpenRouter, masked"]
+    WR["WriteExecutor<br/>key per intent, ledger, read-back"]
+    CL["TMS client<br/>retry, backoff, 28/min/key, schemas"]
+    API["HTTP: /api/eval, /api/chat, /api/ops, /api/cron/tick"]
+    OBS["Observability<br/>trace ids, redacted logs, TMS window"]
+  end
+
+  DB[("Turso (libSQL, us-east-1)<br/>conversations, messages, events,<br/>writes ledger, opt_outs")]
+  WEB["Vercel: landing, customer chat, ops console<br/>/api/* rewritten to Render"]
+  CRON(["cron-job.org every 10 min"])
+  GROQ(["Groq / OpenRouter"])
+
+  NDR --> CL --> POLL --> AG
+  WH --> API --> POLL
+  WEB <--> API
+  API --> AG
+  AG --> NLU
+  AG --> KB
+  AG -. "≈1% of messages" .-> LLM -.-> GROQ
+  AG --> WR --> CL --> W
+  CL --> SHIP
+  CL --> PIN
+  AG <--> DB
+  WR <--> DB
+  CRON --> API
+  API --> OBS
+```
+
+**Request path for one customer message**: `POST /api/chat/:id/messages` (or the eval hook) → per-conversation lock → store the message → detect language → rules NLU → engine route (safety, then confirm, then collect, then KB, then LLM, then abstain) → on "yes", `WriteExecutor.execute` → TMS → write ledger + timeline events → reply returned only after the write is settled.
+
+## Components
+
+| Component | File | Responsibility |
+|---|---|---|
+| Config | `src/config.ts` | zod-validated env; production refuses to boot without a libsql URL and secrets |
+| Schemas | `src/schemas.ts` | Every boundary: TMS reads (loose), TMS writes (strict), LLM output, HTTP bodies, brand config |
+| TMS client | `src/tms/client.ts`, `rateLimiter.ts` | Backoff with jitter on 5xx/network, Retry-After on 429, per-key limiter, pagination, schema check on every response |
+| Write executor | `src/tms/writer.ts` | The only path that changes the TMS. Key = sha256(awb, ndr_id, action, canonical payload). Ledger row per write. On a lost response: read the shipment back. Guards: no second booking per NDR, nothing after RTO |
+| Agent engine | `src/agent/engine.ts` | Conversation state machine, confirmation before every write, reminders, hand-off, takeover, ops actions |
+| NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
+| Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
+| Policy KB | `src/agent/kb.ts`, `config/policies.json` | Grounded answers only; hybrid lexical + character retrieval; abstains below threshold or margin |
+| LLM fallback | `src/agent/llm.ts` | Intent labels only, never customer-facing text, never TMS actions |
+| Safety | `src/safety/pii.ts`, `guard.ts` | PII masking for prompts and logs; promise guard |
+| Poller | `src/poller.ts` | Ingest once per NDR, contact fresh ones first (6-hour window) |
+| Server | `src/server.ts` | Routes, RBAC, rate limits, error mapping, background tick |
+| Metrics, observability | `src/metrics.ts`, `src/obs.ts` | Pilot metrics; trace ids; TMS latency, retries and errors |
+| UI | `web/` | Static HTML + vanilla JS; same files served by Vercel and by Express as a fallback |
+
+## Conversation state machine
+
+```
+queued ──contact──▶ awaiting_reply ◀──────────────┐
+                        │  slot / address / prepaid / refuse
+                        ▼                         │ "no", or new info
+                  awaiting_confirm ───────────────┘
+                        │ "yes"
+                        ▼
+                  WriteExecutor ──ok──▶ resolved
+                        │ unconfirmed (TMS down)
+                        ▼
+                    resolving ──background retry ok──▶ resolved
+
+any state ── STOP ──▶ opted_out (TMS opt-out; never messaged again)
+any state ── abuse ──▶ closed (polite, ops contact, no write)
+waiting ── 1 reminder, then silence ──▶ handed_off (needs_ops)
+unclear twice / pincode rejected 3x ──▶ handed_off
+ops takeover: mode = human, bot silent, desk messages and acts through the same writer
+```
+
+## Data model (Turso / libSQL)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `conversations` | `id`, `tenant_id`, `awb`, `ndr_id`, `reason_code`, `language`, `state`, `mode`, `pending` (JSON), `outcome`, `outcome_detail` (JSON), `needs_ops`, `ops_reason`, `reminder_count`, timestamps (`contacted_at`, `first_reply_at`, `resolved_at`, `last_agent_at`, `last_customer_at`), `llm_calls`, `llm_cost_inr` | `ndr` JSON has the phone masked; only `phone_masked` and `phone_hash` are stored. `tenant_key` is kept server-side to write back with the right TMS key and is never returned by the API |
+| `messages` | `id`, `conversation_id`, `sender` (agent / customer / ops / system), `text` | The transcript |
+| `events` | `id`, `conversation_id`, `awb`, `type`, `actor`, `detail` JSON, `trace_id` | The per-shipment timeline: NDR received, contacted, confirmed, write sent / ok / unconfirmed / verified / blocked, takeover, reminders, safety events, KB and LLM decisions |
+| `writes` | `key` (Idempotency-Key, PK), `awb`, `ndr_id`, `action`, `payload`, `status` (pending / succeeded / rejected / unconfirmed), `attempts`, `verified_by` (response / readback) | The write ledger: what makes double booking impossible from our side |
+| `opt_outs` | `scope_key` (`awb:<tenant>:<awb>` and `phone:<hash>`) | Checked before any first contact |
+| `kv` | `k`, `v` | Poll cursor |
+
+## Key trade-offs
+
+| Decision | Chosen | Alternative | Why |
+|---|---|---|---|
+| Understanding messages | Rules first, LLM fallback for ≈1% | LLM for every message | Addresses never leave the server (legal); deterministic dates; 300/300 on the samples; ₹0.03 for 323 conversations; works when the free LLM tier is down |
+| Replies | Fixed templates in 4 languages | LLM-generated replies | No invented promises or dates; native script; zero latency and cost. Cost: less conversational variety |
+| Idempotency key | Derived from the intent (awb + ndr + action + payload) | Random UUID per request | Any retry of the same intent, from any code path (bot, ops, background), dedupes at the TMS. A changed slot is a new intent, and the business guard blocks a second booking |
+| Lost write responses | Read the shipment back | Retry blindly | Retrying is safe with the key, but read-back gives a confirmed answer to the customer within the same request |
+| Hosting | One instance (Render) + Turso | Serverless functions | The rate limiter and per-conversation locks are in memory. One process makes "30 req/min per key" exact. Scaling out would need the limiter in Redis |
+| Region | Virginia, next to Turso | Singapore, nearer to customers | ~15 DB queries per message: 5 ms vs ~230 ms each. TMS calls are few |
+| Retrieval | BM25 + char-trigram, local | Embedding vector search | No PII leaves for embeddings, works offline, handles Hinglish spelling drift; 5 policy entries don't need dense retrieval |
+| Opt-out scope | Per shipment (configurable to per phone) | Per phone | The sandbox gives every NDR the same phone number; per phone would silence unrelated tests. Production should use `phone` |
+| Contact window | NDRs < 6 h old get messaged | Message every open NDR | The brief targets contact within 30 minutes; stale NDRs go to the desk |
+
+## Silent failure modes (one per component)
+
+The failure that would *not* raise an error, how we would notice, and what guards it.
+
+| Component | Primary silent failure | Guard / detection |
+|---|---|---|
+| TMS client | TMS response shape drifts (e.g. `next_page` renamed) and pagination silently stops early | zod schema on every response → `SCHEMA_MISMATCH` error, visible in the health panel |
+| Rate limiter | A second instance doubles the real request rate | Single-instance deployment; default 28/min under the TMS's 30; 429s counted in the health panel |
+| Write executor | TMS forgets an idempotency key (TTL) and a late retry double-books | Background retry reads the shipment back first and never re-sends if the write landed; one-booking-per-NDR guard |
+| Engine | A conversation stuck waiting forever | Reminder sweep: one reminder, then hand-off with `needs_ops`; every waiting state is covered |
+| NLU | A new phrasing understood as the wrong intent (e.g. "bus stop" as STOP) | Confirmation before every write; adversarial suite; eval on 300 samples on every change |
+| Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |
+| Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
+| LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
+| PII masking | A new PII shape passes unmasked | Every 3+ digit run masked; address-like messages never sent to the LLM |
+| Poller | Cursor stuck on a failing page | Logged; the next tick retries; the webhook still brings new NDRs |
+| Metrics | Eval traffic mixed into pilot numbers | Source filter on every metric (`eval`, `demo`, `poller`, `webhook`) |
+| Store | Production on an ephemeral disk loses the ledger | Config refuses to start in production without a `libsql://` URL |
+| Cron / hosting | Instance asleep, reminders late | 10-minute external cron; `uptimeSec` on `/healthz` |
+
+## Security and access
+
+- Ops console roles: **viewer** (read and metrics), **agent** (take over, message, record outcomes, create test NDRs), **admin** (also override an existing booking, trigger a poll). HMAC-signed bearer tokens, 12-hour expiry; an empty password disables that role.
+- The customer chat URL is a capability (unguessable UUID); it never exposes the phone number, the TMS key or the address.
+- Per-IP rate limits on public endpoints (chat and eval: 600/min, login and demo start: 20/min).
+- The webhook payload is never trusted: the NDR is re-read from the TMS.
+- Secrets only in env; a pre-commit hook blocks key-shaped strings.

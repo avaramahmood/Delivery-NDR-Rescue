@@ -1,0 +1,542 @@
+// Ops console: live list, conversation view, human takeover, outcome actions, timeline, TMS record, metrics.
+import { api, el, toast, REASONS, LANGS, renderTrack, timeAgo, clock } from '/common.js';
+
+const STATE_LABEL = {
+  queued: 'Not contacted yet',
+  awaiting_reply: 'Waiting for customer',
+  awaiting_confirm: 'Waiting for confirmation',
+  resolving: 'Updating TMS',
+  resolved: 'Resolved',
+  handed_off: 'With the desk',
+  closed: 'Closed politely',
+  opted_out: 'Opted out',
+};
+const OUTCOME_LABEL = {
+  reattempt: 'Re-attempt booked',
+  address_update: 'Address updated',
+  prepaid: 'Switched to prepaid',
+  rto: 'Return confirmed',
+  opt_out: 'Opted out',
+  close_politely: 'Closed politely',
+  no_reply: 'No reply',
+  handed_off: 'Handed to desk',
+};
+const OPS_REASON = {
+  no_reply: 'No reply after the reminder.',
+  stalled: 'The customer stopped replying mid-conversation.',
+  abusive: 'The customer was abusive; the bot closed politely. Review before any follow-up.',
+  unclear_messages: "The bot couldn't understand the customer twice and asked for a person.",
+  change_after_resolution: 'The customer wants to change an outcome that is already booked.',
+  pincode_unresolved: 'Three pincodes were rejected. The address needs a human.',
+  blocked_already_scheduled: 'A different re-attempt is already booked for this NDR.',
+  blocked_rto_confirmed: 'The return was already confirmed.',
+};
+const EVENT_LABEL = {
+  NDR_RECEIVED: 'NDR received from TMS',
+  CUSTOMER_CONTACTED: 'Customer contacted',
+  CONTACT_SUPPRESSED_OPTED_OUT: 'Contact skipped: customer opted out',
+  CUSTOMER_CONFIRMED: 'Customer confirmed',
+  OUTCOME_RECORDED: 'Outcome recorded',
+  TMS_WRITE_REQUESTED: 'TMS write sent',
+  TMS_WRITE_OK: 'TMS write confirmed',
+  TMS_WRITE_DEDUPED: 'Duplicate write skipped',
+  TMS_WRITE_UNCONFIRMED: 'TMS response lost',
+  TMS_WRITE_VERIFIED: 'Write verified by reading the shipment back',
+  TMS_WRITE_REJECTED: 'TMS rejected the write',
+  TMS_WRITE_BLOCKED: 'Write blocked by a safety rule',
+  OPTED_OUT: 'Customer opted out (STOP)',
+  CLOSED_POLITELY: 'Closed politely',
+  SAFETY_NO_PROMISE: 'Declined a discount or refund request',
+  SAFETY_BLOCKED_OPS_MESSAGE: 'Desk message blocked by policy',
+  PINCODE_REJECTED: 'Pincode rejected',
+  REMINDER_SENT: 'Reminder sent',
+  HANDED_OFF: 'Handed to the desk',
+  HUMAN_TAKEOVER: 'Desk took over',
+  HUMAN_RELEASED: 'Handed back to the bot',
+  OPS_MESSAGE: 'Desk sent a message',
+  KB_ANSWERED: 'Answered from policy',
+  LLM_CLASSIFIED: 'Language model consulted',
+  AGENT_ABSTAINED: "Bot didn't understand",
+  CUSTOMER_MESSAGE_DURING_TAKEOVER: 'Customer wrote during takeover',
+  CHANGE_REQUESTED_AFTER_RESOLUTION: 'Customer asked to change a booked outcome',
+};
+
+const S = {
+  token: sessionStorage.getItem('ops_token'),
+  me: null,
+  selected: null,
+  tab: 'chat',
+  lastMsgId: 0,
+  sig: {},
+  timer: null,
+};
+const $ = (id) => document.getElementById(id);
+const call = (path, opts = {}) => api(path, { ...opts, token: S.token });
+const can = (role) => ({ viewer: 1, agent: 2, admin: 3 })[S.me?.role] >= ({ viewer: 1, agent: 2, admin: 3 })[role];
+
+// ------------------------------------------------------------------ auth
+
+async function start() {
+  if (S.token) {
+    try {
+      S.me = await call('/api/ops/me');
+      return boot();
+    } catch {
+      sessionStorage.removeItem('ops_token');
+      S.token = null;
+    }
+  }
+  $('login').hidden = false;
+}
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('login-error').textContent = '';
+  try {
+    const r = await api('/api/ops/login', { method: 'POST', body: { role: $('role').value, user: $('user').value.trim(), password: $('password').value } });
+    S.token = r.token;
+    sessionStorage.setItem('ops_token', r.token);
+    S.me = { role: r.role, user: r.user };
+    $('login').hidden = true;
+    boot();
+  } catch (err) {
+    $('login-error').textContent = err.status === 401 ? 'That password does not match the selected role.' : `Sign-in failed: ${err.message}`;
+  }
+});
+
+$('logout').addEventListener('click', () => {
+  sessionStorage.removeItem('ops_token');
+  location.reload();
+});
+
+// ------------------------------------------------------------------ shell
+
+function boot() {
+  $('app').hidden = false;
+  $('me').textContent = `${S.me.user}, ${{ viewer: 'ops head (view only)', agent: 'desk agent', admin: 'admin' }[S.me.role]}`;
+  $('new-ndr').hidden = !can('agent');
+  for (const [v, t] of Object.entries(REASONS)) {
+    $('f-reason').append(el('option', { value: v, text: t }));
+    $('n-reason').append(el('option', { value: v, text: t }));
+  }
+  for (const [v, t] of Object.entries(LANGS)) {
+    $('f-lang').append(el('option', { value: v, text: t }));
+    $('n-lang').append(el('option', { value: v, text: t }));
+  }
+  for (const id of ['q', 'f-state', 'f-reason', 'f-lang', 'f-source', 'f-needs']) $(id).addEventListener('input', () => refresh());
+  const fromUrl = new URLSearchParams(location.search).get('c');
+  if (fromUrl) select(fromUrl);
+  refresh();
+  S.timer = setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 4000);
+}
+
+async function refresh() {
+  try {
+    await Promise.all([loadList(), loadMetrics(), S.selected ? loadDetail() : null]);
+  } catch (err) {
+    if (err.status === 401) {
+      sessionStorage.removeItem('ops_token');
+      location.reload();
+    }
+  }
+}
+
+function changed(key, value) {
+  const sig = JSON.stringify(value);
+  if (S.sig[key] === sig) return false;
+  S.sig[key] = sig;
+  return true;
+}
+
+// ------------------------------------------------------------------ metrics
+
+const fmtMin = (m) => (m === null || m === undefined ? 'n/a' : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`);
+
+async function loadMetrics() {
+  const source = $('f-source').value;
+  const m = await call(`/api/ops/metrics${source ? `?source=${source}` : ''}`);
+  if (!changed('metrics', m)) return;
+  const cells = [
+    ['Contacted', m.contacted, `${m.queued} not contacted yet`],
+    ['Replied', m.replied, `${m.replyRatePct}% of contacted`],
+    ['Resolved', m.resolved, `${m.rto} returns confirmed`],
+    ['Rescued', m.rescued, `${m.rescuedPct}% of contacted`],
+    ['Median time to resolve', fmtMin(m.medianTimeToResolveMin), `90th percentile ${fmtMin(m.p90TimeToResolveMin)}`],
+    ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
+    ['Need a human', m.needsOps, `${m.optOuts} opted out`],
+  ];
+  $('metrics').replaceChildren(
+    ...cells.map(([k, v, s], i) =>
+      el('div', { class: `metric${i === 6 && m.needsOps > 0 ? ' alert' : ''}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s })]),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ list
+
+async function loadList() {
+  const p = new URLSearchParams();
+  if ($('q').value.trim()) p.set('q', $('q').value.trim());
+  if ($('f-state').value) p.set('state', $('f-state').value);
+  if ($('f-reason').value) p.set('reason', $('f-reason').value);
+  if ($('f-lang').value) p.set('language', $('f-lang').value);
+  if ($('f-source').value) p.set('source', $('f-source').value);
+  if ($('f-needs').checked) p.set('needsOps', '1');
+  const { conversations } = await call(`/api/ops/conversations?${p}`);
+  if (!changed('list', [conversations, S.selected])) return;
+  const list = $('list');
+  if (!conversations.length) {
+    list.replaceChildren(el('div', { class: 'empty', text: 'No conversations match these filters. New NDRs from the TMS feed appear here automatically, or create a test NDR.' }));
+    return;
+  }
+  list.replaceChildren(
+    ...conversations.map((c) =>
+      el(
+        'button',
+        { class: `row${c.needs_ops ? ' needs' : ''}`, role: 'listitem', type: 'button', 'aria-current': String(c.id === S.selected), onclick: () => select(c.id) },
+        [
+          el('div', { class: 'row-top' }, [el('span', { class: 'row-name', text: `${c.customer_name}, ${c.brand}` }), el('span', { class: 'small muted', text: timeAgo(c.updated_at) })]),
+          el('div', { class: 'row-meta' }, [
+            el('span', { class: 'data', text: c.awb }),
+            el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
+            el('span', { class: 'tag', text: LANGS[c.language] ?? c.language }),
+            c.needs_ops ? el('span', { class: 'tag tag-tape', text: 'Needs a human' }) : null,
+            c.mode === 'human' ? el('span', { class: 'tag tag-ink', text: `With ${c.assigned_to ?? 'desk'}` }) : null,
+          ]),
+          renderTrack(c, { mini: true }),
+        ],
+      ),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ detail
+
+function select(id) {
+  S.selected = id;
+  S.lastMsgId = 0;
+  S.sig.detail = null;
+  S.sig.list = null;
+  history.replaceState(null, '', `?c=${encodeURIComponent(id)}`);
+  buildDetailShell();
+  refresh();
+}
+
+function buildDetailShell() {
+  const pane = $('detail');
+  pane.replaceChildren(
+    el('div', { class: 'detail-inner' }, [
+      el('div', { id: 'd-head' }),
+      el('div', { id: 'd-track' }),
+      el('div', { id: 'd-why' }),
+      el('div', { class: 'controls', id: 'd-controls' }),
+      el('div', { class: 'tabs', role: 'tablist' }, [
+        tabButton('chat', 'Conversation'),
+        tabButton('timeline', 'Timeline'),
+        tabButton('tms', 'TMS record'),
+      ]),
+      el('section', { id: 'p-chat', role: 'tabpanel' }, [el('div', { class: 'convo', id: 'd-convo' }), el('div', { id: 'd-composer' }), el('div', { id: 'd-outcome' })]),
+      el('section', { id: 'p-timeline', role: 'tabpanel', hidden: true }),
+      el('section', { id: 'p-tms', role: 'tabpanel', hidden: true }),
+    ]),
+  );
+  showTab(S.tab);
+}
+
+function tabButton(key, label) {
+  return el('button', { class: 'tab', role: 'tab', type: 'button', id: `t-${key}`, 'aria-selected': String(S.tab === key), onclick: () => showTab(key), text: label });
+}
+
+function showTab(key) {
+  S.tab = key;
+  for (const k of ['chat', 'timeline', 'tms']) {
+    const t = $(`t-${k}`);
+    const p = $(`p-${k}`);
+    if (t) t.setAttribute('aria-selected', String(k === key));
+    if (p) p.hidden = k !== key;
+  }
+  if (key === 'tms') loadTms();
+}
+
+async function loadDetail() {
+  const id = S.selected;
+  const d = await call(`/api/ops/conversations/${encodeURIComponent(id)}`);
+  if (id !== S.selected) return;
+  const c = d.conversation;
+
+  if (changed('detail', [c, d.events.length, d.writes])) {
+    $('d-head').replaceChildren(
+      el('div', { class: 'd-head' }, [
+        el('div', {}, [
+          el('h2', { text: `${c.customer_name}, ${c.brand}` }),
+          el('div', { class: 'd-facts' }, [
+            el('span', { class: 'data', text: c.awb }),
+            el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
+            el('span', { text: c.city }),
+            el('span', { text: LANGS[c.language] ?? c.language }),
+            el('span', { text: `₹${c.ndr?.cod_amount ?? ''} COD` }),
+            el('span', { text: c.phone_masked }),
+          ]),
+        ]),
+        el('div', { class: 'd-facts' }, [
+          el('span', { class: `tag ${c.state === 'resolved' ? 'tag-ok' : c.needs_ops ? 'tag-tape' : c.state === 'opted_out' || c.state === 'closed' ? 'tag-stop' : ''}`, text: STATE_LABEL[c.state] ?? c.state }),
+          c.outcome ? el('span', { class: 'tag', text: OUTCOME_LABEL[c.outcome] ?? c.outcome }) : null,
+          el('span', { class: 'tag', text: `Source: ${c.source}` }),
+        ]),
+      ]),
+    );
+    $('d-track').replaceChildren(renderTrack(c));
+    $('d-why').replaceChildren(c.needs_ops ? el('div', { class: 'why', text: OPS_REASON[c.ops_reason] ?? 'This conversation needs a person.' }) : '');
+    renderControls(c);
+    renderOutcome(c);
+    renderTimeline(d.events, d.writes);
+  }
+
+  // chat: append only the new messages, so nothing jumps while the desk is reading
+  const convo = $('d-convo');
+  const fresh = d.messages.filter((m) => m.id > S.lastMsgId);
+  for (const m of fresh) {
+    convo.append(
+      el('div', { class: `msg ${m.sender}${S.lastMsgId ? ' enter' : ''}` }, [
+        m.text,
+        el('span', { class: 'meta', text: `${{ customer: 'Customer', agent: 'Bot', ops: 'Desk', system: 'System' }[m.sender]} at ${clock(m.created_at)}` }),
+      ]),
+    );
+    S.lastMsgId = m.id;
+  }
+  renderComposer(c);
+}
+
+function renderControls(c) {
+  const box = $('d-controls');
+  box.replaceChildren();
+  if (!can('agent')) {
+    box.append(el('span', { class: 'small muted', text: 'View-only access. Sign in as a desk agent to take over this chat.' }));
+  } else if (c.mode === 'human') {
+    box.append(el('button', { class: 'btn', type: 'button', text: 'Hand back to the bot', onclick: () => act(`/release`, {}, 'Handed back to the bot') }));
+  } else if (c.state !== 'opted_out') {
+    box.append(el('button', { class: 'btn btn-ink', type: 'button', text: 'Take over this chat', onclick: () => act(`/takeover`, {}, 'You have taken over this chat') }));
+  }
+  box.append(el('a', { class: 'btn btn-quiet', href: `/chat?c=${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: "Open the customer's view" }));
+}
+
+function renderComposer(c) {
+  const box = $('d-composer');
+  const show = can('agent') && c.mode === 'human' && c.state !== 'opted_out';
+  if (!show) {
+    box.replaceChildren(c.state === 'opted_out' ? el('p', { class: 'small muted', text: 'The customer opted out. Messaging is blocked.' }) : '');
+    return;
+  }
+  if (box.querySelector('form')) return; // keep whatever the agent is typing
+  const ta = el('textarea', { class: 'textarea', maxlength: 2000, placeholder: 'Message the customer', 'aria-label': 'Message the customer' });
+  const form = el('form', { class: 'composer' }, [
+    el('div', { class: 'composer-row' }, [ta, el('button', { class: 'btn btn-primary', type: 'submit', text: 'Send' })]),
+    el('p', { class: 'small muted', text: 'Messages that promise refunds, discounts or free delivery are blocked.' }),
+  ]);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) return;
+    try {
+      await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/messages`, { method: 'POST', body: { text } });
+      ta.value = '';
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+  box.replaceChildren(form);
+}
+
+function validDates() {
+  // today to 3 days ahead in IST, never Sunday (the server and TMS validate again)
+  const out = [];
+  const ist = new Date(Date.now() + 330 * 60_000);
+  for (let i = 0; i <= 3; i++) {
+    const d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + i));
+    if (d.getUTCDay() === 0) continue;
+    out.push({ value: d.toISOString().slice(0, 10), label: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) });
+  }
+  return out;
+}
+
+function renderOutcome(c) {
+  const box = $('d-outcome');
+  if (!can('agent') || c.state === 'opted_out') return box.replaceChildren();
+  const date = el('select', { class: 'select', 'aria-label': 'Date' }, validDates().map((d) => el('option', { value: d.value, text: d.label })));
+  const slot = el('select', { class: 'select', 'aria-label': 'Slot' }, ['morning', 'afternoon', 'evening'].map((s) => el('option', { value: s, text: s[0].toUpperCase() + s.slice(1) })));
+  const line1 = el('input', { class: 'input', placeholder: 'House/flat, street', 'aria-label': 'Address line' });
+  const landmark = el('input', { class: 'input', placeholder: 'Landmark', 'aria-label': 'Landmark' });
+  const pincode = el('input', { class: 'input', placeholder: '6-digit pincode', inputmode: 'numeric', maxlength: 6, 'aria-label': 'Pincode' });
+  const override = can('admin') ? el('label', { class: 'check small' }, [el('input', { type: 'checkbox', id: 'supersede' }), 'Override an existing booking (admin)']) : null;
+  const body = () => ({ supersede: !!document.getElementById('supersede')?.checked });
+
+  box.replaceChildren(
+    el('details', { class: 'outcome' }, [
+      el('summary', { text: 'Record an outcome for the customer' }),
+      el('div', { class: 'outcome-body' }, [
+        el('p', { class: 'small muted', text: 'Writes to the TMS through the same idempotent path as the bot, and confirms to the customer in their language. Repeating an action never books twice.' }),
+        el('div', { class: 'outcome-grid' }, [
+          el('fieldset', {}, [
+            el('legend', { text: 'Book a re-attempt' }),
+            date,
+            slot,
+            el('button', { class: 'btn btn-ink', type: 'button', text: 'Book re-attempt', onclick: () => act('/actions', { action: 'reattempt', payload: { date: date.value, slot: slot.value }, ...body() }, 'Re-attempt booked') }),
+          ]),
+          el('fieldset', {}, [
+            el('legend', { text: 'Update the address' }),
+            line1,
+            landmark,
+            pincode,
+            el('button', {
+              class: 'btn btn-ink',
+              type: 'button',
+              text: 'Update address',
+              onclick: () => act('/actions', { action: 'address', payload: { line1: line1.value.trim(), pincode: pincode.value.trim(), ...(landmark.value.trim() ? { landmark: landmark.value.trim() } : {}) }, ...body() }, 'Address updated'),
+            }),
+          ]),
+          el('fieldset', {}, [
+            el('legend', { text: 'Payment or return' }),
+            el('button', { class: 'btn', type: 'button', text: 'Switch to prepaid', onclick: () => act('/actions', { action: 'payment_mode', payload: { mode: 'prepaid' }, ...body() }, 'Switched to prepaid') }),
+            el('button', { class: 'btn btn-danger', type: 'button', text: 'Confirm return (RTO)', onclick: () => act('/actions', { action: 'rto', payload: { reason: `Confirmed by desk (${S.me.user})` }, ...body() }, 'Return confirmed') }),
+          ]),
+        ]),
+        override,
+      ]),
+    ]),
+  );
+}
+
+async function act(suffix, body, okMessage) {
+  try {
+    const r = await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}${suffix}`, { method: 'POST', body });
+    toast(okMessage);
+    if (r?.ok === false) toast(`Not written: ${r.message}`, 'error');
+  } catch (err) {
+    const code = err.data?.code;
+    const friendly = {
+      ALREADY_SCHEDULED: 'A different re-attempt is already booked. An admin can override it.',
+      RTO_CONFIRMED: 'The return is already confirmed; nothing else can be booked.',
+      SUNDAY: 'No deliveries on Sunday. Pick another day.',
+      BAD_DATE: 'Re-attempts must be today to 3 days ahead.',
+      NOT_SERVICEABLE: "We don't deliver to that pincode.",
+      BAD_PINCODE: 'The pincode must have 6 digits.',
+    }[code];
+    toast(friendly ?? err.data?.issues?.[0]?.message ?? err.message, 'error');
+  }
+  S.sig.detail = null;
+  refresh();
+}
+
+function renderTimeline(events, writes) {
+  const items = events.map((e) => {
+    const d = e.detail ?? {};
+    const bits = [];
+    if (d.action) bits.push(`action ${d.action}`);
+    if (d.code) bits.push(`code ${d.code}`);
+    if (d.via) bits.push(`via ${d.via}`);
+    if (d.outcome) bits.push(OUTCOME_LABEL[d.outcome] ?? d.outcome);
+    if (d.reason && e.type !== 'NDR_RECEIVED') bits.push(String(d.reason));
+    if (e.type === 'NDR_RECEIVED') bits.push(`${REASONS[d.reason] ?? d.reason}, attempt ${d.attempt_no}${d.remark ? `: "${d.remark}"` : ''}`);
+    if (d.pincode) bits.push(`pincode ${d.pincode} (${d.verdict})`);
+    if (d.provider !== undefined) bits.push(d.provider ? `${d.provider}: ${d.intent?.intent} (${Math.round((d.intent?.confidence ?? 0) * 100)}%), ${d.ms} ms` : 'no provider answered');
+    if (d.user) bits.push(`by ${d.user}`);
+    if (d.id) bits.push(`entry "${d.id}"`);
+    if (d.key) bits.push(`key ${String(d.key).slice(0, 14)}…`);
+    return el('div', { class: 'ev' }, [
+      el('time', { text: clock(e.created_at) }),
+      el('div', {}, [el('div', { class: 'what', text: EVENT_LABEL[e.type] ?? e.type }), el('div', { class: 'detail-line', text: [e.actor, ...bits].join(', ') })]),
+    ]);
+  });
+  const ledger = writes.length
+    ? [
+        el('h3', { class: 'section-title', text: 'TMS write ledger' }),
+        ...writes.map((w) =>
+          el('div', { class: 'ev' }, [
+            el('time', { text: clock(w.created_at) }),
+            el('div', {}, [
+              el('div', { class: 'what', text: `${w.action}: ${w.status}` }),
+              el('div', { class: 'detail-line', text: `attempts ${w.attempts}${w.verified_by ? `, confirmed by ${w.verified_by}` : ''}${w.error_code ? `, last error ${w.error_code}` : ''}, key ${w.key}` }),
+            ]),
+          ]),
+        ),
+      ]
+    : [];
+  $('p-timeline').replaceChildren(el('h3', { class: 'section-title', text: 'Every event for this shipment' }), el('div', { class: 'events' }, items), ...ledger);
+}
+
+async function loadTms() {
+  const box = $('p-tms');
+  if (!box || !S.selected) return;
+  box.replaceChildren(el('p', { class: 'muted', text: 'Reading the shipment from the TMS…' }));
+  try {
+    const { shipment: s } = await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/tms`);
+    box.replaceChildren(
+      el('h3', { class: 'section-title', text: 'Live from the TMS' }),
+      el('dl', { class: 'kv' }, [
+        el('dt', { text: 'Status' }), el('dd', { text: s.status }),
+        el('dt', { text: 'Next attempt' }), el('dd', { text: s.next_attempt ? `${s.next_attempt.date}, ${s.next_attempt.slot}` : 'none' }),
+        el('dt', { text: 'Address' }), el('dd', { text: [s.address.line1, s.address.landmark, s.address.city, s.address.pincode].filter(Boolean).join(', ') }),
+        el('dt', { text: 'Payment' }), el('dd', { text: s.payment_mode }),
+        el('dt', { text: 'Opted out' }), el('dd', { text: s.opted_out ? 'yes' : 'no' }),
+      ]),
+      el('h3', { class: 'section-title', text: 'TMS timeline' }),
+      el('div', { class: 'events' }, (s.timeline ?? []).map((t) => el('div', { class: 'ev' }, [el('time', { text: clock(t.at) }), el('div', {}, [el('div', { class: 'what', text: t.event }), el('div', { class: 'detail-line', text: t.detail ?? '' })])]))),
+    );
+  } catch (err) {
+    box.replaceChildren(el('p', { class: 'muted', text: `Couldn't read the TMS right now (${err.message}). It's often busy; try again in a minute.` }));
+  }
+}
+
+// ------------------------------------------------------------------ dialogs
+
+$('new-ndr').addEventListener('click', () => $('dlg-ndr').showModal());
+$('ndr-form').addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'create') return;
+  e.preventDefault();
+  const btn = $('n-create');
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
+  try {
+    const r = await call('/api/ops/sandbox-ndr', { method: 'POST', body: { reason_code: $('n-reason').value, language: $('n-lang').value, customer_name: $('n-name').value.trim() || 'Asha Verma' } });
+    $('dlg-ndr').close();
+    toast(`Created ${r.awb}. The customer chat opened in a new tab.`);
+    window.open(`/chat?c=${encodeURIComponent(r.conversation_id)}`, '_blank', 'noopener');
+    select(r.conversation_id);
+  } catch (err) {
+    toast(`Couldn't create the NDR: ${err.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create and open chat';
+  }
+});
+
+$('health').addEventListener('click', async () => {
+  $('dlg-health').showModal();
+  const body = $('health-body');
+  try {
+    const h = await call('/api/ops/health');
+    body.replaceChildren(
+      el('dl', { class: 'kv' }, [
+        el('dt', { text: 'TMS calls (recent)' }), el('dd', { text: `${h.tms.calls}, of which ${h.tms.retries} retries and ${h.tms.throttled} rate-limited` }),
+        el('dt', { text: 'TMS latency' }), el('dd', { text: `p50 ${h.tms.p50Ms ?? 'n/a'} ms, p95 ${h.tms.p95Ms ?? 'n/a'} ms` }),
+        el('dt', { text: 'TMS responses' }), el('dd', { text: Object.entries(h.tms.byStatus).map(([k, v]) => `${k === '0' ? 'network error' : k}: ${v}`).join(', ') || 'none yet' }),
+        el('dt', { text: 'Writes' }), el('dd', { text: `${Object.entries(h.writes).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}; ${h.unconfirmedWrites} waiting for confirmation` }),
+        el('dt', { text: 'Language model' }), el('dd', { text: h.config.llmProviders.length ? h.config.llmProviders.join(', then ') : 'off (rules only)' }),
+        el('dt', { text: 'Reminder' }), el('dd', { text: `after ${h.config.reminderAfterMin} min, hand-off ${h.config.handoffAfterMin} min later` }),
+        el('dt', { text: 'Opt-out scope' }), el('dd', { text: h.config.optOutScope }),
+        el('dt', { text: 'Server up since' }), el('dd', { text: new Date(h.startedAt).toLocaleString() }),
+      ]),
+      ...(h.tms.recentErrors.length
+        ? [el('h3', { class: 'section-title', text: 'Recent TMS errors (retried automatically)' }), ...h.tms.recentErrors.map((r) => el('p', { class: 'small', text: `${clock(r.at)} ${r.method} ${r.path}: ${r.error} (attempt ${r.attempt})` }))]
+        : []),
+    );
+  } catch (err) {
+    body.textContent = `Couldn't load health: ${err.message}`;
+  }
+});
+$('health-close').addEventListener('click', () => $('dlg-health').close());
+
+start();

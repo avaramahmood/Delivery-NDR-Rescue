@@ -173,3 +173,12 @@ test('metrics: contacted, resolved, rescued %, time to resolve', async () => {
   assert.equal(m.body.rescuedPct, 100);
   assert.equal(typeof m.body.medianTimeToResolveMin, 'number');
 });
+
+test('public demo start creates a sandbox NDR and returns a chat link', async () => {
+  const h = await boot();
+  const r = await h.call('POST', '/api/demo/start', { reason_code: 'ADDRESS_ISSUE', language: 'ta' });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.conversation_id);
+  assert.match(r.body.messages[0].text, /[஀-௿]/);
+  assert.equal((await h.call('POST', '/api/demo/start', { reason_code: 'NOPE', language: 'ta' })).status, 400);
+});

@@ -1,9 +1,174 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dellivery NDR Rescue</title></head>
-<body style="font-family:system-ui;margin:40px">
-<h1>Dellivery NDR Rescue</h1>
-<p>Ops console and customer chat are being deployed. Backend health: <span id="h">checking…</span></p>
-<script>fetch('/healthz').then(r=>r.json()).then(j=>{document.getElementById('h').textContent=j.ok?'up':'down'}).catch(()=>{document.getElementById('h').textContent='unreachable'})</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dellivery NDR Rescue</title>
+  <meta name="description" content="Failed cash-on-delivery orders rescued over chat, in the customer's language, with outcomes written back to the TMS.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .page { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+    .brand { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 56px; }
+    .brand-name { font-weight: 800; font-size: 18px; font-stretch: 85%; }
+    .brand nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .intro { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: start; }
+    h1 { font-size: clamp(34px, 5vw, 56px); font-stretch: 80%; font-weight: 800; letter-spacing: -0.01em; max-width: 14ch; }
+    .lede { margin-top: 18px; font-size: 18px; max-width: 46ch; color: var(--ink-2); }
+
+    /* the shipment label: the hero is the thing the desk actually looks at */
+    .label {
+      background: var(--card); border-radius: var(--radius-m); box-shadow: var(--shadow); padding: 20px;
+      border-top: 6px solid var(--tape);
+    }
+    .label-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+    .awb { font-size: 26px; font-weight: 700; }
+    .label-meta { color: var(--slate); margin-bottom: 18px; }
+    .label .track-label { font-size: 13px; }
+    .chat-peek { margin-top: 18px; display: grid; gap: 8px; }
+    .peek { padding: 10px 12px; border-radius: 14px; max-width: 85%; font-size: 14px; }
+    .peek.bot { background: #f1f4f7; border-top-left-radius: 4px; }
+    .peek.cust { background: var(--tape-soft); justify-self: end; border-top-right-radius: 4px; }
+
+    /* one orchestrated load moment: the strip fills step by step, then stays still */
+    .hero-track .track-bar::after { transition-duration: 260ms; }
+    .hero-track .track-step:nth-child(2) .track-bar::after { transition-delay: 90ms; }
+    .hero-track .track-step:nth-child(3) .track-bar::after { transition-delay: 180ms; }
+    .hero-track .track-step:nth-child(4) .track-bar::after { transition-delay: 270ms; }
+    .hero-track .track-step:nth-child(5) .track-bar::after { transition-delay: 360ms; }
+    .peek { opacity: 0; }
+    .ready .peek { animation: msg-in 260ms var(--ease-out) both; }
+    .ready .peek:nth-child(2) { animation-delay: 420ms; }
+    .ready .peek:nth-child(3) { animation-delay: 620ms; }
+    .ready .peek:nth-child(1) { animation-delay: 220ms; }
+
+    .try { margin-top: 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .panel { background: var(--card); border-radius: var(--radius-m); padding: 24px; box-shadow: var(--shadow); display: grid; gap: 16px; align-content: start; }
+    .panel h2 { font-size: 22px; font-stretch: 85%; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .facts { margin-top: 64px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .facts h3 { font-size: 16px; margin-bottom: 6px; }
+    .facts p { color: var(--ink-2); font-size: 14px; }
+    footer { margin-top: 64px; color: var(--slate); font-size: 13px; }
+
+    @media (max-width: 860px) {
+      .intro, .try, .facts { grid-template-columns: 1fr; }
+      .brand { margin-bottom: 32px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .peek { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="brand">
+      <div class="brand-name">Dellivery NDR Rescue</div>
+      <nav>
+        <a class="btn btn-quiet" href="https://github.com/avaramahmood/Delivery-NDR-Rescue">Source code</a>
+        <a class="btn btn-ink" href="/ops">Open the ops console</a>
+      </nav>
+    </header>
+
+    <section class="intro">
+      <div>
+        <h1>Save the delivery before it turns into a return.</h1>
+        <p class="lede">When a cash-on-delivery attempt fails, the customer gets a chat message in their own language within minutes. The agent fixes the slot, the address or the payment, confirms it back, and writes it to the TMS so the courier sees it on the next run.</p>
+      </div>
+      <article class="label" id="label" aria-label="Example shipment">
+        <div class="label-head">
+          <span class="awb data">DLV 4410 2271</span>
+          <span class="tag tag-ok">Rescued</span>
+        </div>
+        <p class="label-meta">Wakefit pillow, Mumbai 400013, ₹999 cash on delivery</p>
+        <div class="track hero-track" id="hero-track">
+          <div class="track-step"><div class="track-bar"></div><div class="track-label">NDR raised</div></div>
+          <div class="track-step"><div class="track-bar"></div><div class="track-label">Contacted</div></div>
+          <div class="track-step"><div class="track-bar"></div><div class="track-label">Replied</div></div>
+          <div class="track-step"><div class="track-bar"></div><div class="track-label">Confirmed</div></div>
+          <div class="track-step ok"><div class="track-bar"></div><div class="track-label">Written to TMS</div></div>
+        </div>
+        <div class="chat-peek" id="peek">
+          <div class="peek bot">Aaj courier aap tak nahi pahunch paya. Dobara kab deliver karein?</div>
+          <div class="peek cust">Main ghar pe nahi tha, parso subah theek hai</div>
+          <div class="peek bot">Confirm karein: delivery Wed, 30 Dec, subah mein hogi.</div>
+        </div>
+      </article>
+    </section>
+
+    <section class="try">
+      <form class="panel" id="demo-form">
+        <h2>Try it as a customer</h2>
+        <p class="muted">Creates a failed delivery in the TMS sandbox and opens the chat the customer would get. Reply the way a real customer would, in any of the four languages.</p>
+        <div class="row">
+          <div class="field">
+            <label for="reason">What went wrong at the door</label>
+            <select class="select" id="reason" name="reason"></select>
+          </div>
+          <div class="field">
+            <label for="language">Customer's language</label>
+            <select class="select" id="language" name="language"></select>
+          </div>
+        </div>
+        <button class="btn btn-primary" type="submit" id="demo-start">Start the chat</button>
+        <p class="small muted" id="demo-error" role="alert"></p>
+      </form>
+      <div class="panel">
+        <h2>For the NDR desk</h2>
+        <p class="muted">The ops console lists every conversation live. The desk can read any chat, take it over, message the customer, record an outcome, and see each shipment's full timeline next to the TMS record.</p>
+        <p class="muted">Sign in as a desk agent to take over chats, or as the ops head for a read-only view with metrics. Test logins are in the project README.</p>
+        <a class="btn btn-ink" href="/ops">Open the ops console</a>
+      </div>
+    </section>
+
+    <section class="facts">
+      <div>
+        <h3>Never books twice</h3>
+        <p>Every TMS write carries an idempotency key derived from the request itself. If the TMS loses a response, the agent reads the shipment back before retrying.</p>
+      </div>
+      <div>
+        <h3>Private by design</h3>
+        <p>Addresses are understood on our own server. The language model only sees masked text for the rare message the rules can't place, and phone numbers are never stored.</p>
+      </div>
+      <div>
+        <h3>Keeps its promises small</h3>
+        <p>It never offers refunds or discounts, honours STOP immediately, and hands anything unclear to a person instead of guessing.</p>
+      </div>
+    </section>
+
+    <footer>Pilot build for Dellivery. Re-attempts run today to 3 days ahead, not on Sundays.</footer>
+  </div>
+
+  <script type="module">
+    import { api, REASONS, LANGS, el } from '/common.js';
+    const reason = document.getElementById('reason');
+    const language = document.getElementById('language');
+    for (const [v, t] of Object.entries(REASONS)) reason.append(el('option', { value: v, text: t }));
+    for (const [v, t] of Object.entries(LANGS)) language.append(el('option', { value: v, text: t }));
+
+    // the single load moment
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.querySelectorAll('#hero-track .track-step').forEach((s) => s.classList.add('done'));
+      document.getElementById('label').classList.add('ready');
+    }));
+
+    const form = document.getElementById('demo-form');
+    const button = document.getElementById('demo-start');
+    const error = document.getElementById('demo-error');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      button.textContent = 'Creating the failed delivery…';
+      error.textContent = '';
+      try {
+        const r = await api('/api/demo/start', { method: 'POST', body: { reason_code: reason.value, language: language.value } });
+        location.href = `/chat?c=${encodeURIComponent(r.conversation_id)}`;
+      } catch (err) {
+        error.textContent = err.status === 429 ? 'Too many demo chats from this network. Try again in a minute.' : `Couldn't start the chat: ${err.message}. The TMS sandbox may be busy; try again.`;
+        button.disabled = false;
+        button.textContent = 'Start the chat';
+      }
+    });
+  </script>
 </body>
 </html>

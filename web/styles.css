@@ -1,0 +1,135 @@
+/* Dellivery NDR Rescue: shared tokens and components.
+   Visual language: courier paperwork. Manifest navy ink on cool paper, packing-tape marigold
+   reserved for "needs a human" and the primary action, condensed Archivo for AWBs and data.
+   Motion (design-motion-principles): state changes only, transform/opacity/filter only,
+   custom easing, nothing looping, and a reduced-motion path at the bottom of this file. */
+
+:root {
+  --paper: #eef1f4;
+  --card: #ffffff;
+  --ink: #14213d;
+  --ink-2: #26375c;
+  --slate: #5b6b7f;
+  --line: #d5dce4;
+  --line-strong: #b9c3cf;
+  --tape: #f2a900;
+  --tape-soft: #fff3cf;
+  --tape-ink: #3d2c00;
+  --rescue: #1e7f55;
+  --rescue-soft: #e2f3ea;
+  --rto: #b83a26;
+  --rto-soft: #f8e4df;
+  --focus: #2f6fdb;
+
+  --font: 'Archivo', 'Noto Sans Devanagari', 'Noto Sans Tamil', system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-quick: cubic-bezier(0.2, 0, 0, 1);
+  --radius-s: 4px;
+  --radius-m: 10px;
+  --radius-l: 18px;
+  --shadow: 0 1px 2px rgba(20, 33, 61, 0.06), 0 4px 14px rgba(20, 33, 61, 0.06);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; line-height: 1.15; font-weight: 700; }
+p { margin: 0; }
+a { color: var(--ink); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Condensed data voice: AWBs, codes, counts */
+.data { font-stretch: 75%; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.muted { color: var(--slate); }
+.small { font-size: 13px; }
+
+/* ------------------------------------------------------------ buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-s);
+  background: var(--card); color: var(--ink); font-weight: 600; cursor: pointer; text-decoration: none;
+  transition: transform 120ms var(--ease-quick), background-color 120ms var(--ease-quick);
+}
+.btn:hover { background: #f6f8fa; }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--tape); border-color: #d99800; color: var(--tape-ink); }
+.btn-primary:hover { background: #ffb81c; }
+.btn-ink { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn-ink:hover { background: var(--ink-2); }
+.btn-danger { color: var(--rto); border-color: #e3b3a9; }
+.btn-quiet { border-color: transparent; background: transparent; }
+.btn-quiet:hover { background: rgba(20, 33, 61, 0.06); }
+
+/* ------------------------------------------------------------ forms */
+.field { display: grid; gap: 4px; }
+.field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.input, .select, .textarea {
+  width: 100%; min-height: 40px; padding: 8px 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-s); background: var(--card);
+}
+.textarea { min-height: 72px; resize: vertical; }
+
+/* ------------------------------------------------------------ tracking strip: the one memorable element */
+.track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.track-step { display: grid; gap: 6px; min-width: 0; }
+.track-bar { position: relative; height: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.track-bar::after {
+  content: ''; position: absolute; inset: 0; background: var(--ink);
+  transform: scaleX(0); transform-origin: left center;
+  transition: transform 240ms var(--ease-out);
+}
+.track-step.done .track-bar::after { transform: scaleX(1); }
+.track-step.current .track-bar::after { transform: scaleX(1); background: var(--tape); }
+.track-step.ok .track-bar::after { background: var(--rescue); }
+.track-step.stop .track-bar::after { transform: scaleX(1); background: var(--rto); }
+.track-label { font-size: 12px; line-height: 1.25; color: var(--slate); overflow-wrap: anywhere; }
+.track-step.done .track-label, .track-step.current .track-label, .track-step.stop .track-label { color: var(--ink); }
+.track.mini { gap: 2px; }
+.track.mini .track-bar { height: 4px; }
+.track.mini .track-label { display: none; }
+
+/* ------------------------------------------------------------ tags */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 12px; font-weight: 600; background: #e6ebf1; color: var(--ink-2);
+  white-space: nowrap;
+}
+.tag-tape { background: var(--tape-soft); color: var(--tape-ink); }
+.tag-ok { background: var(--rescue-soft); color: var(--rescue); }
+.tag-stop { background: var(--rto-soft); color: var(--rto); }
+.tag-ink { background: var(--ink); color: #fff; }
+
+/* ------------------------------------------------------------ message enter (Jakub recipe) */
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.enter { animation: msg-in 260ms var(--ease-out) both; }
+
+/* ------------------------------------------------------------ toast */
+.toast-host { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 50; width: min(440px, calc(100vw - 32px)); }
+.toast {
+  padding: 12px 14px; border-radius: var(--radius-m); background: var(--ink); color: #fff; box-shadow: var(--shadow);
+  animation: msg-in 220ms var(--ease-out) both;
+}
+.toast.error { background: var(--rto); }
+
+/* ------------------------------------------------------------ reduced motion: final states, no movement */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
