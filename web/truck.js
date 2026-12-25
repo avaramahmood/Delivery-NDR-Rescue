@@ -49,13 +49,13 @@ const topArt = () => canvas(900, 900, (g, w, h) => { board(g, w, h); g.fillStyle
 const tapeArt = () => canvas(1024, 128, (g, w, h) => { g.fillStyle = '#131417'; g.fillRect(0, 0, w, h); g.fillStyle = BLUE; g.fillRect(0, 8, w, 6); g.fillRect(0, h - 14, w, 6); for (let x = 20; x < w; x += 256) { g.font = `800 50px ${SANS}`; g.fillStyle = 'rgba(255,255,255,.92)'; g.textBaseline = 'middle'; g.fillText('dellivery', x, h / 2 + 2); } });
 
 // a lit strip: wide blue spill, tighter glow, then a near-white core
-const blade = (g, x1, x2, y) => { line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.22)', 54, 60); line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.6)', 20, 36); line(g, [[x1, y], [x2, y]], '#1450ff', 20, 14); line(g, [[x1, y], [x2, y]], '#6f9aff', 4); };
-// plain white sides: soft studio shading, panel seams, the name, one light blade
+const blade = (g, x1, x2, y) => { line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.22)', 54, 60); line(g, [[x1, y], [x2, y]], 'rgba(47,107,255,.6)', 20, 36); line(g, [[x1, y], [x2, y]], '#3f7bff', 13, 16); line(g, [[x1, y], [x2, y]], '#dbe6ff', 5); };
+// plain black sides: soft studio shading, panel seams, the name, one light blade
 const livery = () => canvas(2048, 872, (g, w, h) => {
-  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(255,255,255,.22)'); shade.addColorStop(0.4, 'rgba(255,255,255,0)'); shade.addColorStop(0.8, 'rgba(16,22,40,.05)'); shade.addColorStop(1, 'rgba(16,22,40,.24)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(16,22,40,.13)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
+  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(255,255,255,.13)'); shade.addColorStop(0.35, 'rgba(255,255,255,.02)'); shade.addColorStop(0.8, 'rgba(0,0,0,.10)'); shade.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
   blade(g, -40, w + 40, 701);
-  g.font = `800 300px ${SANS}`; g.letterSpacing = '-14px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.fillText('dellivery', w / 2, 370); g.letterSpacing = '0px';
+  g.font = `800 300px ${SANS}`; g.letterSpacing = '-14px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('dellivery', w / 2, 370); g.letterSpacing = '0px';
 });
 const cabBlade = () => canvas(1024, 160, (g, w) => blade(g, 60, w - 60, 80));
 const underArt = () => canvas(256, 512, (g) => { g.scale(1, 2); const r = g.createRadialGradient(128, 128, 30, 128, 128, 126); r.addColorStop(0, 'rgba(47,107,255,.95)'); r.addColorStop(0.55, 'rgba(47,107,255,.45)'); r.addColorStop(1, 'rgba(47,107,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
@@ -123,7 +123,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   // a studio of softboxes, baked once into reflections: this is what makes the paint read as paint
   const studio = new THREE.Scene(), glowBox = (w, h, x, y, z, k, c = '#fff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); studio.add(m); };
   studio.background = new THREE.Color('#3c3e44');
-  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.4, 0, 2.4, 14, 3, '#4d86ff');
+  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.5, 0, 2.4, 14, 7, '#4d86ff');
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(studio, 0.035).texture; pm.dispose();
 
   const key = new THREE.DirectionalLight('#fff', 2.2); key.position.set(2.6, 12, 4); key.castShadow = true;
@@ -143,7 +143,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { lay(blueMat, 0.42, 0.08, sx * 0.76 + 0.69, 4.47 + sz * 0.7, false); lay(blueMat, 0.42, 0.08, sx * 0.93 + 0.69, 4.47 + sz * 0.53, true, 0.005); }
   const cool = new THREE.PointLight('#2f62ff', 0, 12, 1.3); cool.position.set(-3.6, 2.6, 5); scene.add(cool);
 
-  const paint = new THREE.MeshPhysicalMaterial({ color: '#f7f6f3', roughness: 0.36, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.8 });
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#1a1c20', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
   const trim = new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.5, metalness: 0.35 });
   const rubber = new THREE.MeshStandardMaterial({ color: '#0c0c0d', roughness: 0.92 });
   const alloy = new THREE.MeshStandardMaterial({ color: '#b9bcc4', roughness: 0.28, metalness: 0.95 });
@@ -185,7 +185,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
 
   const hinge = new THREE.Group(); hinge.position.set(0, Y0 + H - 0.04, back + 0.03); body.add(hinge);
   add(slab(W - 0.04, H - 0.06, 0.07, 0.18), paint, 0, -(H - 0.06) / 2, 0, hinge);
-  flat(decal('dellivery', 210, INK), 1.7, 0.425, 0, -0.62, 0.04, 0, hinge);
+  flat(decal('dellivery', 210, '#ffffff'), 1.7, 0.425, 0, -0.62, 0.04, 0, hinge);
   for (const s of [-1, 1]) { add(slab(0.05, 0.62, 0.03, 0.02, 0.006), tail, s * 0.99, -1.23, 0.045, hinge, false); add(new THREE.CylinderGeometry(0.014, 0.014, 1.9, 10), alloy, s * 0.82, -1.03, 0.055, hinge, false); for (const y of [-0.3, -1.0, -1.72]) add(slab(0.1, 0.05, 0.05, 0.01, 0.005), trim, s * 0.82, y, 0.06, hinge, false); }
   add(slab(0.34, 0.07, 0.05, 0.03, 0.01), alloy, 0, -1.3, 0.06, hinge, false); add(slab(0.8, 0.24, 0.03, 0.03, 0.006), trim, 0, -1.8, 0.03, hinge, false);
   for (let i = 0; i < 5; i++) add(slab(W - 0.5, 0.05, 0.03, 0.01, 0.006), trim, 0, -0.35 - i * 0.36, -0.05, hinge, false);
@@ -211,7 +211,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
   const cabLight = cabBlade(); for (const s of [-1, 1]) paintOver.push(flat(cabLight, 1.9, 0.3, s * 1.112, 0.86, -1.0, s * Math.PI / 2, cab, { toneMapped: false }).material);
   add(slab(W - 0.7, 0.018, 0.03, 0.006, 0.004), beam, 0, 0.62, -2.075, cab, false);
   add(slab(W - 0.55, 0.3, 0.04, 0.05), trim, 0, 0.3, -2.07, cab, false); for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(W - 0.75, 0.012, 0.02), alloy, 0, 0.21 + i * 0.06, -2.095, cab, false); add(slab(1.5, 0.05, 0.3, 0.02, 0.01), trim, 0, 2.38, -0.7, cab); for (let i = 0; i < 5; i++) add(slab(0.09, 0.03, 0.03, 0.01, 0.005), beam, -0.56 + i * 0.28, 2.385, -0.86, cab, false);
-  flat(decal('dellivery', 200, INK), 0.9, 0.225, 0, 0.9, -2.085, Math.PI, cab);
+  flat(decal('dellivery', 200, '#fff'), 0.9, 0.225, 0, 0.9, -2.085, Math.PI, cab);
   const head = new THREE.SpotLight('#eef4ff', 0, 14, 0.5, 0.9, 1.2); head.position.set(0, 1.1, -back - 2.1); head.target.position.set(0, 0, -back - 9); body.add(head, head.target);
 
   const wheels = [], seg = lite ? 36 : 64, V2 = (x, y) => new THREE.Vector2(x, y);
