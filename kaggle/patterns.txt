@@ -1,0 +1,114 @@
+@who en: guard | watchman | neighbour | my mother | my brother | receptionist | the shopkeeper downstairs | my roommate | the maid | flat 5
+@who hinglish: guard | watchman | padosi | mummy | bhai | reception wale | neeche dukan wale | roommate | kaam wali | bhabhi
+@who hi: गार्ड | चौकीदार | पड़ोसी | मम्मी | भाई | दुकान वाले | कामवाली | भाभी
+@who ta: வாட்ச்மேன் | செக்யூரிட்டி | பக்கத்து வீட்டுக்காரர் | அம்மா | அண்ணன் | கடைக்காரர் | தங்கச்சி
+@where en: door | gate | table outside | shoe rack | security cabin | stairs | letter box | window
+@where hinglish: darwaze | gate | bahar table | shoe rack | security cabin | seedhi | khidki
+@where hi: दरवाज़े | गेट | सीढ़ी | खिड़की | चौकी
+@where ta: வாசல் | கேட் | படி | ஜன்னல்
+@avoid en: ring the bell | come upstairs | enter the compound | knock loudly | park in front of the gate | open the packet | call my landline | wake my father
+@avoid hinglish: ghanti bajana | upar aana | andar aana | zor se knock karna | gate ke aage gaadi lagana | packet kholna | papa ko jagana
+@avoid hi: घंटी बजाना | ऊपर आना | अंदर आना | ज़ोर से खटखटाना | गेट के आगे गाड़ी लगाना | पैकेट खोलना
+@avoid ta: பெல் அடிக்க | மேல வர | உள்ள வர | சத்தமா தட்ட | பாக்கெட் பிரிக்க
+@mins en: 5 mins | 10 minutes | 15 min | half an hour | an hour | a little while | 2 hours
+@mins hinglish: 5 min | 10 minute | 15 min | aadha ghanta | ek ghanta | thodi der | 2 ghante
+@mins hi: पाँच मिनट | दस मिनट | पंद्रह मिनट | आधा घंटा | एक घंटा | थोड़ी देर
+@mins ta: அஞ்சு நிமிஷம் | பத்து நிமிஷம் | அரை மணி நேரம் | ஒரு மணி நேரம் | கொஞ்ச நேரம்
+@item en: bottle | phone | shoe | mixer | mirror | watch | shirt | trimmer | pillow | headphone
+@item hinglish: bottle | phone | joota | mixer | sheesha | ghadi | shirt | trimmer | takiya | headphone
+@item hi: बोतल | फ़ोन | जूता | मिक्सर | शीशा | घड़ी | शर्ट | तकिया
+@item ta: பாட்டில் | போன் | ஷூ | மிக்ஸி | கண்ணாடி | வாட்ச் | சட்டை | தலகாணி
+@bad en: broken | cracked | torn | leaking | dead | dirty | dented | used | the wrong size
+@bad hinglish: toota hua | phata hua | leak | kharab | ganda | pichka hua | purana | galat size ka
+@bad hi: टूटा हुआ | फटा हुआ | खराब | गंदा | पिचका हुआ | पुराना | गलत साइज़ का
+@bad ta: உடைஞ்சு | கிழிஞ்சு | கெட்டு | அழுக்கா | ஒடுங்கி | பழசா
+@amt en: 100 | 200 | 300 | 500 | half | very little
+@amt hinglish: 100 | 200 | 300 | 500 | aadhe | thode se
+@amt hi: सौ | दो सौ | तीन सौ | पाँच सौ | आधे
+@amt ta: நூறு | இருநூறு | முன்னூறு | ஐநூறு
+@spot en: main gate | lobby | parking | road | tea stall | bus stop | back gate
+@spot hinglish: main gate | lobby | parking | road | chai ki tapri | bus stop | peeche wale gate
+@spot hi: मेन गेट | लॉबी | पार्किंग | सड़क | बस स्टॉप | पीछे वाले गेट
+@spot ta: மெயின் கேட் | பார்க்கிங் | ரோடு | டீ கடை | பஸ் ஸ்டாப் | பின் கேட்
+
+# instruction
+en: give it to {who} | {who} will take it | hand over to {who} please | leave it at the {where} | keep it near the {where} | do not {avoid} | please dont {avoid} | just leave with {who} and go | {who} is there, give it
+hinglish: {who} ko de do | {who} le lenge | {who} ke paas chhod do | {where} pe rakh dena | {where} ke paas rakh do | mat {avoid} please | {avoid} nahi hai | {who} ko dekar chale jao
+hi: {who} को दे दो | {who} ले लेंगे | {who} के पास छोड़ दो | {where} पर रख देना | {where} के पास रख दो | मत {avoid} | {who} को देकर चले जाओ
+ta: {who} கிட்ட குடுங்க | {who} வாங்கிப்பாங்க | {where} கிட்ட வெச்சிடுங்க | {avoid} வேண்டாம் | {who} கிட்ட குடுத்துட்டு போங்க
+
+# wait_short
+en: wait {mins} | give me {mins} | can you wait {mins} | come back after {mins} | ill be there in {mins} | {mins} more please | reaching in {mins}, dont go | circle back in {mins}
+hinglish: {mins} ruko | {mins} do | {mins} wait kar sakte ho | {mins} baad aana | {mins} me aa raha hu | bas {mins} aur | {mins} me pahunchta hu jana mat | {mins} baad chakkar laga lena
+hi: {mins} रुकिए | {mins} दीजिए | {mins} रुक सकते हो | {mins} बाद आना | {mins} में आ रहा हूँ | बस {mins} और
+ta: {mins} வெயிட் பண்ணுங்க | {mins} குடுங்க | {mins} கழிச்சு வாங்க | {mins} ல வரேன் | இன்னும் {mins} போதும்
+
+# no_money
+en: i have only {amt} with me | just {amt} in cash right now | {who} has the money, not me | i am short by {amt} | can i give {amt} now and rest later | {who} took my wallet
+hinglish: sirf {amt} hai mere paas | abhi {amt} hi hai cash me | paise {who} ke paas hai | {amt} kam pad rahe hai | {amt} abhi baaki baad me chalega
+hi: सिर्फ {amt} हैं मेरे पास | अभी {amt} ही हैं नकद | पैसे {who} के पास हैं | {amt} कम पड़ रहे हैं
+ta: {amt} தான் இருக்கு | இப்போ {amt} தான் கேஷ் | பணம் {who} கிட்ட இருக்கு | {amt} கம்மியா இருக்கு
+
+# damaged
+en: the {item} is {bad} | {item} came {bad} | got a {bad} {item} | why is my {item} {bad} | received {bad} {item}, what now | i ordered a {item}, got something else
+hinglish: {item} {bad} hai | {item} {bad} aaya hai | {bad} {item} bheja hai | mera {item} {bad} kyu hai | {item} mangaya tha kuch aur aaya
+hi: {item} {bad} है | {item} {bad} आया है | {bad} {item} भेजा है | {item} मँगाया था कुछ और आया
+ta: {item} {bad} இருக்கு | {item} {bad} வந்திருக்கு | {item} கேட்டேன் வேற வந்திருக்கு
+
+# contact_trouble
+en: im at the {spot}, cant find you | standing at the {spot}, where is he | nobody at the {spot} | came to the {spot} and saw no one | are you at the {spot} or not
+hinglish: {spot} pe hu aap nahi dikh rahe | {spot} pe khada hu kaha ho | {spot} pe koi nahi hai | {spot} pe aaya koi nahi mila
+hi: {spot} पर हूँ आप नहीं दिख रहे | {spot} पर खड़ा हूँ कहाँ हो | {spot} पर कोई नहीं है
+ta: {spot} கிட்ட இருக்கேன் உங்கள காணோம் | {spot} கிட்ட நிக்கறேன் எங்க இருக்கீங்க | {spot} கிட்ட யாரும் இல்ல
+@size en: small | medium | large | xl | 7 | 9
+@size hinglish: small | medium | large | xl | 7 number | 9 number
+@size hi: छोटा | बड़ा | मीडियम | सात नंबर
+@size ta: சின்ன | பெரிய | மீடியம் | ஏழு
+@far en: next month | next week | after 10 days | after two weeks | after holi | after pongal | in january | after the 15th
+@far hinglish: agle mahine | agle hafte | 10 din baad | do hafte baad | holi ke baad | january me | 15 tareekh ke baad
+@far hi: अगले महीने | अगले हफ्ते | दस दिन बाद | दो हफ्ते बाद | होली के बाद | जनवरी में
+@far ta: அடுத்த மாசம் | அடுத்த வாரம் | பத்து நாள் கழிச்சு | ரெண்டு வாரம் கழிச்சு | பொங்கலுக்கு அப்புறம் | ஜனவரில
+@lang en: hindi | tamil | english | telugu | marathi | bengali | kannada
+@lang hinglish: hindi | tamil | english | marathi | bengali | punjabi
+@lang hi: हिंदी | अंग्रेज़ी | मराठी | तमिल | पंजाबी
+@lang ta: தமிழ் | இங்கிலீஷ் | ஹிந்தி | தெலுங்கு
+@app en: gpay | phonepe | paytm | upi | card | net banking
+@app hinglish: gpay | phonepe | paytm | upi | card | net banking
+@app hi: गूगल पे | फ़ोनपे | पेटीएम | यूपीआई | कार्ड
+@app ta: ஜிபே | போன்பே | பேடிஎம் | யுபிஐ | கார்டு
+
+# already_received
+en: {who} already received it | {who} took the {item} already | i have the {item} with me now | the {item} came already
+hinglish: {who} ne le liya tha | {item} mil gaya mujhe | {item} aa chuka hai | {who} ko mil gaya parcel
+hi: {who} ने ले लिया था | {item} मिल गया मुझे | {item} आ चुका है
+ta: {who} வாங்கிட்டாங்க | {item} வந்துடுச்சு | {item} கிடைச்சிடுச்சு
+
+# already_paid
+en: i paid with {app} already | {app} payment is done | paid by {app} at the time of order
+hinglish: {app} se pay kar diya tha | {app} se payment ho gayi | {app} se already de diya
+hi: {app} से भुगतान कर दिया था | {app} से पैसे दे दिए
+ta: {app} ல கட்டிட்டேன் | {app} ல பேமெண்ட் முடிஞ்சுது
+
+# change_item
+en: i need size {size} | change it to {size} please | send {size} instead | i ordered {size} by mistake | can i get a different {item}
+hinglish: {size} size chahiye | {size} kar do please | galti se {size} order ho gaya | dusra {item} mil sakta hai kya
+hi: {size} साइज़ चाहिए | {size} कर दीजिए | गलती से {size} ऑर्डर हो गया
+ta: {size} சைஸ் வேணும் | {size} சைஸா மாத்துங்க | தப்பா {size} ஆர்டர் பண்ணிட்டேன்
+
+# which_order
+en: is this for the {item} | is it my {item} order | which one, the {item}
+hinglish: ye {item} wala order hai kya | {item} ka parcel hai kya ye
+hi: ये {item} वाला ऑर्डर है क्या | {item} का पार्सल है क्या
+ta: இது {item} ஆர்டரா | {item} பார்சலா இது
+
+# far_date
+en: come {far} | deliver it {far} | i will be home only {far} | not now, {far}
+hinglish: {far} aana | {far} bhejna | {far} hi ghar pe rahunga
+hi: {far} आना | {far} भेजिए | {far} ही घर पर रहूँगा
+ta: {far} வாங்க | {far} அனுப்புங்க | {far} தான் வீட்ல இருப்பேன்
+
+# change_language
+en: {lang} please | talk in {lang} | i only know {lang} | write in {lang} | can you speak {lang}
+hinglish: {lang} me bolo | {lang} me likho | mujhe sirf {lang} aati hai | {lang} aati hai kya aapko
+hi: {lang} में बोलिए | {lang} में लिखो | मुझे सिर्फ {lang} आती है
+ta: {lang} ல பேசுங்க | {lang} தான் தெரியும் | {lang} ல எழுதுங்க
