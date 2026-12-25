@@ -13,8 +13,8 @@ function canvas(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const decal = (text, size, color = '#fff', w = 1024, h = 256, spacing = '-6px') => canvas(w, h, (g) => { g.font = `800 ${size}px ${SANS}`; g.letterSpacing = spacing; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, w / 2, h / 2 + size * 0.04); });
-const INK = '#0b1730', BLUE = '#1f4fff';
-const line = (g, pts, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+const INK = '#0b0c0e', BLUE = '#2f6bff';
+const line = (g, pts, color, w, glow = 0) => { g.save(); g.shadowColor = '#2f6bff'; g.shadowBlur = glow; g.strokeStyle = color; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.restore(); };
 const stop = (g, x, y, r, ring, fill) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = r * 0.5; g.strokeStyle = ring; g.stroke(); };
 const rnd = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
 const text = (g, t, x, y, size, weight = 600, color = INK, align = 'left', max) => { g.font = `${weight} ${size}px ${SANS}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic'; g.fillText(t, x, y, max); };
@@ -47,20 +47,20 @@ const frontArt = (state) => canvas(1280, 900, (g, w, h) => { board(g, w, h); lab
 function arrows(g, x, y) { for (const dx of [0, 130]) { g.fillStyle = 'rgba(70,42,14,.72)'; g.beginPath(); g.moveTo(x + dx, y); g.lineTo(x + dx + 46, y + 66); g.lineTo(x + dx + 18, y + 66); g.lineTo(x + dx + 18, y + 170); g.lineTo(x + dx - 18, y + 170); g.lineTo(x + dx - 18, y + 66); g.lineTo(x + dx - 46, y + 66); g.fill(); } g.fillRect(x - 60, y + 190, 250, 8); }
 const sideArt = () => canvas(900, 900, (g, w, h) => { board(g, w, h); g.fillStyle = 'rgba(70,42,14,.72)'; g.font = `800 120px ${SANS}`; g.letterSpacing = '-5px'; g.fillText('dellivery', 80, 200); g.letterSpacing = '0px'; arrows(g, 620, 590); });
 const topArt = () => canvas(900, 900, (g, w, h) => { board(g, w, h); g.fillStyle = 'rgba(70,42,14,.5)'; g.fillRect(0, h / 2 - 2, w, 4); });
-const tapeArt = () => canvas(1024, 128, (g, w, h) => { g.fillStyle = BLUE; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, 6, w, 3); g.fillRect(0, h - 9, w, 3); for (let x = 20; x < w; x += 256) { g.font = `800 50px ${SANS}`; g.fillStyle = 'rgba(255,255,255,.92)'; g.textBaseline = 'middle'; g.fillText('dellivery', x, h / 2 + 2); } });
+const tapeArt = () => canvas(1024, 128, (g, w, h) => { g.fillStyle = '#131417'; g.fillRect(0, 0, w, h); g.fillStyle = BLUE; g.fillRect(0, 8, w, 6); g.fillRect(0, h - 14, w, 6); for (let x = 20; x < w; x += 256) { g.font = `800 50px ${SANS}`; g.fillStyle = 'rgba(255,255,255,.92)'; g.textBaseline = 'middle'; g.fillText('dellivery', x, h / 2 + 2); } });
 
 // route-map livery: lines, interchanges and stops, like a city network running to the last door
 const livery = () => canvas(2048, 872, (g, w, h) => {
-  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(150,185,255,.20)'); shade.addColorStop(0.35, 'rgba(150,185,255,.03)'); shade.addColorStop(0.8, 'rgba(3,10,34,.10)'); shade.addColorStop(1, 'rgba(3,10,34,.5)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(160,190,255,.16)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
-  const soft = 'rgba(132,170,255,.55)', mid = 'rgba(178,203,255,.8)';
+  const shade = g.createLinearGradient(0, 0, 0, h); shade.addColorStop(0, 'rgba(255,255,255,.13)'); shade.addColorStop(0.35, 'rgba(255,255,255,.02)'); shade.addColorStop(0.8, 'rgba(0,0,0,.10)'); shade.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 2; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((w / 6) * i, 0); g.lineTo((w / 6) * i, h); g.stroke(); }
+  const soft = 'rgba(62,116,255,.62)', mid = '#5c8bff';
   line(g, [[0, 120], [430, 120], [560, 250], [1180, 250], [1320, 110], [2048, 110]], soft, 7);
   line(g, [[0, 190], [330, 190], [470, 330], [470, 660], [560, 750], [1500, 750], [1640, 610], [2048, 610]], soft, 7);
   line(g, [[820, 0], [820, 160], [910, 250], [910, 330]], soft, 7); line(g, [[1900, 872], [1900, 330], [1990, 240], [2048, 240]], soft, 7);
-  line(g, [[0, 700], [260, 700], [340, 780], [1560, 780], [1700, 640], [1700, 290], [1800, 190]], '#ffffff', 13);
-  for (const [x, y] of [[180, 120], [330, 190], [700, 250], [1080, 250], [470, 480], [800, 750], [1640, 610], [1900, 610], [820, 90], [1560, 110], [1900, 420]]) stop(g, x, y, 11, mid, '#12307f');
-  for (const [x, y] of [[260, 700], [700, 780], [1700, 430]]) stop(g, x, y, 17, '#fff', '#12307f');
-  stop(g, 1800, 190, 30, '#fff', '#ffb000');
+  line(g, [[0, 700], [260, 700], [340, 780], [1560, 780], [1700, 640], [1700, 290], [1800, 190]], '#4d86ff', 13, 26);
+  for (const [x, y] of [[180, 120], [330, 190], [700, 250], [1080, 250], [470, 480], [800, 750], [1640, 610], [1900, 610], [820, 90], [1560, 110], [1900, 420]]) stop(g, x, y, 11, mid, '#0d0e11');
+  for (const [x, y] of [[260, 700], [700, 780], [1700, 430]]) stop(g, x, y, 17, '#fff', '#0d0e11');
+  stop(g, 1800, 190, 28, '#fff', '#2f6bff');
   g.font = `800 262px ${SANS}`; g.letterSpacing = '-12px'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('dellivery', 545, 512); g.letterSpacing = '0px';
 });
 const floorArt = () => canvas(2048, 2048, (g, w) => {
@@ -74,8 +74,8 @@ const floorArt = () => canvas(2048, 2048, (g, w) => {
 });
 const chipArt = (t, time) => canvas(768, 256, (g, w, h) => {
   g.font = `600 78px ${SANS}`; const tw = Math.min(w - 30, Math.max(300, g.measureText(t).width + 88)), x = (w - tw) / 2;
-  g.shadowColor = 'rgba(11,30,90,.3)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = BLUE; g.beginPath(); g.roundRect(x, 24, tw, 190, [34, 34, 6, 34]); g.fill(); g.shadowColor = 'transparent';
-  text(g, t, x + 42, 126, 78, 600, '#fff', 'left', tw - 80); text(g, time, x + tw - 92, 188, 34, 500, '#cfdcff', 'right'); for (const d of [0, 17]) line(g, [[x + tw - 78 + d, 176], [x + tw - 68 + d, 187], [x + tw - 50 + d, 163]], '#cfdcff', 5);
+  g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.fillStyle = '#111216'; g.beginPath(); g.roundRect(x, 24, tw, 190, [34, 34, 6, 34]); g.fill(); g.shadowColor = 'transparent'; g.lineWidth = 5; g.strokeStyle = BLUE; g.stroke();
+  text(g, t, x + 42, 126, 78, 600, '#fff', 'left', tw - 80); text(g, time, x + tw - 92, 188, 34, 500, '#a9adb6', 'right'); for (const d of [0, 17]) line(g, [[x + tw - 78 + d, 176], [x + tw - 68 + d, 187], [x + tw - 50 + d, 163]], '#5c8bff', 5);
 });
 
 function roundRect(w, h, r) {
@@ -112,21 +112,21 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
 
   // a studio of softboxes, baked once into reflections: this is what makes the paint read as paint
   const studio = new THREE.Scene(), glowBox = (w, h, x, y, z, k, c = '#fff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); studio.add(m); };
-  studio.background = new THREE.Color('#3a4a70');
-  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.5, 0, 2.4, 14, 5, '#9cc0ff');
+  studio.background = new THREE.Color('#3c3e44');
+  glowBox(14, 3.2, 0, 11, 0, 9); glowBox(2.2, 9, -11, 4, 5, 7); glowBox(3.2, 8, 12, 4, 3, 5); glowBox(10, 1.1, 0, 5.5, 13, 6); glowBox(12, 2, 0, 4, -13, 4); glowBox(0.5, 12, 9, 3, 9, 9); glowBox(0.5, 12, -9, 3, 10, 9); glowBox(16, 0.5, 0, 2.4, 14, 7, '#4d86ff');
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(studio, 0.035).texture; pm.dispose();
 
   const key = new THREE.DirectionalLight('#fff', 2.2); key.position.set(2.6, 12, 4); key.castShadow = true;
   key.shadow.mapSize.setScalar(lite ? 1024 : 2048); key.shadow.radius = 5; key.shadow.blurSamples = 16; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -6, near: 1, far: 28 }); scene.add(key);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: '#0a1a4a', opacity: 0.34 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: '#000', opacity: 0.34 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   // soft contact shadow, so the truck sits on the floor from every angle
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 9.2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvas(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 20, 128, 128, 126); r.addColorStop(0, 'rgba(6,14,44,.6)'); r.addColorStop(0.6, 'rgba(6,14,44,.2)'); r.addColorStop(1, 'rgba(6,14,44,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }) })); blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.006, -0.9);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 9.2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvas(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 20, 128, 128, 126); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(0.6, 'rgba(0,0,0,.2)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }) })); blob.rotation.x = -Math.PI / 2; blob.position.set(0, 0.006, -0.9);
   const marks = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), new THREE.MeshBasicMaterial({ map: floorArt(), transparent: true, depthWrite: false, opacity: 0.55 })); marks.rotation.x = -Math.PI / 2; marks.position.y = 0.003; scene.add(marks);
   const cool = new THREE.PointLight('#2f62ff', 0, 12, 1.3); cool.position.set(-3.6, 2.6, 5); scene.add(cool);
 
-  const paint = new THREE.MeshPhysicalMaterial({ color: '#1a3da6', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
-  const trim = new THREE.MeshStandardMaterial({ color: '#10141f', roughness: 0.5, metalness: 0.35 });
+  const paint = new THREE.MeshPhysicalMaterial({ color: '#1a1c20', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.35 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.5, metalness: 0.35 });
   const rubber = new THREE.MeshStandardMaterial({ color: '#0c0c0d', roughness: 0.92 });
   const alloy = new THREE.MeshStandardMaterial({ color: '#b9bcc4', roughness: 0.28, metalness: 0.95 });
   const glass = new THREE.MeshPhysicalMaterial({ color: '#060a14', roughness: 0.04, metalness: 0.6, clearcoat: 1, envMapIntensity: 1.6 });
@@ -159,6 +159,8 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     for (let i = 0; i < 22; i++) add(new THREE.BoxGeometry(0.02, 0.26, 0.035), rubber, s * 1.108, 0.6, -2.28 + i * 0.09, body, false);
     add(slab(0.36, 0.24, 0.02, 0.03, 0.006), alloy, s * 1.105, 0.6, 0.18, body, false).rotation.y = Math.PI / 2;
     add(new THREE.BoxGeometry(0.02, 0.022, Z - 0.3), line3, s * (W / 2 - 0.01), Y0 - 0.02, 0, body, false);
+    add(new THREE.BoxGeometry(0.016, 0.016, Z - 0.36), line3, s * (W / 2 - 0.045), Y0 + H - 0.045, 0, body, false);
+    add(new THREE.BoxGeometry(0.02, H - 0.42, 0.02), line3, s * (W / 2 - 0.145), Y, back + 0.004, body, false);
     for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.02, 0.05, Z - 0.5), alloy, s * (W / 2 - 0.185), Y0 + 0.55 + i * 0.5, 0, body, false); // load rails
   }
   for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.02, 0.012, Z - 0.3), alloy, -0.88 + i * 0.22, Y0 + 0.155, 0, body, false);
@@ -243,7 +245,7 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
     const gate = L('gate'); hinge.rotation.x = -gate * 1.78; bay.intensity = gate * (3 + night * 9); inside.emissiveIntensity = 0.12 + gate * 0.3; strip.visible = gate > 0.02;
     // lights go down when the delivery fails, and come back when the customer answers
     key.intensity = lerp(2.2, 0.35, night); scene.environmentIntensity = lerp(1, 0.32, night); floor.material.opacity = lerp(0.34, 0.6, night); renderer.toneMappingExposure = lerp(1.05, 1, night);
-    cool.intensity = night * 26; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; marks.material.opacity = lerp(0.5, 0.85, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.42, night));
+    cool.intensity = night * 14; line3.emissiveIntensity = 1.6 + night * 2.6 + blink * 4; marks.material.opacity = lerp(0.5, 0.85, night); for (const m of paintOver) m.color.setScalar(lerp(1, 0.85, night));
     { const r = hinge.rotation.x, ay = Y0 + H - 0.95, by = hinge.position.y - 0.8 * Math.cos(r), bz = hinge.position.z - 0.8 * Math.sin(r), dy = by - ay, dz = bz - back + 0.06, n = Math.hypot(dy, dz); for (const m of struts) { m.visible = gate > 0.15; m.position.set(m.userData.s * 0.99, ay + dy / 2, back - 0.06 + dz / 2); m.scale.y = n; m.rotation.x = Math.atan2(dz, dy); } }
     tail.emissiveIntensity = 1.6 + night * 2.4 + blink * 5; tailGlow.intensity = (0.35 + blink * 6) * (1 - gate); beam.emissiveIntensity = 2 + blink * 6; head.intensity = (i === 3 ? 18 : 0) + blink * 40;
     const q = V('par'), th = lerp(a.ins, b.ins, f) * turn, arc = Math.sin(u * Math.PI) * (i === 0 ? 0.25 : i === 2 ? 0.45 : 0);
