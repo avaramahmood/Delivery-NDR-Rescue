@@ -94,6 +94,7 @@ test('customer chat API returns the transcript and accepts messages', async () =
   const t = await h.call('GET', `/api/chat/${body.conversation_id}`);
   assert.equal(t.body.messages.length, 3);
   assert.equal(t.body.conversation.brand, ndr.brand);
+  assert.equal(t.body.conversation.reason, 'COD_NOT_READY');
   assert.equal(JSON.stringify(t.body).includes('9876543210'), false, 'no raw phone in the chat payload');
 });
 

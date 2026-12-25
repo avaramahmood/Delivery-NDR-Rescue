@@ -131,7 +131,7 @@ export function createApp(d: AppDeps) {
       const after = Number(req.query.after ?? 0) || 0;
       const messages = await d.store.listMessages(c.id, after);
       res.json({
-        conversation: { id: c.id, brand: c.brand, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
+        conversation: { id: c.id, brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
         messages: messages.map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
       });
     }),
