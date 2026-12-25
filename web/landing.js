@@ -12,6 +12,7 @@ document.documentElement.classList.add('js');
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
 $$('[data-in]').forEach((n) => { n.style.setProperty('--i', [...n.parentElement.children].filter((c) => c.hasAttribute('data-in')).indexOf(n)); n.closest('#top') ? requestAnimationFrame(() => n.classList.add('seen')) : io.observe(n); });
 
+const small = matchMedia('(max-width: 899px)');
 const scenes = $$('.scene'), route = $('#route');
 let truck = null, queued = false;
 function onScroll() {
@@ -19,17 +20,22 @@ function onScroll() {
   const y = scrollY, h = innerHeight, max = document.documentElement.scrollHeight - h;
   // read every position first, write afterwards, so scrolling never forces an extra layout
   const at = scenes.map((s) => [s.offsetTop, s.offsetHeight]), routeTop = route.getBoundingClientRect().top, deskTop = $('#desk').getBoundingClientRect().top;
+  const sheets = small.matches ? scenes.map((s) => { const r = s.firstElementChild.getBoundingClientRect(); return [r.top, r.bottom]; }) : [];
   $('.meter').style.setProperty('--p', max > 0 ? y / max : 0);
   $('.nav').classList.toggle('solid', y > 30);
   // progress runs 0,1,2... as each section's centre passes the middle of the screen
   const mid = y + h / 2, c = at.map(([top, tall], i) => top + (i === at.length - 1 ? h / 2 : tall / 2));
   let p = 0; for (let i = 0; i < c.length - 1; i++) if (mid >= c[i]) p = i + Math.min(1, (mid - c[i]) / (c[i + 1] - c[i]));
+  // on phones the truck is only seen through the window above each sheet, so it changes pose as the next window rises
+  if (small.matches) { p = 0; for (let i = 1; i < at.length; i++) p += Math.min(1, Math.max(0, (y - at[i][0] + h * 0.62) / (h * 0.5))); }
   truck?.setProgress(p);
-  document.body.classList.toggle('night', p > 0.5 && p < 1.5); // the lights go down for the failed delivery
+  document.body.classList.toggle('night', (p > 0.5 && p < 1.5) || (small.matches && deskTop < 60)); // the lights go down for the failed delivery
   // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
   route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
-  truck?.setVisible(deskTop > 0);
+  // ...and it rests while a sheet fills the screen, which saves battery
+  const hidden = small.matches && sheets.some(([top, end]) => top <= 0 && end >= h);
+  truck?.setVisible(deskTop > 0 && !hidden);
   const now = scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }

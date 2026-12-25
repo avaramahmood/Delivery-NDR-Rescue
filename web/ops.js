@@ -228,13 +228,42 @@ async function loadList() {
 
 // ------------------------------------------------------------------ detail
 
-function select(id) {
+// on a phone the case replaces the list, and the phone's own back button returns to it
+const phone = matchMedia('(max-width: 800px)');
+function closeCase() {
+  S.selected = null;
+  S.sig.list = null;
+  $('app').classList.remove('open');
+  $('detail').replaceChildren(el('div', { class: 'empty', text: 'Pick a conversation to see the chat, its timeline and the TMS record.' }));
+  scrollTo({ top: S.listY ?? 0, behavior: 'instant' });
+  refresh();
+}
+function goBack() {
+  if (history.state?.fromList) return history.back();
+  history.replaceState(null, '', location.pathname);
+  closeCase();
+}
+addEventListener('popstate', () => {
+  if (!S.me) return;
+  const id = new URLSearchParams(location.search).get('c');
+  if (!id) closeCase();
+  else if (id !== S.selected) select(id, { keepUrl: true });
+});
+
+function select(id, { keepUrl = false } = {}) {
+  const fresh = !$('app').classList.contains('open');
+  if (fresh) S.listY = scrollY;
   S.selected = id;
   S.lastMsgId = 0;
   S.sig.detail = null;
   S.sig.list = null;
-  history.replaceState(null, '', `?c=${encodeURIComponent(id)}`);
+  const url = `?c=${encodeURIComponent(id)}`;
+  if (keepUrl || new URLSearchParams(location.search).get('c') === id) { /* the address already says so */ }
+  else if (phone.matches && fresh) history.pushState({ fromList: true }, '', url);
+  else history.replaceState(history.state, '', url);
   buildDetailShell();
+  $('app').classList.add('open');
+  if (phone.matches && fresh) scrollTo({ top: 0, behavior: 'instant' });
   refresh();
 }
 
@@ -242,6 +271,7 @@ function buildDetailShell() {
   const pane = $('detail');
   pane.replaceChildren(
     el('div', { class: 'detail-inner' }, [
+      el('button', { class: 'back', type: 'button', text: '‹ All cases', onclick: goBack }),
       el('div', { id: 'd-head' }),
       el('div', { id: 'd-track' }),
       el('div', { id: 'd-why' }),

@@ -250,8 +250,8 @@ export async function createTruck(host, { lite = false, still = false } = {}) {
 
   function size() {
     const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 50 : w < 900 ? 38 : 28;
-    if (w >= 900) camera.setViewOffset(w, h, -w * 0.22, 0, w, h); else camera.setViewOffset(w, h, 0, h * 0.25, w, h);
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 2 * Math.atan(Math.tan(25 * Math.PI / 180) * Math.max(1, 0.55 / (w / h))) * 180 / Math.PI : w < 900 ? 38 : 28; // tall, narrow phones step back so the whole truck fits
+    if (w >= 900) camera.setViewOffset(w, h, -w * 0.22, 0, w, h); else camera.setViewOffset(w, h, 0, h * (w > h ? 0.1 : 0.25), w, h);
     camera.updateProjectionMatrix();
   }
   function draw(now) {

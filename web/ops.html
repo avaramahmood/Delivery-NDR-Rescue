@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>NDR desk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -99,14 +99,6 @@
     .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
     @media (max-width: 1150px) { .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } .work { height: auto; min-height: 70dvh; } }
-    @media (max-width: 800px) {
-      .work { grid-template-columns: 1fr; height: auto; }
-      .list-col { max-height: 55dvh; border-right: 0; border-bottom: 1px solid var(--line); }
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .detail-inner { padding: 16px; }
-      .kv { grid-template-columns: 1fr; }
-    }
-  
     .bar { background: var(--ink); min-height: 60px; box-shadow: inset 0 -2px 0 var(--blue); } .bar .title { color: #fff; } .bar .btn-primary { background: #fff; color: var(--ink); border-color: #fff; } .bar .btn-primary:hover { background: #e5e6ea; }
     .login { background: var(--ink); } .login form { border: 0; border-radius: 18px; } .login h1 { color: var(--ink); }
     .metrics { gap: 8px; } .metrics .plate .s { color: var(--mute); } .metrics .plate.calm { background: var(--app); box-shadow: none; } .metrics .plate.alert { background: var(--amber); color: var(--ink); box-shadow: none; } .metrics .plate.alert .s { color: #4a3500; }
@@ -115,6 +107,19 @@
     .why { background: var(--marigold-soft); color: #5c4200; border-left: 0; font-weight: 500; }
     .convo { background: #fff; padding: 4px 0; } .msg.agent { background: #f0f1f3; } .msg.customer { background: var(--ink); color: #fff; } .msg.customer .meta { color: #b4b7be; }
     .outcome { box-shadow: none; border: 1px solid var(--line); } .outcome fieldset { border: 1px solid var(--line); border-radius: 12px; } .outcome legend { color: var(--ink); } dialog { border: 0; border-radius: 18px; }
+    .back { display: none; }
+    @media (max-width: 800px) {
+      .input, .select, .textarea, .filters .input, .filters .select { font-size: 16px; min-height: 46px; }
+      .wide-only { display: none; } .bar { gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 8px 8px 16px; flex-wrap: wrap; } .bar .title { font-size: 18px; } .bar .me { order: 9; width: 100%; font-size: 13px; } .bar .btn { min-height: 44px; padding: 0 12px; font-size: 15px; } .bar #new-ndr { order: 10; flex: 1; margin: 6px 8px 0 0; } 
+      .metrics { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 16px; } .metrics .plate { flex: 0 0 148px; width: auto; scroll-snap-align: start; } .metrics .plate:last-child { order: -1; }
+      .work { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; } .list-col { max-height: none; border-right: 0; display: block; } .list { overflow: visible; } .detail { display: none; overflow: visible; }
+      .filters { padding: 12px 16px; } .check { min-height: 44px; font-size: 16px; gap: 10px; } .check input { width: 22px; height: 22px; accent-color: var(--ink); } .row { padding: 14px 16px 14px 18px; }
+      #app.open .bar, #app.open .metrics, #app.open .list-col { display: none; } #app.open .detail { display: block; min-height: 100dvh; }
+      .back { display: inline-flex; position: sticky; top: 0; z-index: 5; align-items: center; gap: 8px; width: calc(100% + 32px); margin: 0 -16px; min-height: 52px; padding: env(safe-area-inset-top) 16px 0; border: 0; background: var(--ink); color: #fff; font-weight: 600; text-align: left; box-shadow: inset 0 -2px 0 var(--blue); cursor: pointer; }
+      .detail-inner { padding: 0 16px calc(28px + env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr); } .d-head h2 { font-size: 22px; } .controls .btn { flex: 1 1 auto; }
+      .tab { flex: 1; min-height: 46px; padding: 8px 4px; font-size: 15px; } .msg { max-width: 86%; font-size: 16px; } .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 10px; } .outcome summary { min-height: 48px; }
+      .track-label { font-size: 12px; } .dlg-actions { flex-wrap: wrap; } .dlg-actions .btn { flex: 1 1 auto; } .login form { padding: 22px 18px; }
+    }
   </style>
 </head>
 <body>
@@ -145,7 +150,7 @@
 
   <div id="app" hidden>
     <header class="bar">
-      <span class="title">Dellivery NDR desk</span>
+      <span class="title"><span class="wide-only">Dellivery </span>NDR desk</span>
       <span class="me" id="me"></span>
       <button class="btn btn-primary" id="new-ndr" type="button">New test NDR</button>
       <button class="btn btn-quiet" id="health" type="button">System health</button>
