@@ -106,7 +106,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 
 | Decision | Chosen | Alternative | Why |
 |---|---|---|---|
-| Understanding messages | Rules for facts, our own small model for meaning | An outside LLM for every message | Customer text stays on our server (legal); ₹0 per message; no daily limit; about 10 ms. The price: we had to build the training data, and rare phrasings are weaker than a large model's |
+| Understanding messages | Rules for facts, our own small model for meaning | An outside LLM for every message | Customer text stays on our server (legal); ₹0 per message; no daily limit; usually under 100 ms, even on the free server. The price: we had to build the training data, and rare phrasings are weaker than a large model's |
 | Model size | 6-layer student taught by three larger teachers, vocabulary trimmed to our four languages | The full model | The full one needs more memory than the free server has. The student gives the same total on our locked test within about two points |
 | Replies | Fixed templates in 4 languages | LLM-generated replies | No invented promises or dates; native script; zero latency and cost. Cost: less conversational variety |
 | Idempotency key | Derived from the intent (awb + ndr + action + payload) | Random UUID per request | Any retry of the same intent, from any code path (bot, ops, background), dedupes at the TMS. A changed slot is a new intent, and the business guard blocks a second booking |

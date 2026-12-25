@@ -149,9 +149,13 @@ class Vault {
     if (!stored.startsWith('enc1:')) return stored;
     if (!this.key) throw new Error('tenant key is encrypted but SESSION_SECRET is not set');
     const raw = Buffer.from(stored.slice(5), 'base64url');
-    const d = createDecipheriv('aes-256-gcm', this.key, raw.subarray(0, 12));
-    d.setAuthTag(raw.subarray(12, 28));
-    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+    try {
+      const d = createDecipheriv('aes-256-gcm', this.key, raw.subarray(0, 12));
+      d.setAuthTag(raw.subarray(12, 28));
+      return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8');
+    } catch {
+      return ''; // sealed with an older SESSION_SECRET: the case stays readable, but its TMS writes are refused
+    }
   }
 }
 

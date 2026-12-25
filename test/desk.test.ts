@@ -62,6 +62,18 @@ test('keys saved before encryption existed are sealed at the next start', async 
   again.client.close();
 });
 
+test('after the server secret changes, old cases still open but cannot use the old key', async () => {
+  const url = `file:${join(mkdtempSync(join(tmpdir(), 'ndr-')), 't.db').replaceAll('\\', '/')}`;
+  const a = await Store.open(url, { secret: 'one' });
+  const h = await boot();
+  const { created_at: _c, updated_at: _u, ...base } = (await h.store.getConversation(h.id))!;
+  await a.createConversation(base);
+  a.client.close();
+  const b = await Store.open(url, { secret: 'two' });
+  assert.equal((await b.getConversation(h.id))!.tenant_key, '');
+  b.client.close();
+});
+
 test('every answer carries security headers; API answers are never cached', async () => {
   const h = await boot();
   const r = await h.call('GET', `/api/chat/${h.id}`);
