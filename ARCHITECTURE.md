@@ -15,7 +15,8 @@ flowchart LR
   subgraph Backend["Render (Virginia) — single Node 24 process"]
     POLL["Poller<br/>cursor + wrap, dedupe by ndr_id"]
     AG["Agent engine<br/>state machine per conversation"]
-    NLU["Rules NLU<br/>en / hi / hinglish / ta"]
+    NLU["Rules: facts<br/>dates, slots, pincodes, STOP"]
+    RD["Our reader: meaning<br/>43 situations, runs in-process"]
     KB["Policy KB<br/>BM25 + trigram, abstains"]
     LLM["LLM fallback<br/>Groq → OpenRouter, masked"]
     WR["WriteExecutor<br/>key per intent, ledger, read-back"]
@@ -34,6 +35,7 @@ flowchart LR
   WEB <--> API
   API --> AG
   AG --> NLU
+  AG --> RD
   AG --> KB
   AG -. "≈1% of messages" .-> LLM -.-> GROQ
   AG --> WR --> CL --> W
@@ -45,7 +47,7 @@ flowchart LR
   API --> OBS
 ```
 
-**Request path for one customer message**: `POST /api/chat/:id/messages` (or the eval hook) → per-conversation lock → store the message → detect language → rules NLU → engine route (safety, then confirm, then collect, then KB, then LLM, then abstain) → on "yes", `WriteExecutor.execute` → TMS → write ledger + timeline events → reply returned only after the write is settled.
+**Request path for one customer message**: `POST /api/chat/:id/messages` (or the eval hook) → per-conversation lock → store the message → detect language → rules read the facts, our reader says what it is about → engine route (safety, then confirm, then collect, then KB, then LLM, then abstain) → on "yes", `WriteExecutor.execute` → TMS → write ledger + timeline events → reply returned only after the write is settled.
 
 ## Components
 
@@ -57,6 +59,8 @@ flowchart LR
 | Write executor | `src/tms/writer.ts` | The only path that changes the TMS. Key = sha256(awb, ndr_id, action, canonical payload). Ledger row per write. On a lost response: read the shipment back. Guards: no second booking per NDR, nothing after RTO |
 | Agent engine | `src/agent/engine.ts` | Conversation state machine, confirmation before every write, reminders, hand-off, takeover, ops actions |
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
+| Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (6 layers, 8-bit, 115 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
+| Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
 | Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
 | Policy KB | `src/agent/kb.ts`, `config/policies.json` | Grounded answers only; hybrid lexical + character retrieval; abstains below threshold or margin |
 | LLM fallback | `src/agent/llm.ts` | Intent labels only, never customer-facing text, never TMS actions |
@@ -91,7 +95,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `conversations` | `id`, `tenant_id`, `awb`, `ndr_id`, `reason_code`, `language`, `state`, `mode`, `pending` (JSON), `outcome`, `outcome_detail` (JSON), `needs_ops`, `ops_reason`, `reminder_count`, timestamps (`contacted_at`, `first_reply_at`, `resolved_at`, `last_agent_at`, `last_customer_at`), `llm_calls`, `llm_cost_inr` | `ndr` JSON has the phone masked; only `phone_masked` and `phone_hash` are stored. `tenant_key` is kept server-side to write back with the right TMS key and is never returned by the API |
+| `conversations` | `id`, `tenant_id`, `awb`, `ndr_id`, `reason_code`, `language`, `state`, `mode`, `pending` (JSON), `outcome`, `outcome_detail` (JSON), `needs_ops`, `ops_reason`, `reminder_count`, timestamps (`contacted_at`, `first_reply_at`, `resolved_at`, `last_agent_at`, `last_customer_at`), `llm_calls`, `llm_cost_inr` | `ndr` JSON has the phone masked; only `phone_masked` and `phone_hash` are stored. `tenant_key` is encrypted (AES-256-GCM) before it reaches the database and is never returned by the API |
 | `messages` | `id`, `conversation_id`, `sender` (agent / customer / ops / system), `text` | The transcript |
 | `events` | `id`, `conversation_id`, `awb`, `type`, `actor`, `detail` JSON, `trace_id` | The per-shipment timeline: NDR received, contacted, confirmed, write sent / ok / unconfirmed / verified / blocked, takeover, reminders, safety events, KB and LLM decisions |
 | `writes` | `key` (Idempotency-Key, PK), `awb`, `ndr_id`, `action`, `payload`, `status` (pending / succeeded / rejected / unconfirmed), `attempts`, `verified_by` (response / readback) | The write ledger: what makes double booking impossible from our side |
@@ -102,7 +106,8 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 
 | Decision | Chosen | Alternative | Why |
 |---|---|---|---|
-| Understanding messages | Rules first, LLM fallback for ≈1% | LLM for every message | Addresses never leave the server (legal); deterministic dates; 300/300 on the samples; ₹0.03 for 323 conversations; works when the free LLM tier is down |
+| Understanding messages | Rules for facts, our own small model for meaning | An outside LLM for every message | Customer text stays on our server (legal); ₹0 per message; no daily limit; about 10 ms. The price: we had to build the training data, and rare phrasings are weaker than a large model's |
+| Model size | 6-layer student taught by three larger teachers, vocabulary trimmed to our four languages | The full model | The full one needs more memory than the free server has. The student gives the same total on our locked test within about two points |
 | Replies | Fixed templates in 4 languages | LLM-generated replies | No invented promises or dates; native script; zero latency and cost. Cost: less conversational variety |
 | Idempotency key | Derived from the intent (awb + ndr + action + payload) | Random UUID per request | Any retry of the same intent, from any code path (bot, ops, background), dedupes at the TMS. A changed slot is a new intent, and the business guard blocks a second booking |
 | Lost write responses | Read the shipment back | Retry blindly | Retrying is safe with the key, but read-back gives a confirmed answer to the customer within the same request |
@@ -123,6 +128,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | Write executor | TMS forgets an idempotency key (TTL) and a late retry double-books | Background retry reads the shipment back first and never re-sends if the write landed; one-booking-per-NDR guard |
 | Engine | A conversation stuck waiting forever | Reminder sweep: one reminder, then hand-off with `needs_ops`; every waiting state is covered |
 | NLU | A new phrasing understood as the wrong intent (e.g. "bus stop" as STOP) | Confirmation before every write; adversarial suite; eval on 300 samples on every change |
+| Reader | Confidently wrong on a new phrasing | A yes needs the rules to agree, read-back before every write, each reading and its confidence is shown to the desk, and one tap turns a mistake into a training example |
 | Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |
 | Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
 | LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
@@ -137,5 +143,8 @@ The failure that would *not* raise an error, how we would notice, and what guard
 - Ops console roles: **viewer** (read and metrics), **agent** (take over, message, record outcomes, create test NDRs), **admin** (also override an existing booking, trigger a poll). HMAC-signed bearer tokens, 12-hour expiry; an empty password disables that role.
 - The customer chat URL is a capability (unguessable UUID); it never exposes the phone number, the TMS key or the address.
 - Per-IP rate limits on public endpoints (chat and eval: 600/min, login and demo start: 20/min).
+- Failed logins are also slowed down globally, because a caller's address can be faked.
+- Courier-system keys are encrypted in the database; phone-call webhooks must carry a valid signature; security headers and a content policy on every page.
+- Exports carry no names or phone numbers, and cells that Excel would run as formulas are neutralised.
 - The webhook payload is never trusted: the NDR is re-read from the TMS.
 - Secrets only in env; a pre-commit hook blocks key-shaped strings.

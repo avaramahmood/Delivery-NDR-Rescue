@@ -1,4 +1,25 @@
-# Model card: intent classifier
+# Model card: message reader
+
+**What it is.** The model that decides what a customer's message means. A small student of Google's MuRIL (`google/muril-base-cased`, Apache-2.0), cut to 6 layers and to the 92,700 word pieces our languages use, stored in 8 bits (115 MB). It was taught by three larger fine-tuned teachers. It sorts a message into one of 43 meanings, in English, Hindi, Hinglish, Tamil and Tanglish. Training: `kaggle/train_reader.py` on a free Kaggle GPU. Running: `src/agent/reader.ts`, inside our own server.
+
+**What it may do.** Say what a message is about, when it is at least 80% sure (55% if the rules found nothing). **What it may not do.** Read dates, pincodes or addresses, write replies, override STOP, or say yes on its own. Every booking still needs a read-back and a clear yes.
+
+**Training data.** 2,259 handwritten phrases, 1,243 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
+
+| Test (messages never trained on) | Right |
+|---|---|
+| Locked test, 159 messages: only totals are looked at | 93.1%, 3 of the mistakes harmful (e.g. "a day later" read as "a day earlier") |
+| Practice test, 232 messages | 97.0% |
+| Hard split of the training data, by language | English 73%, Hinglish 93%, Hindi 86%, Tamil 62% |
+
+**Known weak spots.** Later and earlier days in Hindi and Tanglish, and short Tamil messages. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
+
+---
+
+# Older backup model: intent classifier
+
+Used only when the reader is missing or unsure.
+
 
 **What it is.** A multinomial logistic regression (softmax) over hashed features: character 2–4-grams, word unigrams and bigrams, and a question-mark flag, in a 32,768-bucket space. Trained with seeded SGD and L2, then pruned. Code: `src/agent/intentModel.ts` (the same featurizer at training and inference), training: `scripts/train-intent.ts`, weights: `model/intent-model.json` (4.0 MB). Inference is under a millisecond on one CPU core, with no GPU or extra service.
 

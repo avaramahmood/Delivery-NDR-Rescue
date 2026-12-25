@@ -86,6 +86,11 @@ export function createApp(d: AppDeps) {
     r.traceId = (req.header('x-request-id') ?? randomUUID()).slice(0, 36);
     res.setHeader('x-request-id', r.traceId);
     const t0 = Date.now();
+    const writeHead = res.writeHead.bind(res) as (...a: unknown[]) => Response;
+    res.writeHead = ((...a: unknown[]) => {
+      res.setHeader('server-timing', `app;dur=${Date.now() - t0}`); // server time alone, without the network
+      return writeHead(...a);
+    }) as typeof res.writeHead;
     res.on('finish', () => {
       const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path;
       obs.recordHttp({ method: req.method, route, status: res.statusCode, ms: Date.now() - t0 });

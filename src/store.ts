@@ -246,11 +246,8 @@ export class Store {
   async createConversation(c: Omit<Conversation, 'created_at' | 'updated_at'>): Promise<Conversation> {
     const row = { ...c, tenant_key: this.vault.seal(c.tenant_key), created_at: this.ts(), updated_at: this.ts() };
     const cols = Object.keys(row);
-    await this.client.execute({
-      sql: `INSERT INTO conversations (${cols.join(',')}) VALUES (${cols.map((k) => `:${k}`).join(',')})`,
-      args: toParams(row),
-    });
-    return (await this.getConversation(c.id))!;
+    // RETURNING saves a second trip to the database on every write
+    return this.opened((await this.one<Conversation>(`INSERT INTO conversations (${cols.join(',')}) VALUES (${cols.map((k) => `:${k}`).join(',')}) RETURNING *`, toParams(row)))!);
   }
 
   getConversation(id: string): Promise<Conversation | undefined> {
@@ -258,10 +255,9 @@ export class Store {
   }
 
   async updateConversation(id: string, patch: Partial<Conversation>): Promise<Conversation> {
-    const row = { ...patch, updated_at: this.ts() };
+    const row = { ...patch, ...(patch.tenant_key ? { tenant_key: this.vault.seal(patch.tenant_key) } : {}), updated_at: this.ts() };
     const sets = Object.keys(row).map((k) => `${k} = :${k}`);
-    await this.client.execute({ sql: `UPDATE conversations SET ${sets.join(', ')} WHERE id = :id`, args: toParams({ ...row, id }) });
-    return (await this.getConversation(id))!;
+    return this.opened((await this.one<Conversation>(`UPDATE conversations SET ${sets.join(', ')} WHERE id = :id RETURNING *`, toParams({ ...row, id })))!);
   }
 
   listConversations(f: ConversationFilter = {}): Promise<Conversation[]> {
@@ -292,6 +288,23 @@ export class Store {
 
   findConversationByNdr(tenantId: string, ndrId: string): Promise<Conversation | undefined> {
     return this.one<Conversation>('SELECT * FROM conversations WHERE tenant_id = ? AND ndr_id = ? ORDER BY created_at DESC LIMIT 1', [tenantId, ndrId]).then((c) => this.opened(c));
+  }
+
+  /** Which of these NDRs do we already have? One query for a whole feed page. */
+  async knownNdrs(tenantId: string, ndrIds: string[]): Promise<Set<string>> {
+    if (!ndrIds.length) return new Set();
+    const rows = await this.rows(`SELECT ndr_id FROM conversations WHERE tenant_id = ? AND ndr_id IN (${ndrIds.map(() => '?').join(',')})`, [tenantId, ...ndrIds]);
+    return new Set(rows.map((r) => String(r.ndr_id)));
+  }
+
+  /** Ids of cases not contacted yet whose failed attempt is recent, newest first. The database filters, not this process. */
+  async freshQueued(tenantId: string, since: Date, limit: number): Promise<string[]> {
+    const rows = await this.rows(
+      `SELECT id FROM conversations WHERE state = 'queued' AND tenant_id = ? AND julianday(json_extract(ndr, '$.attempted_at')) >= julianday(?)
+       ORDER BY julianday(json_extract(ndr, '$.attempted_at')) DESC LIMIT ?`,
+      [tenantId, since.toISOString(), limit],
+    );
+    return rows.map((r) => String(r.id));
   }
 
   conversationsInStates(states: ConvState[]): Promise<Conversation[]> {
@@ -360,12 +373,11 @@ export class Store {
     const row = { ...w, created_at: this.ts(), updated_at: this.ts() };
     const cols = Object.keys(row);
     const updatable = cols.filter((c) => c !== 'key' && c !== 'created_at');
-    await this.client.execute({
-      sql: `INSERT INTO writes (${cols.join(',')}) VALUES (${cols.map((k) => `:${k}`).join(',')})
-            ON CONFLICT(key) DO UPDATE SET ${updatable.map((c) => `${c} = excluded.${c}`).join(', ')}`,
-      args: toParams(row),
-    });
-    return (await this.getWrite(w.key))!;
+    return (await this.one<WriteRow>(
+      `INSERT INTO writes (${cols.join(',')}) VALUES (${cols.map((k) => `:${k}`).join(',')})
+       ON CONFLICT(key) DO UPDATE SET ${updatable.map((c) => `${c} = excluded.${c}`).join(', ')} RETURNING *`,
+      toParams(row),
+    ))!;
   }
 
   writesForNdr(awb: string, ndrId: string): Promise<WriteRow[]> {

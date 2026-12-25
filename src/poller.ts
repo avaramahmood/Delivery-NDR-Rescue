@@ -49,7 +49,8 @@ export class Poller {
       for (let i = 0; i < this.o.pagesPerTick; i++) {
         const res = await this.o.tms.listNdrs({ status: 'open', page, perPage: 50 });
         pages++;
-        for (const ndr of res.data) if (await this.ingest(ndr, 'poller')) ingested++;
+        const known = await this.o.store.knownNdrs(this.tenantId, res.data.map((n) => n.ndr_id));
+        for (const ndr of res.data) if (!known.has(ndr.ndr_id) && (await this.ingest(ndr, 'poller'))) ingested++;
         page = res.next_page ?? 1;
         if (res.next_page === null) break;
       }
@@ -73,13 +74,8 @@ export class Poller {
   async contactFresh(): Promise<number> {
     if (this.o.autoContactPerTick <= 0) return 0;
     const cutoff = this.now().getTime() - this.o.contactWindowHours * 3_600_000;
-    const queued = (await this.o.store.conversationsInStates(['queued']))
-      .filter((c) => c.tenant_id === this.tenantId)
-      .map((c) => ({ c, at: new Date(String((c.ndr as { attempted_at?: string }).attempted_at ?? 0)).getTime() }))
-      .filter((x) => x.at >= cutoff)
-      .sort((a, b) => b.at - a.at)
-      .slice(0, this.o.autoContactPerTick);
-    for (const { c } of queued) await this.o.agent.contact(c.id);
-    return queued.length;
+    const ids = await this.o.store.freshQueued(this.tenantId, new Date(cutoff), this.o.autoContactPerTick);
+    for (const id of ids) await this.o.agent.contact(id);
+    return ids.length;
   }
 }

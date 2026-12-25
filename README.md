@@ -2,10 +2,12 @@
 
 Rescues failed cash-on-delivery attempts over a WhatsApp-style chat. The agent messages the customer in their language (English, Hindi, Hinglish or Tamil), fixes the problem (new slot, corrected address with a serviceable pincode, switch to prepaid, or a confirmed return), reads it back for a "yes", and writes it to the Dellivery TMS idempotently. The NDR desk watches every conversation live and can take over any of them.
 
+What a message means is decided by **our own trained model, running inside our server**. No customer text goes to an AI company for that, and it costs ₹0 per message.
+
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
 - **Backend** (same API, also serves the UI): https://dellivery-ndr-api-erl1.onrender.com/healthz
-- Docs: [discovery note](docs/discovery.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md)
+- Docs: [discovery note](docs/discovery.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
 
 ## Test logins (ops console)
 
@@ -41,31 +43,36 @@ Both hooks also work on the Render URL directly.
 |---|---|---|---|
 | M1 | Discovery note | Done | [docs/discovery.md](docs/discovery.md) |
 | M2 | TMS client: retries + backoff, rate limit, pagination, idempotent writes | Done | `src/tms/client.ts`, `rateLimiter.ts`, `writer.ts`; tests in `test/tms-client.test.ts`, `test/writer.test.ts` |
-| M3 | Conversation agent: reason-specific opening, customer's language, structured outcome, read-back, one reminder, polite close | Done | `src/agent/*`; 300/300 sample conversations |
+| M3 | Conversation agent: reason-specific opening, customer's language, structured outcome, read-back, one reminder, polite close | Done | `src/agent/*`; 300/300 sample conversations; 43 kinds of message understood by our own model (`reader.ts`, `understand.ts`) |
 | M4 | Write-back + per-shipment timeline | Done | `WriteExecutor`, `events` table, console Timeline + live TMS record |
-| M5 | Ops console: live list, filters, conversation view, takeover, metrics | Done | `web/ops.html`, `/api/ops/*` |
+| M5 | Ops console: live list (longest wait first), filters, conversation view, takeover, metrics, ready replies in the customer's language, correcting the bot, CSV export | Done | `web/ops.html`, `/api/ops/*` |
 | M6 | Safety: PII masked in prompts and logs, no promises, STOP | Done | `src/safety/*`, opt-out ledger + TMS opt-out |
 | G1 | Eval harness + ₹ cost per rescued shipment | Done | `npm run eval`, [results](docs/eval-results.md) |
 | G2 | Per-brand config: tone, allowed actions, languages | Done | `config/brands.json`, `src/brands.ts` |
 | Bonus | Pincode serviceability check | Done | checked before every address write |
 | Bonus | Replies in Tamil and Hindi script | Done | all templates in Devanagari and Tamil script |
-| Bonus | Outbound voice call | Not built | out of scope for the pilot (see discovery note) |
+| Bonus | Outbound voice call to customers who don't reply | **Built and tested in code, not live**: needs a Twilio account | `src/voice/twilio.ts`, `test/voice.test.ts`; set `TWILIO_*` to switch on. The web chat has a voice mode (speak and listen) in browsers that support it |
+| Extra | **Courier disputed**: how often customers say the logged reason is untrue ("nobody came") | Done | `COURIER_DISPUTED` events, console metric |
 | Extra | Grounded policy answers with abstention, LLM fallback with masking, RBAC, observability panel, public demo | Done | `src/agent/kb.ts`, `llm.ts`, `src/auth.ts`, `src/obs.ts` |
 
 ## Results
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test`: 87 tests |
+| Unit + integration tests | `npm test`: 162 tests, run on GitHub on every push |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
-| Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 23/23 |
+| Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
+| Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
+| Harder full chats, sealed: only the total is ever looked at | **30/32**; the same agent without our model gets 22/32 |
 | Same, with every TMS write response lost (`--chaos`) | 300/300, no double booking |
-| Cost | 3 LLM calls in 323 conversations, ₹0.03 total; rules handle the rest |
+| AI cost per rescue | ₹0 in the 300 samples: the model runs on our own server |
+
+The sealed chats were written before the model was connected, by the same AI that built the agent, so they are harder than the samples but not independent. No native speaker has reviewed the Hindi or Tamil replies yet.
 
 ## How it works (short)
 
 1. **Intake**: polls the TMS NDR feed (paginated, 28 req/min, retries) and accepts the webhook as a fast path. Fresh NDRs (< 6 h) get messaged.
-2. **Conversation**: local rules understand the reply (dates in IST, slots, addresses, pincodes, STOP, abuse, discount asks) in four languages. Every outcome is read back and written only after "yes". Unclear messages get a grounded policy answer, then a masked LLM classification, then a human.
+2. **Conversation**: rules read the facts (dates in IST, slots, addresses, pincodes, STOP). Our trained model says what the message is about ("already paid", "nobody came", "that day doesn't suit"). The model only decides when it is at least 80% sure, and it can never turn a doubt into a yes. Every outcome is read back and written only after "yes". Anything unclear gets a policy answer, then a masked outside-model check, then a human.
 3. **Write-back**: one idempotency key per intent; if the TMS loses a response, the shipment is read back before anything is retried. No NDR can get a second, different booking without an admin override.
 4. **Desk**: live list, takeover, outcome actions through the same writer, timeline with every event and write, live TMS record, metrics.
 
@@ -77,10 +84,12 @@ Requires Node 24+ (TypeScript runs natively, no build step).
 
 ```bash
 npm ci
+npm run model            # download our trained reader (115 MB, checksum verified); without it the app runs on rules
 cp .env.example .env     # then fill in; see "Configuration"
 npm test                 # unit + integration tests
 npm run eval             # replay the 300 sample conversations + adversarial suite
 npm run eval -- --chaos  # same, with every TMS write response lost
+npm run chats            # the harder practice chats
 npm run eval -- --llm    # also exercise the LLM fallback (needs GROQ_API_KEY)
 npm run dev              # http://localhost:3000 (UI + API)
 ```
@@ -101,11 +110,13 @@ All settings are env vars, validated at startup (`src/config.ts`); see [.env.exa
 | `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | One reminder after 15 min, hand-off 30 min later |
 | `OPT_OUT_SCOPE` | `shipment` (sandbox) or `phone` (production) |
 | `LLM_PROVIDERS`, `GROQ_*`, `OPENROUTER_*` | LLM fallback chain; empty = rules only |
+| `READER_DIR`, `READER=off` | Where our model lives (default `models/reader`), or switch it off |
+| `TWILIO_*` | Phone calls to customers who don't reply |
 | `PUBLIC_URL` | Registers the TMS webhook at startup |
 
 ### Deployment
 
-- **Backend**: Render web service (free plan, Virginia, next to the Turso database), `npm ci` / `npm start`, health check `/healthz`, auto-deploys from `main`.
+- **Backend**: Render web service (free plan, Virginia, next to the Turso database), build `ONNXRUNTIME_NODE_INSTALL=skip npm ci && npm run model`, start `npm start`, health check `/healthz`. Deploys are started by hand through Render's API after the checks pass.
 - **Frontend**: Vercel, root `web/`; `web/vercel.json` rewrites `/api/*` to Render.
 - **Database**: Turso (libSQL).
 - **Background work**: cron-job.org calls `POST /api/cron/tick` every 10 minutes with `x-cron-secret`, which keeps the free instance awake and runs reminders, write retries and polling. While awake, the server also ticks every minute.
@@ -118,11 +129,12 @@ src/
   server.ts           HTTP routes, RBAC, rate limits
   config.ts schemas.ts store.ts brands.ts auth.ts metrics.ts obs.ts poller.ts
   tms/                client, rate limiter, idempotent write executor
-  agent/              engine, NLU, language, dates, templates, KB, LLM fallback
+  agent/              engine, rules, our reader, language, dates, templates, desk replies, KB, LLM fallback
   safety/             PII masking, promise guard
 web/                  landing, customer chat, ops console (static, vanilla JS)
 config/               brands.json (G2), policies.json (grounded KB answers)
-scripts/              eval harness, secret scanner
+scripts/              eval harness, harder chats, model download, secret scanner
+kaggle/               training script, examples and tests for our reader
 test/                 node:test suites + in-memory fake TMS
 docs/                 discovery note, handoff plan, eval results
 pack/                 pilot pack from Dellivery (brief, transcript, NDRs, sample conversations)

@@ -25,8 +25,10 @@ Rule of thumb for the next customer: anything in `config/`, the TMS section of `
 | "waiting for confirmation" count grows in the health panel | TMS writes are timing out. They retry each tick (read-back first). If they stay, check TMS status with Karan; conversations sit in "Updating TMS" and the customer has been told |
 | A customer complains about a wrong booking | Open the shipment in the console, Timeline tab: the confirmation message the customer replied "yes" to, the write key, and whether it was confirmed by response or read-back. An admin can override with "Override an existing booking" |
 | Need-a-human count spikes | Filter "Only chats that need a human"; the reason is shown on each conversation |
-| LLM provider down | Nothing to do: rules handle ≈99% of messages; unclear ones go to the desk. Check `LLM_PROVIDERS` order if it persists |
-| Rotate secrets | Change in Render env (and `.env` locally); `SESSION_SECRET` rotation signs everyone out |
+| Outside LLM down | Nothing to do: it is only a fallback. Our own reader and the rules carry on |
+| "Message reader: off" in the health panel | The model didn't download at build. Redeploy; until then the rules answer |
+| Teach the reader from desk corrections | Export corrections, add them to `kaggle/gaps.txt`, run `kaggle/train_reader.py` on a free Kaggle GPU, test with `kaggle/tests/run_reader.py`, publish a new release and update `config/reader-model.json` |
+| Rotate secrets | Change in Render env (and `.env` locally); `SESSION_SECRET` also encrypts the saved courier-system keys: changing it signs everyone out and open chats started with the old secret can no longer write |
 
 ## Week 1 of a real rollout: what to measure
 
@@ -34,10 +36,11 @@ Rule of thumb for the next customer: anything in `config/`, the TMS section of `
 2. **Contact latency** (failed attempt to first message): p50 and p95. Target p95 < 30 min. Tells us whether the poller and webhook keep up.
 3. **Reply rate by language and reason**: where the opening message isn't landing (e.g. Tamil "not reachable").
 4. **Confirmation-to-correction rate**: how often a customer says "no" to our read-back. A rising rate means the NLU is misreading a new phrasing; pull those transcripts into the eval set.
-5. **Hand-off rate and reason**: no reply vs. unclear vs. abuse. Unclear above ~5% means the rules need new patterns.
-6. **Re-attempt success** for slots we booked, joined from the TMS delivery feed against the write ledger: the number Ritu's 70% target is about.
-7. **Desk time per conversation** for handed-off chats, and takeover frequency: is the desk being helped or interrupted?
-8. **Cost per rescue**, including the WhatsApp per-conversation fee once on the real channel (LLM spend is ≈₹0).
+5. **Hand-off rate and reason**: no reply vs. unclear vs. abuse. Unclear above ~5% means the reader needs new examples: export the desk's corrections (System health, Export corrections) and retrain.
+6. **Courier disputed %** by hub and courier: customers who say nobody came. High numbers point at false attempts, which no chat agent can fix.
+7. **Re-attempt success** for slots we booked, joined from the TMS delivery feed against the write ledger: the number Ritu's 70% target is about.
+8. **Desk time per conversation** for handed-off chats, and takeover frequency: is the desk being helped or interrupted?
+9. **Cost per rescue**, including the WhatsApp per-conversation fee once on the real channel (LLM spend is ≈₹0).
 
 Every miss gets added to `scripts/eval.ts` as a case before the fix, so the harness grows from real traffic.
 
