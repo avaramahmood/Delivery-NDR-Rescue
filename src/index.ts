@@ -14,6 +14,7 @@ import { Observability, log } from './obs.ts';
 import { IntentModel } from './agent/intentModel.ts';
 import { Reader } from './agent/reader.ts';
 import { TwilioDialer } from './voice/twilio.ts';
+import { WebDialer } from './voice/web.ts';
 
 const config = loadConfig();
 const store = await Store.open(config.db.url, { authToken: config.db.authToken, secret: config.sessionSecret });
@@ -37,11 +38,14 @@ const classifier = IntentClassifier.fromConfig(config.llm);
 const intentModel = IntentModel.loadDefault();
 const reader = process.env.READER === 'off' ? null : await Reader.load(process.env.READER_DIR ?? 'models/reader');
 // Voice calls: the real number is read from the TMS at call time (never stored); VOICE_TEST_NUMBER overrides it in the sandbox.
-const voice = TwilioDialer.fromEnv(process.env, config.publicUrl, config.sessionSecret, async (conv) => {
+const phone = TwilioDialer.fromEnv(process.env, config.publicUrl, config.sessionSecret, async (conv) => {
   const ndr = await tmsFor(conv.tenant_key).getNdrByAwb(conv.awb);
   const digits = ndr?.customer.phone.replace(/\D/g, '') ?? '';
   return digits.length === 10 ? `+91${digits}` : null;
 });
+// Without a phone account the call rings inside the customer's open chat page instead.
+const webDialer = phone ? null : new WebDialer();
+const voice = phone ?? webDialer;
 const agent = new Agent({ store, writer, tmsFor, config: config.agent, brands, kb: PolicyKb.load(), classifier, intentModel, reader, voice });
 const opsTms = config.tms.apiKey ? tmsFor(config.tms.apiKey) : null;
 const poller =
@@ -53,7 +57,8 @@ const deps = {
   config, store, agent, writer, tmsFor, poller, opsTms, obs, brands,
   llmProviders: classifier?.providerNames ?? [],
   voice,
-  voiceAuthToken: voice?.authToken,
+  webDialer,
+  voiceAuthToken: phone?.authToken,
   readerInfo: reader ? { labels: reader.labels.length, validation: reader.validation } : null,
   modelInfo: intentModel ? { ...intentModel.meta, labels: intentModel.labels.length } : null,
 };

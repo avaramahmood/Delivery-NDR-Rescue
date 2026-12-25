@@ -51,7 +51,8 @@ Both hooks also work on the Render URL directly.
 | G2 | Per-brand config: tone, allowed actions, languages | Done | `config/brands.json`, `src/brands.ts` |
 | Bonus | Pincode serviceability check | Done | checked before every address write |
 | Bonus | Replies in Tamil and Hindi script | Done | all templates in Devanagari and Tamil script |
-| Bonus | Outbound voice call to customers who don't reply | **Built and tested in code, not live**: needs a Twilio account | `src/voice/twilio.ts`, `test/voice.test.ts`; set `TWILIO_*` to switch on. The web chat has a voice mode (speak and listen) in browsers that support it |
+| Bonus | Voice call to customers who don't reply | **Live inside the chat page**: after the one reminder the open chat rings, speaks the question in the customer's language and takes keys or speech | Start a chat, press "Don't reply", then "Still no reply". `src/voice/web.ts`. It speaks only if the browser has a voice for the language (phones and Edge usually do); the words are always shown |
+| Bonus | The same call to a real phone | Built and tested in code, **not live**: needs a paid calling account | `src/voice/twilio.ts`; set `TWILIO_*` to switch on |
 | Extra | **Courier disputed**: how often customers say the logged reason is untrue ("nobody came") | Done | `COURIER_DISPUTED` events, console metric |
 | Extra | Grounded policy answers with abstention, LLM fallback with masking, RBAC, observability panel, public demo | Done | `src/agent/kb.ts`, `llm.ts`, `src/auth.ts`, `src/obs.ts` |
 
@@ -59,7 +60,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test`: 162 tests, run on GitHub on every push |
+| Unit + integration tests | `npm test`: 165 tests, run on GitHub on every push |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |

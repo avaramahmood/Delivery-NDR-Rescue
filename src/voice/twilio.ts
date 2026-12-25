@@ -2,7 +2,7 @@
 // The call is a short menu in the customer's language: keypad 1/2 for tomorrow morning/evening,
 // 3 to pay online, 9 to stop, or just say when. Every answer goes through the same engine as chat
 // (read-back, "press 1 to confirm", idempotent TMS write), so voice adds a channel, not a new risk.
-// Webhook URLs carry an HMAC token per conversation, and the Twilio signature is checked when present.
+// Webhook URLs carry an HMAC token per conversation, and the Twilio signature is required once an auth token is set.
 // Silent failure: Twilio trial accounts can only call verified numbers, and sandbox customer numbers are
 // fake, so VOICE_TEST_NUMBER redirects every call to a verified phone. Without it, production would call
 // the real number, which is fetched from the TMS at call time (we never store raw phone numbers).
@@ -36,6 +36,13 @@ const MENU: Record<Lang, string> = {
   hi: 'नमस्ते, Dellivery से आपके {brand} ऑर्डर के बारे में बात कर रहे हैं। डिलीवरी नहीं हो पाई। कल सुबह के लिए 1 दबाइए। कल शाम के लिए 2। ऑनलाइन भुगतान के लिए 3। कॉल बंद करने के लिए 9। या बताइए कब आएँ।',
   ta: 'வணக்கம், உங்கள் {brand} ஆர்டர் பற்றி Dellivery-யிலிருந்து அழைக்கிறோம். டெலிவரி செய்ய முடியவில்லை. நாளை காலைக்கு 1 அழுத்துங்கள். நாளை மாலைக்கு 2. ஆன்லைனில் செலுத்த 3. அழைப்புகளை நிறுத்த 9. அல்லது எப்போது வரலாம் என்று சொல்லுங்கள்.',
 };
+// a menu of days can't fix a wrong address
+const MENU_ADDRESS: Record<Lang, string> = {
+  en: "Hello, this is Dellivery about your {brand} order. We could not find your address. Please send your full address with the pincode in the chat. Press 5 if you want our team to call you. Press 9 to stop calls.",
+  hinglish: 'Namaste, Dellivery se baat kar rahe hain, aapke {brand} order ke baare mein. Aapka address nahi mila. Kripya chat mein pincode ke saath poora address bhejein. Agar hamari team ka call chahiye toh 5 dabayein. Call band karne ke liye 9.',
+  hi: 'नमस्ते, Dellivery से आपके {brand} ऑर्डर के बारे में बात कर रहे हैं। आपका पता नहीं मिला। कृपया चैट में पिनकोड के साथ पूरा पता भेजिए। अगर हमारी टीम का कॉल चाहिए तो 5 दबाइए। कॉल बंद करने के लिए 9।',
+  ta: 'வணக்கம், உங்கள் {brand} ஆர்டர் பற்றி Dellivery-யிலிருந்து அழைக்கிறோம். உங்கள் முகவரி கிடைக்கவில்லை. பின்கோடுடன் முழு முகவரியை சாட்டில் அனுப்புங்கள். எங்கள் குழு அழைக்க வேண்டுமானால் 5 அழுத்துங்கள். அழைப்புகளை நிறுத்த 9.',
+};
 const CONFIRM_PROMPT: Record<Lang, string> = {
   en: 'Press 1 to confirm, or 2 to change.',
   hinglish: 'Confirm karne ke liye 1 dabayein, badalne ke liye 2.',
@@ -65,7 +72,7 @@ const CONFIRM_DIGITS: Record<Lang, Record<string, string>> = {
 export function digitsToText(lang: Lang, digits: string, state: string): string | null {
   const d = digits.trim().slice(0, 1);
   const table = state === 'awaiting_confirm' ? CONFIRM_DIGITS[lang] : MENU_DIGITS[lang];
-  return table[d] ?? (d === '9' ? 'STOP' : null);
+  return table[d] ?? (d === '9' ? 'STOP' : d === '5' ? 'call me' : null);
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -74,8 +81,12 @@ const gather = (lang: Lang, action: string, inner: string) =>
   `<Gather input="dtmf speech" numDigits="1" timeout="6" speechTimeout="auto" language="${VOICE_LANG[lang].listen}" action="${esc(action)}" method="POST">${inner}</Gather>`;
 const wrap = (body: string) => `<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`;
 
-export function menuTwiml(lang: Lang, vars: { brand: string }, gatherUrl: string): string {
-  const prompt = MENU[lang].replace('{brand}', vars.brand);
+export const menuText = (lang: Lang, vars: { brand: string; reason?: string }): string => (vars.reason === 'ADDRESS_ISSUE' ? MENU_ADDRESS : MENU)[lang].replace('{brand}', vars.brand);
+export const confirmPrompt = (lang: Lang): string => CONFIRM_PROMPT[lang];
+export const goodbyeText = (lang: Lang): string => GOODBYE[lang];
+
+export function menuTwiml(lang: Lang, vars: { brand: string; reason?: string }, gatherUrl: string): string {
+  const prompt = menuText(lang, vars);
   return wrap(gather(lang, gatherUrl, say(lang, prompt)) + say(lang, GOODBYE[lang]));
 }
 
@@ -110,6 +121,7 @@ export function twilioSignature(authToken: string, url: string, params: Record<s
 }
 
 export class TwilioDialer implements VoiceDialer {
+  readonly kind = 'phone' as const;
   private readonly cfg: TwilioConfig;
   private readonly getPhone: (conv: Conversation) => Promise<string | null>;
   private readonly fetchImpl: FetchLike;

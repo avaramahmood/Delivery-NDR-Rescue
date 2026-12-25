@@ -13,7 +13,8 @@ import type { Store, Conversation } from './store.ts';
 import type { WriteExecutor } from './tms/writer.ts';
 import { TmsError, type TmsApi } from './tms/client.ts';
 import { Agent, NotFoundError, PolicyError, type VoiceDialer } from './agent/engine.ts';
-import { menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
+import type { WebDialer } from './voice/web.ts';
+import { menuText, confirmPrompt, goodbyeText, menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
 import type { Poller } from './poller.ts';
 import { EvalStartBody, MessageBody, OpsActionBody, SandboxNdrBody, ROLES, type Role } from './schemas.ts';
 import { issueToken, verifyToken, checkPassword, hasRole, type Session } from './auth.ts';
@@ -37,6 +38,8 @@ export type AppDeps = {
   brands?: BrandRegistry;
   llmProviders?: string[];
   voice?: VoiceDialer | null;
+  /** rings inside the open chat page; null when a phone account is configured */
+  webDialer?: WebDialer | null;
   /** Twilio auth token, to verify X-Twilio-Signature on voice webhooks */
   voiceAuthToken?: string;
   modelInfo?: Record<string, unknown> | null;
@@ -164,8 +167,10 @@ export function createApp(d: AppDeps) {
       if (!c) throw new NotFoundError('conversation not found');
       const after = Number(req.query.after ?? 0) || 0;
       const messages = await d.store.listMessages(c.id, after);
+      d.webDialer?.seen(c.id);
       res.json({
-        conversation: { id: c.id, brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
+        ...(d.webDialer?.ringing(c.id) ? { call: 'ringing' } : {}),
+        conversation: { id: c.id, ...(c.source === 'demo' ? { demo: true, reminded: c.reminder_count, replied: !!c.first_reply_at } : {}), brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
         messages: messages.map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
       });
     }),
@@ -177,6 +182,53 @@ export function createApp(d: AppDeps) {
       const body = MessageBody.parse(req.body);
       const replies = await d.agent.handleCustomerMessage(String(req.params.id), body.text, req.traceId);
       res.json({ messages: replies.map((text) => ({ text })) });
+    }),
+  );
+
+  // Demo chats: act out a customer who never replies (one reminder, then a call, then the desk)
+  app.post(
+    '/api/chat/:id/skip-wait',
+    asyncH(async (req, res) => {
+      d.webDialer?.seen(String(req.params.id));
+      await d.agent.skipWait(String(req.params.id));
+      res.json({ ok: true });
+    }),
+  );
+
+  // The call inside the page: answer, press a key or speak, hang up. Same agent, same confirm-before-write rule.
+  app.post(
+    '/api/chat/:id/call',
+    asyncH(async (req, res) => {
+      const body = z.object({ action: z.enum(['answer', 'decline', 'end', 'input']), digits: z.string().regex(/^\d$/).optional(), speech: z.string().max(500).optional() }).parse(req.body);
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c || !d.webDialer) throw new NotFoundError('no call');
+      const note = (type: string, detail: Record<string, unknown> | null = null) => d.store.addEvent({ conversation_id: c.id, awb: c.awb, type, actor: 'customer', detail, trace_id: req.traceId });
+      if (body.action === 'decline' || body.action === 'end') {
+        const was = d.webDialer.ringing(c.id) || d.webDialer.active(c.id);
+        d.webDialer.end(c.id);
+        if (was) await note(body.action === 'decline' ? 'VOICE_CALL_DECLINED' : 'VOICE_CALL_ENDED');
+        res.json({ say: [], done: true });
+        return;
+      }
+      if (body.action === 'answer') {
+        if (!d.webDialer.answer(c.id)) throw new NotFoundError('the call has ended');
+        await note('VOICE_CALL_ANSWERED');
+        const asking = c.state === 'awaiting_confirm' ? [(await d.store.listMessages(c.id)).filter((m) => m.sender === 'agent').at(-1)?.text ?? '', confirmPrompt(c.language)] : [menuText(c.language, { brand: c.brand, reason: c.reason_code })];
+        res.json({ say: asking, done: false });
+        return;
+      }
+      if (!d.webDialer.active(c.id)) throw new NotFoundError('the call has ended');
+      const text = body.digits ? digitsToText(c.language, body.digits, c.state) : body.speech?.trim();
+      if (!text) {
+        res.json({ say: [c.state === 'awaiting_confirm' ? confirmPrompt(c.language) : menuText(c.language, { brand: c.brand, reason: c.reason_code })], done: false });
+        return;
+      }
+      await note('VOICE_INPUT', body.digits ? { digits: body.digits } : { speech: true });
+      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId);
+      const now = (await d.store.getConversation(c.id))!;
+      const more = now.state === 'awaiting_confirm' || now.state === 'awaiting_reply';
+      if (!more) d.webDialer.end(c.id);
+      res.json({ say: [...replies, ...(now.state === 'awaiting_confirm' ? [confirmPrompt(now.language)] : more ? [] : [goodbyeText(now.language)])], done: !more });
     }),
   );
 
@@ -385,7 +437,7 @@ export function createApp(d: AppDeps) {
           reminderAfterMin: d.config.agent.reminderAfterMs / 60_000,
           handoffAfterMin: d.config.agent.handoffAfterMs / 60_000,
           optOutScope: d.config.agent.optOutScope,
-          voiceCalls: !!d.voice,
+          voiceCalls: d.webDialer ? 'web' : d.voice ? 'phone' : false,
           intentModel: d.modelInfo ?? null,
           reader: d.readerInfo ?? null,
           memoryMb: Math.round(process.memoryUsage().rss / 1e6),
@@ -468,7 +520,7 @@ export function createApp(d: AppDeps) {
       res.type('text/xml');
       if (c.state === 'opted_out') return void res.send(hangupTwiml(c.language));
       await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: 'VOICE_CALL_ANSWERED', actor: 'customer', trace_id: req.traceId });
-      res.send(menuTwiml(c.language, { brand: c.brand }, gatherUrl(c.id)));
+      res.send(menuTwiml(c.language, { brand: c.brand, reason: c.reason_code }, gatherUrl(c.id)));
     }),
   );
 
@@ -500,6 +552,7 @@ export function createApp(d: AppDeps) {
       if (c.state === 'opted_out') return void res.status(422).json({ error: 'Customer opted out. Calling is blocked.' });
       const ok = await d.voice.call(c, c.language);
       await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: ok ? 'VOICE_CALL_PLACED' : 'VOICE_CALL_FAILED', actor: 'ops', detail: { trigger: 'ops', user: req.session!.user } });
+      if (!ok && d.webDialer) return void res.status(409).json({ error: "The customer's chat page isn't open, so there is nothing to ring. Real phone calls need a Twilio account." });
       res.status(ok ? 200 : 502).json({ ok });
     }),
   );

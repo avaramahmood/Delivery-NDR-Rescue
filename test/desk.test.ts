@@ -13,6 +13,7 @@ import { loadConfig } from '../src/config.ts';
 import { suggestedReplies } from '../src/agent/suggest.ts';
 import { promiseViolation } from '../src/safety/guard.ts';
 import { twilioSignature, voiceToken } from '../src/voice/twilio.ts';
+import { WebDialer } from '../src/voice/web.ts';
 import { FakeTms } from './support/fakeTms.ts';
 
 let clock = Date.parse('2026-12-28T04:30:00Z');
@@ -141,4 +142,52 @@ test('urgent order: the case waiting longest for a person comes first', async ()
   await h.store.updateConversation('newer', { needs_ops: 1 });
   await h.store.updateConversation('calm', {});
   assert.deepEqual((await h.store.listConversations({ urgentFirst: true })).map((x) => x.id), [h.id, 'newer', 'calm']);
+});
+
+test('silent customer: one reminder, then the open page rings; keys go through the same confirm-before-write', async () => {
+  const config = loadConfig({ NODE_ENV: 'test', SESSION_SECRET: 's3' });
+  const store = await Store.open(':memory:', { now });
+  const tms = new FakeTms({ apiKey: 'k', now });
+  const writer = new WriteExecutor(store);
+  const webDialer = new WebDialer();
+  const agent = new Agent({ store, writer, tmsFor: () => tms, now, config: config.agent, voice: webDialer });
+  const server = createApp({ config, store, agent, writer, tmsFor: () => tms, opsTms: tms, now, voice: webDialer, webDialer }).listen(0);
+  servers.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async (path: string, body?: unknown) => {
+    const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: (await r.json()) as Record<string, any> };
+  };
+  const ndr = tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'A', phone: '9876543210', preferred_language: 'en' } });
+  const id = (await agent.startByAwb(ndr.awb, 'k', 'demo')).conversation.id;
+  const chat = `/api/chat/${id}`;
+
+  assert.equal((await call(`${chat}/call`, { action: 'answer' })).status, 404, 'nothing is ringing yet');
+  await call(`${chat}/skip-wait`, {});
+  assert.equal((await store.getConversation(id))!.reminder_count, 1);
+  assert.equal((await call(chat)).body.call, undefined);
+  await call(`${chat}/skip-wait`, {});
+  assert.equal((await call(chat)).body.call, 'ringing');
+
+  assert.match((await call(`${chat}/call`, { action: 'answer' })).body.say[0], /Press 2 for tomorrow evening/);
+  const asked = await call(`${chat}/call`, { action: 'input', digits: '2' });
+  assert.match(asked.body.say.join(' '), /Tue, 29 Dec, evening[\s\S]*Press 1 to confirm/);
+  assert.equal(tms.writeCalls.length, 0, 'nothing is written before the customer confirms');
+  const done = await call(`${chat}/call`, { action: 'input', digits: '1' });
+  assert.equal(done.body.done, true);
+  assert.deepEqual(tms.shipments.get(ndr.awb)!.next_attempt, { date: '2026-12-29', slot: 'evening' });
+  assert.equal((await call(`${chat}/call`, { action: 'input', digits: '1' })).status, 404, 'the call is over');
+});
+
+test('nobody has the page open: no call, the case goes to the desk; only demo chats can skip the wait', async () => {
+  const store = await Store.open(':memory:', { now });
+  const tms = new FakeTms({ apiKey: 'k', now });
+  const agent = new Agent({ store, writer: new WriteExecutor(store), tmsFor: () => tms, now, config: loadConfig({ NODE_ENV: 'test' }).agent, voice: new WebDialer() });
+  const demo = (await agent.startByAwb(tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' }).awb, 'k', 'demo')).conversation.id;
+  await agent.skipWait(demo);
+  await agent.skipWait(demo);
+  const c = (await store.getConversation(demo))!;
+  assert.deepEqual([c.state, c.outcome], ['handed_off', 'no_reply']);
+  const real = (await agent.startByAwb(tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' }).awb, 'k', 'eval')).conversation.id;
+  await assert.rejects(agent.skipWait(real), /Only demo chats/);
 });

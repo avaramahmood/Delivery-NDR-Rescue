@@ -67,8 +67,9 @@ type Pending = {
   next?: { date: string; slot: Slot };
 };
 
-/** Places an outbound voice call (Twilio). Returns false when calling isn't possible. */
+/** Places a voice call, by phone (Twilio) or inside the open chat page. Returns false when calling isn't possible. */
 export interface VoiceDialer {
+  readonly kind?: 'phone' | 'web';
   call(conv: Conversation, lang: Lang): Promise<boolean>;
 }
 
@@ -655,7 +656,8 @@ export class Agent {
   }
 
   private async requestCall(t: Turn) {
-    if (this.voice) {
+    // the in-page call is the bot's voice; someone who asks for a call wants a person
+    if (this.voice && this.voice.kind !== 'web') {
       const placed = await this.voice.call(t.conv, t.lang).catch(() => false);
       if (placed) {
         await this.event(t.conv, 'VOICE_CALL_PLACED', { trigger: 'customer_asked' }, 'agent', t.traceId);
@@ -881,12 +883,25 @@ export class Agent {
 
   // ------------------------------------------------------------------ background: reminders, recovered writes
 
-  async sweepReminders(): Promise<{ reminded: number; called: number; handedOff: number }> {
+  /** Demo only: let the waiting time pass at once, so the reminder and the call can be seen without 45 minutes of silence. */
+  async skipWait(id: string): Promise<void> {
+    const c = await this.store.getConversation(id);
+    if (!c) throw new NotFoundError('conversation not found');
+    if (c.source !== 'demo') throw new PolicyError('Only demo chats can skip the wait.');
+    if (!WAITING.includes(c.state) || c.mode === 'human' || c.reminder_count > 1) return;
+    const wait = c.reminder_count === 0 ? this.config.reminderAfterMs : this.config.handoffAfterMs;
+    await this.store.updateConversation(id, { last_agent_at: new Date(this.now().getTime() - wait - 1000).toISOString(), last_customer_at: null });
+    await this.event(c, 'DEMO_WAIT_SKIPPED', null, 'customer');
+    await this.sweepReminders(id);
+  }
+
+  async sweepReminders(only?: string): Promise<{ reminded: number; called: number; handedOff: number }> {
     let reminded = 0;
     let called = 0;
     let handedOff = 0;
     const nowMs = this.now().getTime();
     for (const candidate of await this.store.conversationsInStates(WAITING)) {
+      if (only && candidate.id !== only) continue;
       if (candidate.mode === 'human' || !candidate.last_agent_at) continue;
       await this.withLock(candidate.id, async () => {
         const c = await this.store.getConversation(candidate.id);
