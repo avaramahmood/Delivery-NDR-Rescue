@@ -15,7 +15,7 @@ import { TmsError, type TmsApi } from './tms/client.ts';
 import { sampleNdr } from './tms/simulation.ts';
 import { Agent, NotFoundError, PolicyError, type VoiceDialer } from './agent/engine.ts';
 import type { WebDialer } from './voice/web.ts';
-import { menuText, confirmPrompt, goodbyeText, menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
+import { menuText, keysFor, confirmPrompt, goodbyeText, menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
 import type { Poller } from './poller.ts';
 import { EvalStartBody, MessageBody, OpsActionBody, SandboxNdrBody, ROLES, type Role } from './schemas.ts';
 import { issueToken, verifyToken, checkPassword, hasRole, type Session } from './auth.ts';
@@ -185,8 +185,8 @@ export function createApp(d: AppDeps) {
   app.post(
     '/api/chat/:id/messages',
     asyncH(async (req, res) => {
-      const body = MessageBody.parse(req.body);
-      const replies = await d.agent.handleCustomerMessage(String(req.params.id), body.text, req.traceId);
+      const body = MessageBody.extend({ spoken: z.boolean().optional() }).parse(req.body);
+      const replies = await d.agent.handleCustomerMessage(String(req.params.id), body.text, req.traceId, body.spoken);
       res.json({ messages: replies.map((text) => ({ text })) });
     }),
   );
@@ -216,25 +216,27 @@ export function createApp(d: AppDeps) {
         res.json({ say: [], done: true });
         return;
       }
+      const prepaid = c.ndr.payment_mode !== 'COD';
+      const menu = menuText(c.language, { brand: c.brand, reason: c.reason_code, prepaid });
       if (body.action === 'answer') {
         if (!d.webDialer.answer(c.id)) throw new NotFoundError('the call has ended');
         await note('VOICE_CALL_ANSWERED');
-        const asking = c.state === 'awaiting_confirm' ? [(await d.store.listMessages(c.id)).filter((m) => m.sender === 'agent').at(-1)?.text ?? '', confirmPrompt(c.language)] : [menuText(c.language, { brand: c.brand, reason: c.reason_code })];
-        res.json({ say: asking, done: false });
+        const asking = c.state === 'awaiting_confirm' ? [(await d.store.listMessages(c.id)).filter((m) => m.sender === 'agent').at(-1)?.text ?? '', confirmPrompt(c.language)] : [menu];
+        res.json({ say: asking, done: false, keys: keysFor(c.state, c.reason_code, prepaid) });
         return;
       }
       if (!d.webDialer.active(c.id)) throw new NotFoundError('the call has ended');
       const text = body.digits ? digitsToText(c.language, body.digits, c.state) : body.speech?.trim();
       if (!text) {
-        res.json({ say: [c.state === 'awaiting_confirm' ? confirmPrompt(c.language) : menuText(c.language, { brand: c.brand, reason: c.reason_code })], done: false });
+        res.json({ say: [c.state === 'awaiting_confirm' ? confirmPrompt(c.language) : menu], done: false, keys: keysFor(c.state, c.reason_code, prepaid) });
         return;
       }
       await note('VOICE_INPUT', body.digits ? { digits: body.digits } : { speech: true });
-      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId);
+      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId, !body.digits);
       const now = (await d.store.getConversation(c.id))!;
       const more = now.state === 'awaiting_confirm' || now.state === 'awaiting_reply';
       if (!more) d.webDialer.end(c.id);
-      res.json({ say: [...replies, ...(now.state === 'awaiting_confirm' ? [confirmPrompt(now.language)] : more ? [] : [goodbyeText(now.language)])], done: !more });
+      res.json({ say: [...replies, ...(now.state === 'awaiting_confirm' ? [confirmPrompt(now.language)] : more ? [] : [goodbyeText(now.language)])], done: !more, ...(more ? { keys: keysFor(now.state, now.reason_code, now.ndr.payment_mode !== 'COD') } : {}) });
     }),
   );
 
@@ -553,7 +555,7 @@ export function createApp(d: AppDeps) {
       const text = body.Digits ? digitsToText(c.language, body.Digits, c.state) : (body.SpeechResult ?? '').trim();
       if (!text) return void res.send(replyTwiml(c.language, [], { gatherUrl: gatherUrl(c.id), menu: true }));
       await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: 'VOICE_INPUT', actor: 'customer', detail: body.Digits ? { digits: body.Digits } : { speech: true }, trace_id: req.traceId });
-      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId);
+      const replies = await d.agent.handleCustomerMessage(c.id, text, req.traceId, !body.Digits);
       const after = (await d.store.getConversation(c.id))!;
       if (after.state === 'awaiting_confirm') return void res.send(replyTwiml(after.language, replies, { gatherUrl: gatherUrl(c.id), confirm: true }));
       if (after.state === 'awaiting_reply') return void res.send(replyTwiml(after.language, replies, { gatherUrl: gatherUrl(c.id), menu: true }));

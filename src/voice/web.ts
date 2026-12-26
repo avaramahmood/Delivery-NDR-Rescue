@@ -1,5 +1,6 @@
 // A voice call inside the customer's open chat page: it rings, speaks the question in their language and takes
-// key presses or speech. Same rules as a phone call, no phone company, and no address or number leaves our server.
+// key presses or speech. Same rules as a phone call, no phone company. When the customer speaks, their browser turns the speech
+// into text, often with its maker's online service (Google, Apple); the page says so, and keys work without it.
 // It can only ring a page that is open right now; otherwise the case goes to the desk as before.
 import type { Conversation } from '../store.ts';
 import type { VoiceDialer } from '../agent/engine.ts';

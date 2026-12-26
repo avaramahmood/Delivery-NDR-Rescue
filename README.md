@@ -53,6 +53,7 @@ Both hooks also work on the Render URL directly.
 | Bonus | Replies in Tamil and Hindi script | Done | all templates in Devanagari and Tamil script |
 | Bonus | Voice call to customers who don't reply | **Live inside the chat page**: after the one reminder the open chat rings, speaks the question in the customer's language and takes keys or speech | Start a chat, press "Don't reply", then "Still no reply". `src/voice/web.ts`. It speaks only if the browser has a voice for the language (phones and Edge usually do); the words are always shown |
 | Bonus | The same call to a real phone | Built and tested in code, **not live**: needs a paid calling account | `src/voice/twilio.ts`; set `TWILIO_*` to switch on |
+| Bonus | Voice messages in the chat: speak a reply, hear any message | Done | Mic, speaker and "Listen" in the chat, `web/voice.js`. Uses the browser's own voices and speech recognition: works best in Chrome, Edge and Safari; Firefox can read aloud but not listen; a device without a Tamil or Hindi voice says so. Spoken pincodes are joined in `src/voice/spoken.ts` |
 | Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
 | Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
@@ -66,7 +67,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 209 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 214 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |

@@ -60,7 +60,7 @@ flowchart LR
 | Agent engine | `src/agent/engine.ts` | Conversation state machine, confirmation before every write, reminders, hand-off, takeover, ops actions |
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
 | Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (8 layers, 4-bit, 108 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
-| Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write |
+| Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write `web/voice.js` speaks and listens with the browser's own services, in the chat and the call; `spoken.ts` tidies what was heard |
 | Desk alerts | `src/alerts.ts` | One line to Slack or Google Chat when a customer needs a person: reason, brand, city, AWB. No customer details. Off until `DESK_ALERT_WEBHOOK` is set |
 | Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
 | Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
@@ -135,6 +135,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | Reader | Confidently wrong on a new phrasing | A yes needs the rules to agree, read-back before every write, each reading and its confidence is shown to the desk, and one tap turns a mistake into a training example |
 | Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |
 | Desk alerts | The webhook link dies and nobody notices | Failures are logged and never block a chat; the console list stays the source of truth |
+| Voice | A device reads Tamil with an English voice, or the microphone hears nothing | No matching voice means no speech and a clear note; silence, a blocked microphone and no connection each show what to do next |
 | Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
 | LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
 | PII masking | A new PII shape passes unmasked | Every 3+ digit run masked; address-like messages never sent to the LLM |
@@ -146,6 +147,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 ## Security and access
 
 - Ops console roles: **viewer** (read and metrics), **agent** (take over, message, record outcomes, create test NDRs), **admin** (also override an existing booking, trigger a poll). HMAC-signed bearer tokens, 12-hour expiry; an empty password disables that role.
+- Speech is turned into text by the customer's browser, usually with its maker's online service, or on the device where the browser supports it. The page says this before the call is answered, and keys and typing always work instead. Legal should approve this before a real pilot.
 - The customer chat URL is a capability (unguessable UUID); it never exposes the phone number, the TMS key or the address.
 - Per-IP rate limits on public endpoints (chat and eval: 600/min, login and demo start: 20/min).
 - Failed logins are also slowed down globally, because a caller's address can be faked.

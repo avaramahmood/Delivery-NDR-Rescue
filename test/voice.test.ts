@@ -2,7 +2,11 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { digitsToText, menuTwiml, replyTwiml, TwilioDialer, voiceToken, twilioSignature } from '../src/voice/twilio.ts';
+import { digitsToText, keysFor, menuText, menuTwiml, replyTwiml, TwilioDialer, voiceToken, twilioSignature } from '../src/voice/twilio.ts';
+import { tidySpeech } from '../src/voice/spoken.ts';
+// @ts-expect-error browser module without types
+import { pickVoice, speakable } from '../web/voice.js';
+import { addressLabel } from '../src/agent/templates.ts';
 import { Store } from '../src/store.ts';
 import { WriteExecutor } from '../src/tms/writer.ts';
 import { Agent } from '../src/agent/engine.ts';
@@ -118,4 +122,57 @@ test('no reply after the reminder: the agent places one call before handing off'
   await agent.sweepReminders(); // hand-off
   assert.equal((await store.getConversation(conversation.id))!.state, 'handed_off');
   assert.equal(placed.length, 1, 'only one call');
+});
+
+test('a spoken pincode is joined; phone numbers, times and flat numbers are left alone', () => {
+  for (const [said, want] of [
+    ['flat 402 rose lane 400 069', 'flat 402 rose lane 400069'],
+    ['pincode 4 0 0 0 6 9', 'pincode 400069'],
+    ['four zero zero zero six nine', '400069'],
+    ['four triple zero six nine.', '400069.'],
+    ['पिनकोड चार शून्य शून्य शून्य छह नौ', 'पिनकोड 400069'],
+    ['நாலு பூஜ்ஜியம் பூஜ்ஜியம் பூஜ்ஜியம் ஆறு ஒன்பது', '400069'],
+    ['मकान १२ ४०० ०६९', 'मकान 12 400069'],
+    ['98765 43210', '98765 43210'],
+    ['9876 543 210', '9876 543 210'],
+    ['tomorrow 10 30', 'tomorrow 10 30'],
+    ['do din baad shaam ko', 'do din baad shaam ko'],
+    ['kal shaam ko aa jao', 'kal shaam ko aa jao'],
+  ] as const) assert.equal(tidySpeech(said), want, said);
+});
+
+test('the device voice is matched to the language, and a missing one is reported, not faked', () => {
+  const v = (lang: string) => ({ lang }) as SpeechSynthesisVoice;
+  assert.equal(pickVoice([v('en-US'), v('hi_IN')], 'hi')!.lang, 'hi_IN', 'Android spelling');
+  assert.equal(pickVoice([v('en-IN'), v('hi-IN')], 'hinglish')!.lang, 'hi-IN');
+  assert.equal(pickVoice([v('en-US'), v('hi-IN')], 'ta'), null);
+  assert.equal(pickVoice([], 'ta'), undefined, 'no list yet: try anyway');
+  assert.deepEqual(speakable('Done ✅ See https://x.y/z now. Bye!'), ['Done See now.', 'Bye!']);
+});
+
+test('spoken Hinglish arrives in Hindi letters, and the reply stays Hinglish', async () => {
+  const store = await Store.open(':memory:');
+  const tms = new FakeTms();
+  const agent = new Agent({ store, writer: new WriteExecutor(store), tmsFor: () => tms, config: { reminderAfterMs: 9e5, handoffAfterMs: 18e5, optOutScope: 'shipment', opsContact: '1' } });
+  const ndr = tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'A', phone: '9876543210', preferred_language: 'hinglish' } });
+  const { conversation: c } = await agent.startByAwb(ndr.awb, tms.apiKey, 'demo');
+  assert.doesNotMatch((await agent.handleCustomerMessage(c.id, 'परसों शाम को', undefined, true)).join(' '), /[ऀ-ॿ]/);
+  assert.match((await agent.handleCustomerMessage(c.id, 'परसों शाम को')).join(' '), /[ऀ-ॿ]/, 'typed Hindi still gets Hindi');
+});
+
+test('the call offers only keys that make sense', () => {
+  assert.deepEqual(keysFor('awaiting_reply', 'ADDRESS_ISSUE', false), ['5', '9']);
+  assert.ok(!keysFor('awaiting_reply', 'CUSTOMER_NOT_REACHABLE', true).includes('3'));
+  for (const lang of ['en', 'hinglish', 'hi', 'ta'] as const) {
+    assert.doesNotMatch(menuText(lang, { brand: 'Plum', prepaid: true }), /3/);
+    assert.match(menuText(lang, { brand: 'Plum', prepaid: true }), /2/);
+  }
+});
+
+test('the read-back never says "near next to the temple"', () => {
+  const at = (landmark: string, lang: 'en' | 'hinglish' | 'ta' = 'en') => addressLabel(lang, { line1: 'Flat 4', landmark, city: 'Pune', pincode: '411001' });
+  assert.equal(at('next to the temple'), 'Flat 4, next to the temple, Pune – 411001');
+  assert.match(at('temple'), /near temple/);
+  assert.doesNotMatch(at('school ke saamne', 'hinglish'), /saamne ke paas/);
+  assert.doesNotMatch(at('ஸ்கூல் எதிரில்', 'ta'), /அருகில்/);
 });

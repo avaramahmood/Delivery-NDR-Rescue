@@ -567,8 +567,10 @@ export function slotLabel(lang: Lang, slot: Slot): string {
   return SLOT_LABELS[lang][slot];
 }
 
+/** already says where: "next to the temple", "school ke saamne" need no extra "near" */
+const PLACED = /^(?:near|next to|opposite|opp\b|behind|beside|in front of)\b|\bke\s+(?:saamne|samne|peeche|paas|bagal)|के\s+(?:सामने|पीछे|पास|बगल)|எதிர|பின்னா|பக்கத்|அருக|அருகே|\b(?:ethir\w*|pakkath\w*|pinnad\w*)/i;
 export function addressLabel(lang: Lang, a: { line1: string; landmark?: string; city: string; pincode: string }): string {
-  return [a.line1, a.landmark ? NEAR[lang](a.landmark) : null, `${a.city} – ${a.pincode}`].filter(Boolean).join(', ');
+  return [a.line1, a.landmark ? (PLACED.test(a.landmark) ? a.landmark : NEAR[lang](a.landmark)) : null, `${a.city} – ${a.pincode}`].filter(Boolean).join(', ');
 }
 
 export type Tone = 'friendly' | 'formal';

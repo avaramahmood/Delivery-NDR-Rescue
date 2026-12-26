@@ -81,7 +81,14 @@ const gather = (lang: Lang, action: string, inner: string) =>
   `<Gather input="dtmf speech" numDigits="1" timeout="6" speechTimeout="auto" language="${VOICE_LANG[lang].listen}" action="${esc(action)}" method="POST">${inner}</Gather>`;
 const wrap = (body: string) => `<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`;
 
-export const menuText = (lang: Lang, vars: { brand: string; reason?: string }): string => (vars.reason === 'ADDRESS_ISSUE' ? MENU_ADDRESS : MENU)[lang].replace('{brand}', vars.brand);
+export function menuText(lang: Lang, vars: { brand: string; reason?: string; prepaid?: boolean }): string {
+  const menu = (vars.reason === 'ADDRESS_ISSUE' ? MENU_ADDRESS : MENU)[lang];
+  // nothing to pay online on an order that is already prepaid
+  return (vars.prepaid ? menu.split(/(?<=[.।])\s+/).filter((s) => !s.includes('3')).join(' ') : menu).replace('{brand}', vars.brand);
+}
+/** Keys that mean something right now, for the call inside the page. */
+export const keysFor = (state: string, reason: string, prepaid: boolean): string[] =>
+  state === 'awaiting_confirm' ? ['1', '2', '5'] : reason === 'ADDRESS_ISSUE' ? ['5', '9'] : ['1', '2', ...(prepaid ? [] : ['3']), '5', '9'];
 export const confirmPrompt = (lang: Lang): string => CONFIRM_PROMPT[lang];
 export const goodbyeText = (lang: Lang): string => GOODBYE[lang];
 

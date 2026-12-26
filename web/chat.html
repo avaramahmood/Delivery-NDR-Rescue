@@ -70,9 +70,17 @@
     .call-ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #000; font-weight: 800; font-size: 38px; box-shadow: 0 0 0 0 rgba(31,91,255,.75); }
     .call.ringing .call-ring { animation: ring 1.5s ease-out infinite; } @keyframes ring { to { box-shadow: 0 0 0 34px rgba(31,91,255,0); } }
     .call h2 { font-size: 26px; letter-spacing: -0.02em; margin: 6px 0 0; } .call .said { max-height: 34vh; overflow-y: auto; font-size: 19px; line-height: 1.5; color: #e7e8ec; white-space: pre-wrap; } .call .tiny { color: #9a9ca5; font-size: 14px; }
-    .call-keys { display: grid; grid-template-columns: repeat(5, 56px); gap: 10px; justify-content: center; margin-bottom: 18px; } .call button { font: inherit; font-weight: 700; cursor: pointer; border: 0; color: #fff; } .call-keys button { height: 56px; border-radius: 50%; background: #202227; font-size: 21px; } .call-keys button:hover { background: #33363d; } .call button:disabled { opacity: .45; }
+    .call-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0 auto 14px; max-width: 420px; } .call-keys button { grid-column: span 2; } .call-keys button:nth-child(4):nth-last-child(2), .call-keys button:nth-child(5):last-child { grid-column: span 3; } .call-keys button:first-child:nth-last-child(2), .call-keys button:first-child:nth-last-child(2) ~ button, .call-keys button:first-child:nth-last-child(4), .call-keys button:first-child:nth-last-child(4) ~ button { grid-column: span 3; } .call button { font: inherit; font-weight: 700; cursor: pointer; border: 0; color: #fff; } .call-keys button { min-width: 0; min-height: 60px; padding: 6px 8px; border-radius: 16px; background: #202227; } .call-keys button:hover { background: #33363d; } .call button:disabled { opacity: .45; }
+    .call-keys button b { display: block; font-size: 21px; line-height: 1.1; } .call-keys button span { font-size: 13px; font-weight: 500; color: #c4c6cd; }
+    .call-state { min-height: 24px; font-size: 16px; color: #b9ccff; } .call.listening .call-ring { background: var(--blue); color: #fff; animation: ring 1.5s ease-out infinite; }
+    .play { border: 0; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 10px 12px 10px 0; margin: -6px 0 -10px; min-height: 44px; }
+    .meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .meta .time { margin-left: auto; }
+    .call:not(.ringing) { grid-template-rows: minmax(0, 1fr) auto; padding-top: calc(20px + env(safe-area-inset-top)); gap: 12px; } .call:not(.ringing) .tiny { display: none; } .call:not(.ringing) .call-info { max-height: 100%; min-height: 0; overflow-y: auto; align-content: center; } .call:not(.ringing) .call-foot { width: min(440px, 100%); }
+    @media (max-height: 760px) { .call:not(.ringing) .call-ring { width: 56px; height: 56px; font-size: 24px; } .call:not(.ringing) .said { font-size: 17px; } }
+    @media (max-width: 559px) { .call:not(.ringing) .call-ring { width: 64px; height: 64px; font-size: 27px; } .call:not(.ringing) h2 { font-size: 21px; } .call:not(.ringing) .said { font-size: 17px; max-height: none; } }
+    .hint { margin: 0; padding: 8px 16px 0; font-size: 14px; color: var(--ink-2); } .hint:empty { display: none; }
     .call-main { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; } .call-main button { min-height: 54px; padding: 0 28px; border-radius: 999px; background: #202227; } .call-main .yes { background: var(--blue); } .call-main .bye { background: #d92d20; } .call button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-    @media (prefers-reduced-motion: reduce) { .call.ringing .call-ring { animation: none; box-shadow: 0 0 0 8px var(--blue); } }
+    @media (prefers-reduced-motion: reduce) { .call.listening .call-ring { animation: none; } .call.ringing .call-ring { animation: none; box-shadow: 0 0 0 8px var(--blue); } }
   </style>
 </head>
 <body>
@@ -87,6 +95,7 @@
     <div class="fringe" aria-hidden="true"></div>
     <section class="thread" id="thread" aria-live="polite" aria-label="Messages"><span class="bone" id="wait" style="width:72%;height:64px;border-radius:16px"></span></section>
     <div class="chips" id="chips" aria-label="Quick replies"></div>
+    <p class="hint" id="hint" role="status"></p>
     <form class="composer" id="composer">
       <label for="text" style="position:absolute;left:-9999px">Message</label>
       <input id="text" autocomplete="off" enterkeyhint="send" maxlength="2000" placeholder="Type a message">
@@ -99,6 +108,7 @@
 
   <script type="module">
     import { api, el, clock } from '/common.js';
+    import { say, hush, unlock, listen, finishListening, stopListening, isListening, canSpeak, canListen } from '/voice.js';
     const id = new URLSearchParams(location.search).get('c');
     const thread = document.getElementById('thread');
     const chips = document.getElementById('chips');
@@ -107,11 +117,29 @@
     const status = document.getElementById('status');
     let lastId = 0;
     let busy = false;
+    let voiceOn = false;
+    let lastSaid = '';
 
     const PLACEHOLDER = { en: 'Type a message', hinglish: 'Message likhein', hi: 'संदेश लिखें', ta: 'செய்தியை உள்ளிடவும்' };
     const SEND = { en: 'Send', hinglish: 'Bhejein', hi: 'भेजें', ta: 'அனுப்பு' };
     const TYPING = { en: 'typing…', hinglish: 'typing…', hi: 'लिख रहे हैं…', ta: 'தட்டச்சு செய்கிறது…' };
     const WAITING = { en: 'Still checking. No need to resend.', hinglish: 'Check kar rahe hain. Dobara na bhejein.', hi: 'जाँच जारी है। दोबारा न भेजें।', ta: 'சரிபார்க்கிறோம். மீண்டும் அனுப்ப வேண்டாம்.' };
+    const PLAY = { en: 'Listen', hinglish: 'Sunein', hi: 'सुनिए', ta: 'கேட்கவும்' };
+    const LISTENING = { en: 'Listening… tap the mic when you finish.', hinglish: 'Sun rahe hain… bol kar mic dabayein.', hi: 'सुन रहे हैं… बोलकर माइक दबाइए।', ta: 'கேட்கிறது… பேசி முடித்ததும் மைக்கை அழுத்துங்கள்.' };
+    const PROBLEM = {
+      blocked: { en: 'The microphone is blocked. Allow it in your browser, or type your reply.', hinglish: 'Microphone band hai. Browser mein allow karein, ya type karein.', hi: 'माइक्रोफ़ोन बंद है। ब्राउज़र में अनुमति दीजिए, या लिखकर भेजिए।', ta: 'மைக்ரோஃபோன் தடுக்கப்பட்டுள்ளது. உலாவியில் அனுமதியுங்கள், அல்லது தட்டச்சு செய்யுங்கள்.' },
+      silence: { en: "I didn't hear anything. Tap the mic and try again.", hinglish: 'Kuch sunai nahi diya. Mic dabakar phir bolein.', hi: 'कुछ सुनाई नहीं दिया। माइक दबाकर फिर बोलिए।', ta: 'எதுவும் கேட்கவில்லை. மைக்கை அழுத்தி மீண்டும் பேசுங்கள்.' },
+      offline: { en: 'Speech is not available right now. Please type your reply.', hinglish: 'Abhi bolkar likhna nahi ho pa raha. Type karein.', hi: 'अभी बोलकर लिखना उपलब्ध नहीं है। कृपया लिखकर भेजिए।', ta: 'பேச்சு வசதி இப்போது இல்லை. தட்டச்சு செய்யுங்கள்.' },
+      voice: { en: "This device can't read this language aloud. The message is on the screen.", hinglish: 'Ye device awaaz mein nahi padh sakta. Message screen par hai.', hi: 'यह डिवाइस हिंदी में पढ़कर नहीं सुना सकता। संदेश स्क्रीन पर है।', ta: 'இந்தச் சாதனத்தில் தமிழ்க் குரல் இல்லை. செய்தி திரையில் உள்ளது.' },
+    };
+    let conv = null;
+    const L = (table) => table[conv?.language] ?? table.en;
+    let hintTimer;
+    function hint(text, stay = false) {
+      clearTimeout(hintTimer);
+      document.getElementById('hint').textContent = text;
+      if (text && !stay) hintTimer = setTimeout(() => hint(''), 7000);
+    }
     // one-tap replies in the customer's own language, chosen by what the agent is waiting for
     const QUICK = {
       confirm: { en: ['Yes', 'No'], hinglish: ['Haan', 'Nahi'], hi: ['हाँ', 'नहीं'], ta: ['ஆம்', 'இல்லை'] },
@@ -133,9 +161,13 @@
       const b = el('div', { class: `bubble ${m.sender}${animate ? ' enter' : ''}` });
       if (m.sender === 'ops') b.append(el('span', { class: 'who-line', text: 'Dellivery team' }));
       b.append(linkify(m.text));
-      if (m.sender !== 'system') b.append(el('span', { class: 'time', text: clock(m.at) }));
+      const ours = m.sender === 'agent' || m.sender === 'ops';
+      if (m.sender !== 'system') b.append(el('div', { class: 'meta' }, [
+        ours && canSpeak ? el('button', { class: 'play', type: 'button', text: L(PLAY), 'aria-label': `${L(PLAY)}: ${m.text.slice(0, 60)}`, onclick: () => { unlock(); readOut([m.text]); } }) : null,
+        el('span', { class: 'time', text: clock(m.at) }),
+      ]));
       thread.append(b);
-      if (animate && (m.sender === 'agent' || m.sender === 'ops')) speak(m.text);
+      if (ours) (lastSaid = m.text), animate && queueSpeech(m.text);
     }
 
     function renderChips(c) {
@@ -156,7 +188,6 @@
       chips.replaceChildren();
     }
 
-    let conv = null;
     // iPhones cover the page with the keyboard instead of shrinking it: follow the visible area so the reply box stays in view
     const vv = window.visualViewport;
     vv?.addEventListener('resize', () => { if (vv.scale > 1.01) return; document.documentElement.style.setProperty('--vh', `${vv.height}px`); scrollTo(0, 0); thread.scrollTop = thread.scrollHeight; });
@@ -222,70 +253,120 @@
         return () => { clearInterval(timer); ctx.close(); };
       } catch { return () => {}; }
     }
+    const ON_CALL = {
+      speaking: { en: 'Dellivery is speaking', hinglish: 'Dellivery bol raha hai', hi: 'Dellivery बोल रहा है', ta: 'Dellivery பேசுகிறது' },
+      listening: { en: 'Listening. Speak now, or press a key.', hinglish: 'Sun rahe hain. Boliye, ya button dabayein.', hi: 'सुन रहे हैं। बोलिए, या बटन दबाइए।', ta: 'கேட்கிறது. பேசுங்கள், அல்லது பட்டனை அழுத்துங்கள்.' },
+      thinking: { en: 'One moment…', hinglish: 'Ek minute…', hi: 'एक क्षण…', ta: 'ஒரு நிமிடம்…' },
+      keys: { en: 'Press a key, or tap Speak.', hinglish: 'Button dabayein, ya Bolein dabayein.', hi: 'बटन दबाइए, या "बोलिए" दबाइए।', ta: 'பட்டனை அழுத்துங்கள், அல்லது "பேசவும்" அழுத்துங்கள்.' },
+      onlyKeys: { en: "Can't use the microphone. Press a key.", hinglish: 'Mic nahi chal raha. Button dabayein.', hi: 'माइक नहीं चल रहा। बटन दबाइए।', ta: 'மைக் வேலை செய்யவில்லை. பட்டனை அழுத்துங்கள்.' },
+      unheard: { en: "I didn't hear you. Press a key, or tap Speak.", hinglish: 'Sunai nahi diya. Button dabayein, ya Bolein dabayein.', hi: 'सुनाई नहीं दिया। बटन दबाइए, या "बोलिए" दबाइए।', ta: 'கேட்கவில்லை. பட்டனை அழுத்துங்கள், அல்லது "பேசவும்" அழுத்துங்கள்.' },
+      lost: { en: 'The line dropped. Your chat is still here.', hinglish: 'Call kat gaya. Chat yahin hai.', hi: 'कॉल कट गया। चैट यहीं है।', ta: 'அழைப்பு துண்டிக்கப்பட்டது. உரையாடல் இங்கேயே உள்ளது.' },
+    };
+    const KEYS = {
+      menu: { 1: { en: 'Tomorrow morning', hinglish: 'Kal subah', hi: 'कल सुबह', ta: 'நாளை காலை' }, 2: { en: 'Tomorrow evening', hinglish: 'Kal shaam', hi: 'कल शाम', ta: 'நாளை மாலை' }, 3: { en: 'Pay online', hinglish: 'Online payment', hi: 'ऑनलाइन भुगतान', ta: 'ஆன்லைனில் செலுத்த' }, 5: { en: 'A person', hinglish: 'Team se baat', hi: 'टीम से बात', ta: 'குழுவிடம் பேச' }, 9: { en: 'Stop messages', hinglish: 'Messages band', hi: 'संदेश बंद', ta: 'செய்திகளை நிறுத்த' } },
+      confirm: { 1: { en: 'Yes', hinglish: 'Haan', hi: 'हाँ', ta: 'ஆம்' }, 2: { en: 'Change it', hinglish: 'Badlein', hi: 'बदलिए', ta: 'மாற்ற' }, 5: { en: 'A person', hinglish: 'Team se baat', hi: 'टीम से बात', ta: 'குழுவிடம் பேச' } },
+    };
+    const PRIVACY = {
+      en: 'This call happens inside this page. If you speak, your browser may use its own online service to turn speech into text.',
+      hinglish: 'Ye call isi page mein hai. Bolne par aapka browser apni online service se awaaz ko text mein badal sakta hai.',
+      hi: 'यह कॉल इसी पेज में है। बोलने पर आपका ब्राउज़र अपनी ऑनलाइन सेवा से आवाज़ को लिखावट में बदल सकता है।',
+      ta: 'இந்த அழைப்பு இந்தப் பக்கத்திலேயே நடக்கிறது. நீங்கள் பேசினால், உங்கள் உலாவி அதன் ஆன்லைன் சேவை மூலம் பேச்சை எழுத்தாக மாற்றக்கூடும்.',
+    };
     const phone = (body) => api(`/api/chat/${encodeURIComponent(id)}/call`, { method: 'POST', body });
     function closeCall() {
       ringer?.();
       ringer = null;
-      recognizer?.stop();
+      stopListening();
+      hush();
+      navigator.vibrate?.(0);
       callBox?.remove();
       callBox = null;
-      setVoice(false);
       refresh().then(() => renderChips(conv)).catch(() => {});
+      input.focus({ preventScroll: true });
     }
     function ring() {
       if (callBox) return;
-      const t = CALL[conv.language] ?? CALL.en;
+      stopListening();
+      hush();
+      const t = L(CALL);
       const said = el('p', { class: 'said', text: t.about.replace('{b}', conv.brand), 'aria-live': 'assertive' });
+      const state = el('p', { class: 'call-state', role: 'status' });
       const title = el('h2', { text: t.title });
       const foot = el('div', { class: 'call-foot' });
-      callBox = el('div', { class: 'call ringing', role: 'dialog', 'aria-modal': 'true', 'aria-label': t.title }, [
-        el('div', { class: 'call-info' }, [el('div', { class: 'call-ring', 'aria-hidden': 'true', text: 'D' }), title, said, el('p', { class: 'tiny', text: 'This call happens inside this page. No phone rings.' })]),
+      const box = (callBox = el('div', { class: 'call ringing', role: 'dialog', 'aria-modal': 'true', 'aria-label': t.title }, [
+        el('div', { class: 'call-info' }, [el('div', { class: 'call-ring', 'aria-hidden': 'true', text: 'D' }), title, said, state, el('p', { class: 'tiny', text: L(PRIVACY) })]),
         foot,
-      ]);
-      const hear = (lines) => { said.textContent = lines.join('\n'); for (const l of lines) speak(l); };
-      const hangUp = (action) => { phone({ action }).catch(() => {}); if ('speechSynthesis' in window) speechSynthesis.cancel(); closeCall(); };
+      ]));
+      let step = 0; // a key press, a new answer or hanging up makes anything older irrelevant
+      let micWorks = canListen;
+      const open = (n) => callBox === box && step === n;
+      const show = (k) => { box.classList.toggle('listening', k === 'listening'); state.textContent = k ? L(ON_CALL[k]) : ''; };
+      const hangUp = (action) => { step++; phone({ action }).catch(() => {}); closeCall(); };
+      const lost = () => { show('lost'); setTimeout(() => callBox === box && closeCall(), 2500); };
+
+      const hear = async (tapped) => {
+        const n = ++step;
+        show('listening');
+        const r = await listen(conv.language, (words) => { if (open(n)) said.textContent = words; });
+        if (!open(n)) return;
+        if (r.text) { said.textContent = r.text; return tell({ speech: r.text }); }
+        if (r.problem === 'blocked' || r.problem === 'offline') micWorks = !tapped && micWorks && r.problem === 'blocked' ? micWorks : false;
+        show(!micWorks ? 'onlyKeys' : r.problem === 'silence' ? 'unheard' : 'keys');
+        if (!micWorks) foot.querySelector('.talk-btn')?.remove();
+      };
+      const play = async (r) => {
+        const n = ++step;
+        said.textContent = r.say.join('\n');
+        const set = KEYS[r.keys?.includes('9') ? 'menu' : 'confirm'];
+        foot.replaceChildren(
+          el('div', { class: 'call-keys', role: 'group', 'aria-label': 'Keypad' }, r.done ? [] : (r.keys ?? []).map((k) => el('button', { type: 'button', onclick: () => tell({ digits: k }) }, [el('b', { text: k }), el('span', { text: L(set[k]) })]))),
+          el('div', { class: 'call-main' }, [!r.done && micWorks ? el('button', { class: 'yes talk-btn', type: 'button', text: t.speak, onclick: () => (isListening() ? finishListening() : hear(true)) }) : null, el('button', { class: 'bye', type: 'button', text: t.end, onclick: () => (r.done ? closeCall() : hangUp('end')) })]),
+        );
+        show('speaking');
+        const spoke = await say(r.say, conv.language);
+        if (!open(n)) return;
+        if (r.done) { show(''); setTimeout(() => open(n) && closeCall(), spoke === 'done' ? 1500 : 9000); return; }
+        if (spoke === 'done' && micWorks) hear(false);
+        else show(micWorks ? 'keys' : 'onlyKeys');
+      };
       const tell = async (body) => {
-        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        const n = ++step;
+        stopListening();
+        hush();
+        unlock();
         foot.querySelectorAll('button:not(.bye)').forEach((b) => (b.disabled = true));
+        show('thinking');
         try {
           const r = await phone({ action: 'input', ...body });
-          hear(r.say);
-          if (r.done) { foot.querySelectorAll('button:not(.bye)').forEach((b) => b.remove()); setTimeout(() => callBox && closeCall(), 9000); }
-        } catch { hangUp('end'); }
-        foot.querySelectorAll('button').forEach((b) => (b.disabled = false));
-      };
-      const listen = () => {
-        if (recognizer) return recognizer.stop();
-        speechSynthesis.cancel();
-        recognizer = new SR();
-        recognizer.lang = LISTEN_LANG[conv.language] ?? 'en-IN';
-        let heard = '';
-        said.textContent = LISTENING[conv.language] ?? LISTENING.en;
-        recognizer.onresult = (e) => { heard = e.results[0][0].transcript; said.textContent = heard; };
-        recognizer.onerror = () => {};
-        recognizer.onend = () => { recognizer = null; if (callBox && heard.trim()) tell({ speech: heard.trim() }); };
-        recognizer.start();
+          if (!open(n)) return;
+          await refresh(false).catch(() => {}); // the agent may have changed language
+          if (open(n)) play(r);
+        } catch { if (open(n)) lost(); }
       };
       const answer = el('button', { class: 'yes', type: 'button', text: t.answer, onclick: async () => {
+        unlock();
         ringer?.();
         ringer = null;
-        setVoice(true);
-        callBox.classList.remove('ringing');
+        navigator.vibrate?.(0);
+        box.classList.remove('ringing');
         title.textContent = t.live;
-        foot.replaceChildren(
-          el('div', { class: 'call-keys', role: 'group', 'aria-label': 'Keypad' }, ['1', '2', '3', '5', '9'].map((k) => el('button', { type: 'button', text: k, onclick: () => tell({ digits: k }) }))),
-          el('div', { class: 'call-main' }, [SR ? el('button', { class: 'yes', type: 'button', text: t.speak, onclick: listen }) : null, el('button', { class: 'bye', type: 'button', text: t.end, onclick: () => hangUp('end') })]),
-        );
-        try { hear((await phone({ action: 'answer' })).say); } catch { closeCall(); }
+        answer.disabled = true;
+        const n = ++step;
+        show('thinking');
+        try { const r = await phone({ action: 'answer' }); if (open(n)) play(r); } catch { if (open(n)) lost(); }
       } });
       foot.append(el('div', { class: 'call-main' }, [el('button', { class: 'bye', type: 'button', text: t.decline, onclick: () => hangUp('decline') }), answer]));
-      document.body.append(callBox);
+      document.body.append(box);
       ringer = tone();
+      navigator.vibrate?.([500, 300, 500, 900, 500, 300, 500]);
       answer.focus();
     }
 
-    async function submit(text) {
+    async function submit(text, spoken = false) {
       if (!text || busy) return;
+      hush();
+      stopListening();
+      hint('');
       const typing = document.activeElement === input || !matchMedia('(pointer: coarse)').matches; // after a tapped reply, don't pop the phone keyboard open
       busy = true;
       input.value = '';
@@ -296,13 +377,13 @@
       status.textContent = TYPING[conv?.language] ?? TYPING.en;
       const slow = setTimeout(() => { status.textContent = WAITING[conv?.language] ?? WAITING.en; }, 3000);
       try {
-        await api(`/api/chat/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { text } });
+        await api(`/api/chat/${encodeURIComponent(id)}/messages`, { method: 'POST', body: spoken ? { text, spoken } : { text } });
         // the server echoes our message too; skip it so it isn't shown twice
         const data = await api(`/api/chat/${encodeURIComponent(id)}?after=${lastId}`);
         conv = data.conversation;
         for (const m of data.messages) {
           if (m.id <= lastId) continue;
-          if (!(m.sender === 'customer' && m.text === text)) addBubble(m, true);
+          if (!(m.sender === 'customer' && (m.text === text || spoken))) addBubble(m, true);
           lastId = Math.max(lastId, m.id);
         }
         thread.scrollTop = thread.scrollHeight;
@@ -320,68 +401,54 @@
       }
     }
 
-    // ---------------------------------------------------------------- voice mode (Web Speech API, in the browser)
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    // ---------------------------------------------------------------- speaking and listening in the chat (web/voice.js)
     const mic = document.getElementById('mic');
     const speaker = document.getElementById('speaker');
-    const LISTEN_LANG = { en: 'en-IN', hinglish: 'en-IN', hi: 'hi-IN', ta: 'ta-IN' };
-    const LISTENING = { en: 'listening…', hinglish: 'sun rahe hain…', hi: 'सुन रहे हैं…', ta: 'கேட்கிறது…' };
-    let voiceOn = false;
-    let recognizer = null;
-
-    function pickVoice(lang) {
-      const want = LISTEN_LANG[lang] ?? 'en-IN';
-      const voices = speechSynthesis.getVoices();
-      return voices.find((v) => v.lang === want) ?? voices.find((v) => v.lang.startsWith(want.slice(0, 2))) ?? null;
+    let queue = [];
+    async function readOut(lines) {
+      if ((await say(lines, conv?.language ?? 'en')) === 'no-voice') hint(L(PROBLEM.voice));
     }
-    function speak(text) {
-      if (!voiceOn || !('speechSynthesis' in window)) return;
-      const clean = text.replace(/https?:\/\/\S+/g, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
-      if (!clean) return;
-      const u = new SpeechSynthesisUtterance(clean);
-      const lang = conv?.language ?? 'en';
-      u.lang = LISTEN_LANG[lang] ?? 'en-IN';
-      const v = pickVoice(lang);
-      if (v) u.voice = v;
-      speechSynthesis.speak(u);
+    // replies that arrive together are read as one, in order; the call has its own voice
+    function queueSpeech(text) {
+      if (!voiceOn || callBox) return;
+      if (!queue.length) queueMicrotask(() => { const lines = queue; queue = []; readOut(lines); });
+      queue.push(text);
     }
     function setVoice(on) {
       voiceOn = on;
       speaker.setAttribute('aria-pressed', String(on));
-      if (!on && 'speechSynthesis' in window) speechSynthesis.cancel();
+      if (!on) hush();
     }
-    if ('speechSynthesis' in window) {
+    if (canSpeak) {
       speaker.hidden = false;
-      speaker.addEventListener('click', () => setVoice(!voiceOn));
-    }
-    if (SR) {
-      mic.hidden = false;
-      mic.addEventListener('click', () => {
-        if (recognizer) return recognizer.stop();
-        if ('speechSynthesis' in window) speechSynthesis.cancel();
-        setVoice(true); // talking to it means you want to hear it back
-        recognizer = new SR();
-        recognizer.lang = LISTEN_LANG[conv?.language] ?? 'en-IN';
-        recognizer.interimResults = true;
-        recognizer.maxAlternatives = 1;
-        mic.classList.add('listening');
-        status.textContent = LISTENING[conv?.language] ?? LISTENING.en;
-        let finalText = '';
-        recognizer.onresult = (e) => {
-          const r = e.results[e.results.length - 1];
-          input.value = r[0].transcript;
-          if (r.isFinal) finalText = r[0].transcript;
-        };
-        recognizer.onerror = () => {};
-        recognizer.onend = () => {
-          mic.classList.remove('listening');
-          recognizer = null;
-          status.textContent = 'Delivery updates';
-          if (finalText.trim()) submit(finalText.trim());
-        };
-        recognizer.start();
+      speaker.addEventListener('click', () => {
+        unlock();
+        setVoice(!voiceOn);
+        if (voiceOn && lastSaid) readOut([lastSaid]);
       });
     }
+    if (canListen) {
+      mic.hidden = false;
+      mic.addEventListener('click', async () => {
+        if (isListening()) return finishListening();
+        if (busy) return;
+        unlock();
+        setVoice(true); // talking to it means you want to hear it back
+        const typed = input.value;
+        mic.classList.add('listening');
+        mic.setAttribute('aria-pressed', 'true');
+        hint(L(LISTENING), true);
+        const r = await listen(conv?.language ?? 'en', (words) => { input.value = words; });
+        mic.classList.remove('listening');
+        mic.setAttribute('aria-pressed', 'false');
+        hint('');
+        if (r.text) return submit(r.text, true);
+        if (r.problem === 'stopped') return;
+        input.value = typed;
+        hint(L(PROBLEM[r.problem]));
+      });
+    }
+    addEventListener('pagehide', () => { stopListening(); hush(); });
 
     send.addEventListener('pointerdown', (e) => { if (document.activeElement === input) e.preventDefault(); });
     document.getElementById('composer').addEventListener('submit', (e) => {

@@ -21,6 +21,7 @@ import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, 
 import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
 import { promiseViolation } from '../safety/guard.ts';
 import type { PolicyKb } from './kb.ts';
+import { tidySpeech } from '../voice/spoken.ts';
 import type { DeskAlert } from '../alerts.ts';
 import type { IntentClassifier } from './llm.ts';
 import type { IntentModel } from './intentModel.ts';
@@ -293,11 +294,11 @@ export class Agent {
 
   // ------------------------------------------------------------------ customer messages
 
-  handleCustomerMessage(id: string, text: string, traceId?: string): Promise<string[]> {
-    return this.withLock(id, () => this.handle(id, text, traceId));
+  handleCustomerMessage(id: string, text: string, traceId?: string, spoken = false): Promise<string[]> {
+    return this.withLock(id, () => this.handle(id, spoken ? tidySpeech(text) : text, traceId, spoken));
   }
 
-  private async handle(id: string, rawText: string, traceId?: string): Promise<string[]> {
+  private async handle(id: string, rawText: string, traceId?: string, spoken = false): Promise<string[]> {
     let conv = await this.store.getConversation(id);
     if (!conv) throw new NotFoundError('conversation not found');
     const text = rawText.slice(0, 2000);
@@ -310,7 +311,9 @@ export class Agent {
       return []; // legal: never message again
     }
     if (conv.state === 'queued') Object.assign(base, { state: 'awaiting_reply', contacted_at: now });
-    const lang = this.replyLang(conv.brand, detectLanguage(text, conv.language));
+    const heard = detectLanguage(text, conv.language);
+    // spoken Hinglish comes back in Hindi letters: the customer still reads Hinglish
+    const lang = this.replyLang(conv.brand, spoken && heard === 'hi' && conv.language === 'hinglish' ? 'hinglish' : heard);
     base.language = lang;
     conv = await this.store.updateConversation(id, base);
     if (conv.mode === 'human' && !parseMessage(text).optOut) {
