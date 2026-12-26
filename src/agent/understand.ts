@@ -40,11 +40,12 @@ function rulesFoundSomething(p: Parsed): boolean {
 
 /** Returns `p` itself when the reader changes nothing. */
 export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
-  if (p.optOut) return p;
+  if (p.optOut || p.situation || p.wrongNumber) return p;
+  // A literal restatement only counts when the engine also matches it to the pending offer.
+  if (p.yes && p.slot && namesDay(p) && /^(?:yes|yeah|ok(?:ay)?|haan)[,\s]+(?:today|tomorrow|day after tomorrow|kal|parso|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s+(?:morning|evening|afternoon|subah|shaam|dopahar)[.!]*$/i.test(text.trim())) return p;
   // "600040", "12/4": digits carry facts, not a meaning. "achha" and "hmm" mean "I see", never a yes.
   if (!/\p{L}/u.test(text) || (r.intent === 'confirm_yes' && /^[\s\W]*(a+c+h+a+|h+m+)[\s\W]*$/i.test(text))) return p;
   // "you are useless, stop bothering me": insults close politely with a contact; a plain request to stop is an opt-out
-  if (p.situation === 'bereaved' || p.situation === 'other_parcel') return p; // always a person
   if (r.intent === 'opt_out') return r.confidence >= 0.85 && !p.abusive ? { ...p, optOut: true } : p;
   // "any day, any time": we propose a slot, unless the message is really about something else
   if (p.anytime && p.postpone && !ABOUT_THE_PARCEL.has(r.intent)) return p;
@@ -64,7 +65,7 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
       // two readers must not disagree on a yes: it is what authorises a write
       return p.no || p.conditional || p.hesitant || p.isQuestion || p.refuse || p.unsure || p.postpone || r.confidence < 0.9 ? p : { ...q, yes: true };
     case 'confirm_no':
-      return p.yes ? p : { ...q, no: true };
+      return { ...q, no: true };
     case 'reschedule':
       return { ...q, wantsDelivery: true, ...(p.anytime && !p.slot ? { postpone: true } : {}) };
     case 'keep_order':

@@ -53,14 +53,16 @@ Both hooks also work on the Render URL directly.
 | Bonus | Replies in Tamil and Hindi script | Done | all templates in Devanagari and Tamil script |
 | Bonus | Voice call to customers who don't reply | **Live inside the chat page**: after the one reminder the open chat rings, speaks the question in the customer's language and takes keys or speech | Start a chat, press "Don't reply", then "Still no reply". `src/voice/web.ts`. It speaks only if the browser has a voice for the language (phones and Edge usually do); the words are always shown |
 | Bonus | The same call to a real phone | Built and tested in code, **not live**: needs a paid calling account | `src/voice/twilio.ts`; set `TWILIO_*` to switch on |
-| Extra | **Courier disputed**: how often customers say the logged reason is untrue ("nobody came") | Done | `COURIER_DISPUTED` events, console metric |
+| Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
+| Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
+| Extra | Labelled simulated TMS | Done | A separate sample shipment can be booked while the sandbox is unavailable. |
 | Extra | Grounded policy answers with abstention, LLM fallback with masking, RBAC, observability panel, public demo | Done | `src/agent/kb.ts`, `llm.ts`, `src/auth.ts`, `src/obs.ts` |
 
 ## Results
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test`: 172 tests, run on GitHub on every push |
+| Unit + integration tests | `npm test` runs 189 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
@@ -71,6 +73,16 @@ Both hooks also work on the Render URL directly.
 | AI cost per rescue | ₹0 in the 300 samples: the model runs on our own server |
 
 The sweep uses the messages our model was trained on, so it tests what the agent does with them, not how well the model reads new ones. The sealed chats were written before the model was connected, by the same AI that built the agent, so they are harder than the samples but not independent. No native speaker has reviewed the Hindi or Tamil replies yet.
+
+## Trying a delivery during a sandbox outage
+
+On the home page choose **Try a simulated TMS**. A failed sandbox start also offers this option. The chat and desk label the sample throughout. Use fictional details. Select a delivery day and time, confirm it, then open the desk and filter by **Simulated TMS** to see the booking. Sample shipments have their own records, use local pincode checks, and cannot place phone calls or take payments. The default metrics exclude simulations. Existing sandbox chats keep using the sandbox, including for delayed writes.
+
+For a cash reattempt, compare the door word in the chat with the courier note in the shipment timeline. The customer should wait for the courier to say the word before paying. This is a manual check. The app cannot enforce cash collection at the door. A mismatch, personal UPI request, lost courier or disputed delivery flags the desk. For a disputed visit, the desk can copy a proof request for the courier to send through the internal delivery system. Nothing is sent automatically.
+
+## Concurrent confirmations
+
+`npm run burst` starts 25 chats on one key, then submits all 25 confirmations together through the real client and rate limiter against a local TMS. In a local run, all 25 booked exactly once. With the default 28 requests per minute, the initial reads left three slots for writes. The other 22 confirmations waited about a minute (median 60.2 s, p95 60.7 s). The chat displays a waiting message after three seconds. A live sandbox may also add retries or competing traffic.
 
 ## How it works (short)
 
@@ -159,6 +171,8 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 | Tests and eval | Wrote the unit and integration tests, the in-memory fake TMS, the eval harness, chaos mode and the adversarial suite |
 | UI | Built the console, chat and landing page using the `frontend-design` and `design-motion-principles` skills, and checked the flows in a headless browser (Playwright) |
 | Docs | Drafted this README, the architecture doc, the discovery note and the handoff plan from the code |
+
+**Follow-up by Codex**. Reproduced the reported messages with the local reader, revised confirmation, opt-out, payment and desk handling, added a simulated TMS, door words, courier proof drafts and a concurrent chat check. The author supplied the failure examples and feature priorities.
 
 **Author's own review notes**: *(to be written by the author after reviewing the code: what was read and understood, what was changed, open questions)*
 

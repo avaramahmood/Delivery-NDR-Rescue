@@ -6,10 +6,11 @@
 // to the customer, executed only after an explicit "yes", through the idempotent WriteExecutor.
 // Silent failure: a conversation stuck in a waiting state. The reminder sweep moves every waiting
 // conversation forward (one reminder, then hand-off), so none can sit unnoticed.
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Conversation, ConvSource, Store } from '../store.ts';
 import type { Ndr, Outcome, WriteAction } from '../schemas.ts';
-import type { TmsApi } from '../tms/client.ts';
+import type { ShipmentApi, TmsApi } from '../tms/client.ts';
+import { simulation } from '../tms/simulation.ts';
 import { slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
@@ -63,6 +64,9 @@ type Pending = {
   proposals?: number;
   /** delivery instruction passed to the courier in the TMS note */
   note?: string;
+  /** Final courier note. Keep it unchanged across deferred writes. */
+  bookingNote?: string;
+  cashOnly?: boolean;
   /** "kal shaam aana, online pay karunga": the slot to confirm once the payment switch is saved */
   next?: { date: string; slot: Slot };
 };
@@ -97,6 +101,8 @@ const doubtfulYes = (p: Parsed, mapped: unknown) => {
 const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s+nahi|लैंडमार्क\s+नहीं|அடையாளம்\s+இல்லை)/i;
 /** a change to a slot that is already booked */
 const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
+const DOOR_WORDS = ['Mango', 'Lotus', 'Apple', 'Tiger', 'River', 'Lemon', 'Rose', 'Star', 'Peach', 'Moon', 'Kite', 'Jasmine'];
+const DOOR_ISSUES = new Set(['courier_lost', 'personal_upi', 'door_word_mismatch', 'delivery_disputed']);
 /** still worth acting on after the case is resolved */
 const PEOPLE = new Set(['already_received', 'already_paid', 'damaged', 'legal_threat', 'bereaved', 'other_parcel', 'which_order', 'change_language', 'otp_issue']);
 const WAITING: Conversation['state'][] = ['awaiting_reply', 'awaiting_confirm'];
@@ -160,6 +166,10 @@ export class Agent {
 
   private iso(): string {
     return this.now().toISOString();
+  }
+
+  shipmentFor(c: Conversation): ShipmentApi {
+    return c.source === 'simulation' ? simulation(c, this.store, this.now) : this.tmsFor(c.tenant_key);
   }
 
   private event(conv: Conversation, type: string, detail: Record<string, unknown> | null = null, actor = 'agent', traceId?: string) {
@@ -290,7 +300,7 @@ export class Agent {
     const lang = this.replyLang(conv.brand, detectLanguage(text, conv.language));
     base.language = lang;
     conv = await this.store.updateConversation(id, base);
-    if (conv.mode === 'human') {
+    if (conv.mode === 'human' && !parseMessage(text).optOut) {
       await this.event(conv, 'CUSTOMER_MESSAGE_DURING_TAKEOVER', null, 'customer', traceId);
       return [];
     }
@@ -327,12 +337,37 @@ export class Agent {
   }
 
   private pending(t: Turn): Pending {
-    return { ...((t.patch.pending ?? t.conv.pending ?? {}) as Pending) };
+    return { ...(('pending' in t.patch ? t.patch.pending : t.conv.pending) as Pending | null) };
   }
 
   private async route(t: Turn, p: Parsed, text: string): Promise<void> {
     const c = t.conv;
     if (p.optOut) return this.optOut(t);
+    if (p.situation && DOOR_ISSUES.has(p.situation)) {
+      const reason = p.situation;
+      if (reason === 'delivery_disputed') await this.recordDispute(t, reason);
+      const reply = reason === 'courier_lost' || reason === 'delivery_disputed' ? reason : 'unsafe_payment';
+      if (c.state === 'resolved' || c.state === 'resolving') {
+        await this.needsPerson(t, reason);
+        return this.say(t, reply);
+      }
+      t.patch.pending = null;
+      return this.handoff(t, reason, reply);
+    }
+    if (p.situation === 'bot_identity') {
+      this.say(t, 'bot_identity');
+      if (WAITING.includes(c.state)) this.resume(t);
+      return;
+    }
+    if (p.situation === 'person_requested' || p.situation === 'pincode_unknown' || p.situation === 'identity_check') {
+      if (p.situation === 'identity_check') this.say(t, 'bot_identity');
+      if (c.state === 'resolved' || c.state === 'resolving') {
+        await this.needsPerson(t, p.situation);
+        return this.say(t, 'desk_ack');
+      }
+      t.patch.pending = null;
+      return this.handoff(t, p.situation, 'desk_ack');
+    }
     // Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia, Urdu: say what we can read, and bring a person
     if (OTHER_SCRIPT.test(text) && c.state !== 'closed' && !hasSchedule(p) && !p.address) {
       if (c.state === 'resolved') Object.assign(t.patch, { needs_ops: 1, ops_reason: 'other_language' });
@@ -346,6 +381,14 @@ export class Agent {
       t.patch.state = 'awaiting_reply';
     }
     if (c.state === 'resolved') {
+      if (p.situation === 'complaint' || p.situation === 'contact_trouble') {
+        await this.handleSituation(t, p, text);
+        return;
+      }
+      if ((p.situation === 'address' && !p.address) || p.situation === 'denied_confirmation') {
+        await this.needsPerson(t, 'change_after_resolution');
+        return this.say(t, p.situation === 'address' ? 'address_review' : 'desk_ack');
+      }
       const detail = (c.outcome_detail ?? {}) as { date?: string; slot?: Slot };
       if (p.statusAsk && c.outcome === 'reattempt' && detail.date && detail.slot) {
         return this.say(t, 'status_booked', { date: dateLabel(t.lang, detail.date), slot: slotLabel(t.lang, detail.slot) });
@@ -404,7 +447,10 @@ export class Agent {
     // "not today" with no other day: propose the next possible day instead of booking the one ruled out
     if (p.notDay !== undefined && p.dayOffset === undefined && p.weekday === undefined) return this.propose(t, p, p.notDay);
     if (hasSchedule(p)) return this.collectSchedule(t, p);
-    if (p.statusAsk) return c.state === 'awaiting_confirm' ? this.resume(t) : this.askNext(t);
+    if (p.statusAsk) {
+      this.say(t, 'status_pending');
+      return this.resume(t);
+    }
     // busy / sleepy / later / don't know: make one concrete offer the customer can accept with a single "yes"
     if (p.postpone || p.unsure) {
       if (c.reason_code === 'ADDRESS_ISSUE' || pending.kind === 'address') {
@@ -439,7 +485,7 @@ export class Agent {
       t.out.push(hit.text);
       return this.resume(t);
     }
-    if (this.classifier && !t.fromLlm && !looksLikeAddress(text)) {
+    if (this.classifier && c.source !== 'simulation' && !t.fromLlm && !looksLikeAddress(text)) {
       const r = await this.classifier.classify({ text, lang: t.lang, reason: c.reason_code, state: c.state, customerName: c.customer_name });
       t.patch.llm_calls = c.llm_calls + 1;
       t.patch.llm_cost_inr = c.llm_cost_inr + (r?.costInr ?? 0);
@@ -463,14 +509,16 @@ export class Agent {
     }
     if (p.slotAmbiguous || p.conditional || p.dayOfMonth !== undefined || p.dayShift) return true;
     if (p.slot && p.slot !== pending.slot) return true;
-    if (p.dayOffset !== undefined && p.dayOffset !== pending.dayOffset) return true;
-    if (p.weekday !== undefined && p.weekday !== pending.weekday) return true;
+    if (p.dayOffset !== undefined || p.weekday !== undefined) {
+      const requested = resolveReattemptDate(this.now(), p);
+      if (!requested.ok || requested.date !== pending.date) return true;
+    }
     return false;
   }
 
   private nextQuestionKey(c: Conversation): TemplateKey {
     if (c.reason_code === 'ADDRESS_ISSUE') return 'q_address';
-    if (c.reason_code === 'COD_NOT_READY') return 'q_cod';
+    if (c.reason_code === 'COD_NOT_READY' && !c.pending?.cashOnly) return 'q_cod';
     return 'q_schedule';
   }
 
@@ -494,6 +542,17 @@ export class Agent {
     await this.event(t.conv, 'FLAGGED_FOR_DESK', { reason }, 'agent', t.traceId);
   }
 
+  private async recordDispute(t: Turn, kind: string) {
+    const c = t.conv;
+    const proof = kind === 'delivery_disputed'
+      ? 'The customer reports non-receipt. Please provide proof of delivery, including handover time and recipient confirmation.'
+      : 'The customer disputes the visit. Please provide proof of the attempted delivery, including visit time, location scan and contact attempt log.';
+    await this.event(c, 'COURIER_DISPUTED', {
+      logged_reason: c.reason_code, kind,
+      proof_request: 'Shipment ' + c.awb + ' (' + c.ndr_id + '). ' + proof + ' Reply through the internal delivery system.',
+    }, 'customer', t.traceId);
+  }
+
   /** The situations a delivery chat really runs into beyond "when" and "where". Returns false to carry on as usual. */
   private async handleSituation(t: Turn, p: Parsed, text: string): Promise<boolean> {
     const c = t.conv;
@@ -506,6 +565,24 @@ export class Agent {
     };
     const { amount, item } = this.baseVars(c);
     switch (p.situation) {
+      case 'denied_confirmation':
+        Object.assign(t.patch, { state: 'awaiting_reply', pending: null });
+        this.say(t, 'ask_change');
+        return true;
+      case 'message_requested':
+        return then();
+      case 'cash_only':
+        if (c.ndr.payment_mode !== 'COD' || c.outcome === 'prepaid') {
+          await this.handoff(t, 'payment_review', 'desk_ack');
+          return true;
+        }
+        this.say(t, 'cash_ack');
+        if (pending.kind === 'address') return then();
+        t.patch.pending = { ...(pending.kind === 'reattempt' ? pending : {}), kind: 'reattempt', cashOnly: true } satisfies Pending;
+        if (pending.kind === 'reattempt' || hasSchedule(p)) return then();
+        t.patch.state = 'awaiting_reply';
+        this.say(t, 'ask_day_slot');
+        return true;
       case 'already_received':
         return (await this.handoff(t, 'customer_says_received', 'received_ack'), true);
       case 'already_paid':
@@ -521,8 +598,10 @@ export class Agent {
       case 'complaint':
       case 'contact_trouble':
         // what the courier logged and what the customer says disagree: the desk can count these per hub
-        await this.event(c, 'COURIER_DISPUTED', { logged_reason: c.reason_code, kind: p.situation }, 'customer', t.traceId);
+        await this.recordDispute(t, p.situation);
+        await this.needsPerson(t, 'courier_disputed');
         this.say(t, 'complaint_ack');
+        if (c.state === 'resolved') return true;
         return then();
       case 'price_dispute':
         await this.needsPerson(t, 'price_dispute');
@@ -546,7 +625,7 @@ export class Agent {
         this.say(t, 'order_info', { item: item!, amount: amount! });
         return then();
       case 'address':
-        if (hasSchedule(p) || pending.kind === 'address') return false;
+        if (p.address || hasSchedule(p) || pending.kind === 'address') return false;
         return (this.askAddress(t), true);
       case 'greeting':
         if (hasSchedule(p) || p.address) return then();
@@ -621,11 +700,11 @@ export class Agent {
 
   private askNext(t: Turn) {
     if (t.conv.reason_code === 'ADDRESS_ISSUE') return this.askAddress(t);
-    if (t.conv.reason_code === 'COD_NOT_READY') {
+    if (t.conv.reason_code === 'COD_NOT_READY' && !this.pending(t).cashOnly) {
       Object.assign(t.patch, { state: 'awaiting_reply', pending: null });
       return this.say(t, 'q_cod');
     }
-    t.patch.pending = { kind: 'reattempt', note: this.pending(t).note } satisfies Pending;
+    t.patch.pending = { kind: 'reattempt', note: this.pending(t).note, cashOnly: this.pending(t).cashOnly } satisfies Pending;
     t.patch.state = 'awaiting_reply'; // no day yet: a bare "yes" must not be read as a booking
     this.say(t, 'ask_day_slot');
   }
@@ -659,7 +738,7 @@ export class Agent {
     const proposals = (prev.proposals ?? 0) + 1;
     if (proposals > 4) return this.handoff(t, 'keeps_postponing', 'handoff_unclear');
     const slot: Slot = p.slot ?? (prev.kind === 'reattempt' ? prev.slot : undefined) ?? 'evening';
-    t.patch.pending = { kind: 'reattempt', date, slot, proposals, misses: prev.misses, note: p.note ?? prev.note } satisfies Pending;
+    t.patch.pending = { kind: 'reattempt', date, slot, proposals, misses: prev.misses, note: p.note ?? prev.note, cashOnly: prev.cashOnly } satisfies Pending;
     t.patch.state = 'awaiting_confirm';
     await this.event(t.conv, 'SLOT_PROPOSED', { date, slot, reason: exclude !== undefined ? 'day_ruled_out' : p.unsure ? 'unsure' : 'postpone' }, 'agent', t.traceId);
     const vars = { date: dateLabel(t.lang, date), slot: slotLabel(t.lang, slot) };
@@ -675,7 +754,7 @@ export class Agent {
 
   private async requestCall(t: Turn) {
     // the in-page call is the bot's voice; someone who asks for a call wants a person
-    if (this.voice && this.voice.kind !== 'web') {
+    if (this.voice && this.voice.kind !== 'web' && t.conv.source !== 'simulation') {
       const placed = await this.voice.call(t.conv, t.lang).catch(() => false);
       if (placed) {
         await this.event(t.conv, 'VOICE_CALL_PLACED', { trigger: 'customer_asked' }, 'agent', t.traceId);
@@ -698,7 +777,7 @@ export class Agent {
     const keys = this.optOutKeys(c);
     await this.store.addOptOut(keys.shipment, c.awb);
     await this.store.addOptOut(keys.phone, c.awb);
-    const r = await this.writer.execute(this.tmsFor(c.tenant_key), { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId }, 'opt_out', {});
+    const r = await this.writer.execute(this.shipmentFor(c), { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId }, 'opt_out', {});
     Object.assign(t.patch, { state: 'opted_out', outcome: 'opt_out', pending: null, needs_ops: 0 });
     await this.event(c, 'OPTED_OUT', { tms: r.ok ? 'recorded' : r.code }, 'customer', t.traceId);
     this.say(t, 'optout_done');
@@ -728,12 +807,13 @@ export class Agent {
   }
 
   private async checkPincode(t: Turn, pin: string): Promise<'ok' | 'invalid' | 'unserviceable' | 'unknown'> {
-    const cached = this.pincodeCache.get(pin);
+    const key = t.conv.tenant_id + ':' + pin;
+    const cached = this.pincodeCache.get(key);
     if (cached) return cached;
     try {
-      const r = await this.tmsFor(t.conv.tenant_key).checkPincode(pin);
+      const r = await this.shipmentFor(t.conv).checkPincode(pin);
       const verdict = !r.valid ? 'invalid' : r.serviceable ? 'ok' : 'unserviceable';
-      this.pincodeCache.set(pin, verdict);
+      this.pincodeCache.set(key, verdict);
       return verdict;
     } catch {
       return 'unknown'; // TMS unavailable: the address write itself validates the pincode
@@ -818,10 +898,21 @@ export class Agent {
     if (s.note) this.say(t, 'note_line', { note: s.note });
   }
 
+  private async bookingNote(c: Conversation, offer: Pending, fallback: string): Promise<string> {
+    const writes = await this.store.writesForNdr(c.awb, c.ndr_id);
+    const current = writes.findLast(w => w.action === 'reattempt' && w.status !== 'rejected');
+    // A repeated booking must retain its payload and idempotency key.
+    if (current && current.payload.date === offer.date && current.payload.slot === offer.slot && typeof current.payload.note === 'string') return current.payload.note;
+    const note = offer.note ? 'Customer note: ' + offer.note : fallback;
+    if (c.ndr.payment_mode !== 'COD' || writes.some(w => w.action === 'payment_mode' && w.status !== 'rejected')) return note.slice(0, 200);
+    const word = DOOR_WORDS[randomInt(DOOR_WORDS.length)] + ' ' + randomInt(10, 100);
+    return ('Say ' + word + ' before collecting cash. ' + note).slice(0, 200);
+  }
+
   private payloadFor(conv: Conversation, pending: Pending): { action: WriteAction; payload: Record<string, unknown> } {
     switch (pending.kind) {
       case 'reattempt':
-        return { action: 'reattempt', payload: { date: pending.date, slot: pending.slot, note: pending.note ? `Customer note: ${pending.note}`.slice(0, 200) : 'Rescheduled by customer via NDR chat' } };
+        return { action: 'reattempt', payload: { date: pending.date, slot: pending.slot, note: pending.bookingNote } };
       case 'address':
         return {
           action: 'address',
@@ -836,17 +927,18 @@ export class Agent {
 
   private async commit(t: Turn, pending: Pending) {
     const c = t.conv;
+    if (pending.kind === 'reattempt') pending.bookingNote = await this.bookingNote(c, pending, 'Rescheduled by customer via NDR chat');
     const { action, payload } = this.payloadFor(c, pending);
     await this.event(c, 'CUSTOMER_CONFIRMED', { kind: pending.kind }, 'customer', t.traceId);
     const r = await this.writer.execute(
-      this.tmsFor(c.tenant_key),
+      this.shipmentFor(c),
       { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId, actor: 'agent' },
       action,
       payload as never,
     );
     if (r.ok) return this.resolve(t, pending, (r.shipment?.payment_link as string | null | undefined) ?? null);
     if (r.retryable) {
-      Object.assign(t.patch, { state: 'resolving', outcome_detail: { write_key: r.key, kind: pending.kind } });
+      Object.assign(t.patch, { state: 'resolving', pending, outcome_detail: { write_key: r.key, kind: pending.kind } });
       return this.say(t, 'tms_delay');
     }
     switch (r.code) {
@@ -879,17 +971,20 @@ export class Agent {
     const kind = pending.kind!;
     const outcome = OUTCOME_FOR[kind];
     const { payload } = this.payloadFor(t.conv, pending);
+    const keepAlert = t.conv.needs_ops && (t.conv.state === 'resolving' || t.conv.ops_reason === 'courier_disputed' || DOOR_ISSUES.has(t.conv.ops_reason ?? ''));
     Object.assign(t.patch, {
       state: 'resolved',
       outcome,
       outcome_detail: { ...payload, ...(paymentLink ? { payment_link: paymentLink } : {}) },
       resolved_at: this.iso(),
       pending: null,
-      needs_ops: 0,
-      ops_reason: null,
+      needs_ops: keepAlert ? 1 : 0,
+      ops_reason: keepAlert ? t.conv.ops_reason : null,
     });
     await this.event(t.conv, 'OUTCOME_RECORDED', { outcome }, 'agent', t.traceId);
     this.sayDone(t, kind, pending, paymentLink);
+    const word = pending.bookingNote?.match(/^Say ([A-Za-z]+ \d{2}) before collecting cash\./)?.[1];
+    if (kind === 'reattempt' && word) this.say(t, 'door_word', { word });
     if (kind === 'prepaid' && pending.next) {
       const { date, slot } = pending.next;
       Object.assign(t.patch, { state: 'awaiting_confirm', pending: { kind: 'reattempt', date, slot } satisfies Pending });
@@ -900,6 +995,7 @@ export class Agent {
   private sayDone(t: Turn, kind: NonNullable<Pending['kind']>, pending: Pending, paymentLink: string | null) {
     if (kind === 'reattempt') return this.say(t, 'reattempt_done', { date: dateLabel(t.lang, pending.date!), slot: slotLabel(t.lang, pending.slot!) });
     if (kind === 'address') return this.say(t, 'address_done');
+    if (kind === 'prepaid' && t.conv.source === 'simulation') return this.say(t, 'simulated_prepaid');
     if (kind === 'prepaid') return this.say(t, 'prepaid_done', { link: paymentLink ?? this.baseVars(t.conv).ops });
     return this.say(t, 'rto_done');
   }
@@ -910,7 +1006,7 @@ export class Agent {
   async skipWait(id: string): Promise<void> {
     const c = await this.store.getConversation(id);
     if (!c) throw new NotFoundError('conversation not found');
-    if (c.source !== 'demo') throw new PolicyError('Only demo chats can skip the wait.');
+    if (c.source !== 'demo' && c.source !== 'simulation') throw new PolicyError('Only demo chats can skip the wait.');
     if (!WAITING.includes(c.state) || c.mode === 'human' || c.reminder_count > 1) return;
     const wait = c.reminder_count === 0 ? this.config.reminderAfterMs : this.config.handoffAfterMs;
     await this.store.updateConversation(id, { last_agent_at: new Date(this.now().getTime() - wait - 1000).toISOString(), last_customer_at: null });
@@ -937,7 +1033,7 @@ export class Agent {
           await this.store.updateConversation(c.id, { reminder_count: 1, last_agent_at: this.iso() });
           await this.event(c, 'REMINDER_SENT', null, 'agent');
           reminded++;
-        } else if (c.reminder_count === 1 && idle >= this.config.handoffAfterMs && this.voice && !c.first_reply_at) {
+        } else if (c.reminder_count === 1 && idle >= this.config.handoffAfterMs && this.voice && !c.first_reply_at && (c.source !== 'simulation' || this.voice.kind === 'web')) {
           // bonus: still silent after the reminder, so one voice call before handing to the desk
           const placed = await this.voice.call(c, c.language).catch(() => false);
           if (placed) {
@@ -997,6 +1093,7 @@ export class Agent {
     return this.withLock(id, async () => {
       const c = await this.store.getConversation(id);
       if (!c) throw new NotFoundError('conversation not found');
+      if (c.state === 'opted_out') throw new PolicyError('Customer opted out. Messaging is blocked.');
       await this.store.addMessage(id, 'system', render(c.language, 'ops_joined'));
       await this.event(c, 'HUMAN_TAKEOVER', { user }, 'ops');
       return this.store.updateConversation(id, { mode: 'human', assigned_to: user });
@@ -1038,10 +1135,12 @@ export class Agent {
     return this.withLock(id, async () => {
       const c = await this.store.getConversation(id);
       if (!c) throw new NotFoundError('conversation not found');
+      if (c.state === 'opted_out') throw new PolicyError('Customer opted out. Actions are blocked.');
+      const bookingNote = body.action === 'reattempt' ? await this.bookingNote(c, body.payload, `Scheduled by ops (${user})`) : undefined;
       const payload =
-        body.action === 'address' ? { ...body.payload, city: c.city } : body.action === 'reattempt' ? { ...body.payload, note: `Scheduled by ops (${user})` } : body.payload;
+        body.action === 'address' ? { ...body.payload, city: c.city } : body.action === 'reattempt' ? { ...body.payload, note: bookingNote } : body.payload;
       const r = await this.writer.execute(
-        this.tmsFor(c.tenant_key),
+        this.shipmentFor(c),
         { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, actor: 'ops' },
         body.action,
         payload as never,
@@ -1051,15 +1150,13 @@ export class Agent {
         const kind = (Object.keys(ACTION_FOR) as NonNullable<Pending['kind']>[]).find((k) => ACTION_FOR[k] === body.action)!;
         const pending: Pending =
           body.action === 'reattempt'
-            ? { kind, date: body.payload.date, slot: body.payload.slot }
+            ? { kind, date: body.payload.date, slot: body.payload.slot, bookingNote }
             : body.action === 'address'
               ? { kind, line1: body.payload.line1, landmark: body.payload.landmark, pincode: body.payload.pincode }
               : { kind };
         const turn: Turn = { conv: c, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: {} };
         await this.resolve(turn, pending, (r.shipment?.payment_link as string | null | undefined) ?? null);
-        if (c.state !== 'opted_out') {
-          for (const m of turn.out) await this.store.addMessage(c.id, 'ops', m);
-        }
+        for (const m of turn.out) await this.store.addMessage(c.id, 'ops', m);
         turn.out = [];
         await this.flush(turn);
       }

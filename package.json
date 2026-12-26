@@ -19,6 +19,7 @@
     "model": "node scripts/fetch-model.mjs",
     "chats:languages": "node --disable-warning=ExperimentalWarning scripts/chats.ts languages",
     "sweep": "node --disable-warning=ExperimentalWarning scripts/sweep.ts",
+    "burst": "node scripts/burst.ts",
     "chats": "node --disable-warning=ExperimentalWarning scripts/chats.ts practice"
   },
   "dependencies": {

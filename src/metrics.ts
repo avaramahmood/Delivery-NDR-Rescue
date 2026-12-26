@@ -29,7 +29,7 @@ const countBy = (xs: Conversation[], key: (c: Conversation) => string | null) =>
   }, {});
 
 export async function computeMetrics(store: Store, filter: { source?: string } = {}) {
-  const convs = (await store.allConversations()).filter((c) => !filter.source || c.source === filter.source);
+  const convs = (await store.allConversations()).filter((c) => filter.source ? c.source === filter.source : c.source !== 'simulation');
   const contacted = convs.filter((c) => c.contacted_at);
   const resolved = convs.filter((c) => c.state === 'resolved');
   const rescued = resolved.filter((c) => c.outcome && RESCUED_OUTCOMES.includes(c.outcome));
@@ -53,7 +53,7 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
     courierDisputed: disputes.size,
     courierDisputedPct: contacted.length ? round((disputes.size / contacted.length) * 100) : 0,
     longestWaitMin: waiting.length ? round(Math.max(...waiting)) : null,
-    readerCorrections: (await store.eventsOfType('READER_CORRECTED')).length,
+    readerCorrections: (await store.eventsOfType('READER_CORRECTED')).filter(e => e.conversation_id && ids.has(e.conversation_id)).length,
     byBrand: byBrand.sort((a, b) => b.contacted - a.contacted),
     total: convs.length,
     queued: convs.filter((c) => c.state === 'queued').length,
@@ -78,7 +78,7 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
     byReason: countBy(convs, (c) => c.reason_code),
     byLanguage: countBy(convs, (c) => c.language),
     bySource: countBy(convs, (c) => c.source),
-    writes: await store.writeStats(),
-    writeEvents: await store.eventCounts(['TMS_WRITE_OK', 'TMS_WRITE_DEDUPED', 'TMS_WRITE_VERIFIED', 'TMS_WRITE_UNCONFIRMED', 'TMS_WRITE_BLOCKED', 'TMS_WRITE_REJECTED']),
+    writes: await store.writeStats(filter.source),
+    writeEvents: await store.eventCounts(['TMS_WRITE_OK', 'TMS_WRITE_DEDUPED', 'TMS_WRITE_VERIFIED', 'TMS_WRITE_UNCONFIRMED', 'TMS_WRITE_BLOCKED', 'TMS_WRITE_REJECTED'], filter.source),
   };
 }

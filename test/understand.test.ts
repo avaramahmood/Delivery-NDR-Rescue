@@ -30,8 +30,112 @@ async function chat(reason: string, readings: Record<string, Reading | Error>) {
     conv: async () => (await store.getConversation(id))!,
     shipment: () => tms.shipments.get(ndr.awb)!,
     writes: () => tms.writeCalls.length,
+    takeover: () => agent.takeover(id, 'desk'),
+    opsReply: () => agent.opsSend(id, 'hello', 'desk'),
   };
 }
+
+const NR = 'CUSTOMER_NOT_REACHABLE';
+test('questions about paying twice, having the parcel and who is messaging reach a person', async () => {
+  for (const [msg, reason] of [['why should i pay twice', 'customer_says_paid'], ['why again, i have it', 'customer_says_received'], ['kaun hai ye', 'identity_check']]) {
+    const c = await chat(NR, { [msg]: says('which_order') });
+    await c.say('tomorrow evening');
+    const reply = await c.say(msg);
+    assert.equal((await c.conv()).ops_reason, reason);
+    assert.equal((await c.conv()).needs_ops, 1);
+    assert.doesNotMatch(reply, /₹|stop messaging/);
+    assert.equal(c.writes(), 0);
+  }
+});
+
+test('a denial cancels the offer even if a reader hears yes or a refusal', async () => {
+  for (const msg of ["I didn't say yes", 'I never said yes', 'I did not confirm', 'I haven’t agreed', 'not a yes']) {
+    for (const offer of ['tomorrow evening', 'RETURN', 'ONLINE']) {
+      const c = await chat(NR, { [msg]: says(offer === 'RETURN' ? 'refuse' : 'confirm_yes', 0.99) });
+      await c.say(offer);
+      await c.say(msg);
+      assert.equal((await c.conv()).state, 'awaiting_reply', msg);
+      await c.say('yes');
+      assert.equal(c.writes(), 0, msg);
+    }
+  }
+});
+
+test('a repeated STOP also works during desk takeover, while an invitation to message stays open', async () => {
+  const stop = 'Third time I am saying STOP';
+  for (const human of [false, true]) {
+    const c = await chat(NR, { [stop]: says('complaint') });
+    if (human) await c.takeover();
+    assert.ok(await c.say(stop));
+    assert.equal(c.shipment().opted_out, true);
+    assert.equal(await c.say('hello'), '');
+    await assert.rejects(c.opsReply(), /blocked/i);
+    assert.equal(c.writes(), 1);
+  }
+  const msg = 'pareshan mat ho, message kar dena';
+  const c = await chat(NR, { [msg]: says('opt_out') });
+  assert.ok(await c.say(msg));
+  assert.equal(c.writes(), 0);
+  assert.equal((await c.conv()).state, 'awaiting_reply');
+});
+
+test('customer help requests go to the desk without a wrong-number close', async () => {
+  for (const msg of ['agent please', "I don't know the pincode"]) {
+    const c = await chat('ADDRESS_ISSUE', { [msg]: says('wrong_number') });
+    const reply = await c.say(msg);
+    assert.match(reply, /team/i);
+    assert.doesNotMatch(reply, /stop messaging/i);
+    assert.equal((await c.conv()).state, 'handed_off');
+    assert.equal((await c.conv()).needs_ops, 1);
+  }
+});
+
+test('cash preference withdraws a pending payment switch', async () => {
+  const msg = 'Online is fraud, I pay cash';
+  const c = await chat('COD_NOT_READY', { [msg]: says('prepaid') });
+  await c.say('ONLINE');
+  const reply = await c.say(msg);
+  assert.match(reply, /cash/i);
+  assert.doesNotMatch(reply, /online|prepaid/i);
+  assert.doesNotMatch(await c.say('yes'), /online|prepaid/i);
+  assert.equal(c.writes(), 0);
+});
+
+test('a yes restating the offered date and slot confirms only that exact offer', async () => {
+  const msg = 'yes, tomorrow evening';
+  for (const [offer, count] of [['tomorrow evening', 1], ['Tuesday evening', 1], ['tomorrow morning', 0], ['Wednesday evening', 0], ['', 0]] as const) {
+    const c = await chat(NR, { [msg]: says('reschedule') });
+    if (offer) await c.say(offer);
+    await c.say(msg);
+    assert.equal(c.writes(), count, offer);
+    if (!count) assert.equal((await c.conv()).state, 'awaiting_confirm');
+  }
+});
+
+test('a dispute or address issue after booking preserves the booking and alerts the desk', async () => {
+  for (const [msg, intent] of [['my address is wrong', 'address'], ['nobody came again', 'complaint']]) {
+    const c = await chat(NR, { [msg]: says(intent) });
+    await c.say('tomorrow evening');
+    await c.say('yes');
+    const reply = await c.say(msg);
+    assert.doesNotMatch(reply, /already taken care/i);
+    assert.match(reply, /team/i);
+    const conv = await c.conv();
+    assert.equal(conv.needs_ops, 1);
+    assert.equal(conv.outcome, 'reattempt');
+    assert.equal(c.writes(), 1);
+  }
+});
+
+test('tracking and bot questions get direct answers without losing an offer', async () => {
+  const c = await chat(NR, { 'are you a robot': says('off_topic') });
+  assert.match(await c.say('where is my parcel'), /attempt|couldn.t deliver/i);
+  await c.say('tomorrow evening');
+  assert.match(await c.say('are you a robot'), /automated[\s\S]*29 Dec/i);
+  await c.say('yes');
+  assert.match(await c.say('where is my parcel'), /booked.*29 Dec/i);
+  assert.equal(c.writes(), 1);
+});
 
 test('fuse: an unsure reader never overrides the rules', () => {
   const p = parseMessage('tomorrow evening');

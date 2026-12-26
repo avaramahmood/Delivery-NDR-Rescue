@@ -78,6 +78,30 @@ export const T = {
     hi: 'पुष्टि करें: डिलीवरी {date}, {slot} में होगी। सही है तो "हाँ" लिखिए, या कोई और दिन/समय बताइए।',
     ta: 'உறுதிசெய்ய: {date}, {slot} டெலிவரி செய்வோம். சரி என்றால் "ஆம்" என்று பதிலளியுங்கள், அல்லது வேறு நாள்/நேரம் சொல்லுங்கள்.',
   },
+  door_word: {
+    en: 'Your door word is “{word}”. Ask the courier to say it first. Keep it to yourself. If it is missing or wrong, do not pay and tell us here.',
+    hinglish: 'Aapka door word “{word}” hai. Pehle courier se bulwaayein. Khud na batayein. Agar woh na bolein ya galat bolein toh paise na dein aur yahan batayein.',
+    hi: 'आपका डोर वर्ड “{word}” है। पहले कूरियर से बुलवाएँ। ख़ुद न बताएँ। अगर वे न बताएँ या ग़लत बताएँ तो पैसे न दें और हमें यहाँ लिखें।',
+    ta: 'உங்கள் சரிபார்ப்புச் சொல் “{word}”. கூரியரை முதலில் சொல்லச் சொல்லுங்கள். நீங்களே சொல்ல வேண்டாம். சொல்லாவிட்டால் அல்லது தவறாகச் சொன்னால் பணம் கொடுக்காமல் இங்கே தெரிவிக்கவும்.',
+  },
+  unsafe_payment: {
+    en: 'Do not pay or share an OTP. Never send money to a personal UPI ID. I’ve asked our team to check this delivery.',
+    hinglish: 'Paise ya OTP na dein. Personal UPI ID par paise na bhejein. Maine team ko jaanch ke liye bataya hai.',
+    hi: 'पैसे या ओटीपी न दें। किसी निजी UPI आईडी पर पैसे न भेजें। मैंने टीम से जाँच करने को कहा है।',
+    ta: 'பணமோ OTP-யோ கொடுக்க வேண்டாம். தனிப்பட்ட UPI முகவரிக்குப் பணம் அனுப்ப வேண்டாம். சரிபார்க்க எங்கள் குழுவுக்குத் தெரிவித்துள்ளேன்.',
+  },
+  courier_lost: {
+    en: 'I’ve asked the delivery team to help the courier find you. Please share a nearby landmark here for the team.',
+    hinglish: 'Maine team se courier ko raasta batane ko kaha hai. Team ke liye paas ka koi landmark yahan batayein.',
+    hi: 'मैंने टीम से कूरियर को रास्ता बताने के लिए कहा है। कृपया पास की कोई निशानी यहाँ लिखें।',
+    ta: 'கூரியருக்கு வழிகாட்ட எங்கள் குழுவிடம் கேட்டுள்ளேன். அருகிலுள்ள ஓர் அடையாளத்தை இங்கே தெரிவிக்கவும்.',
+  },
+  delivery_disputed: {
+    en: 'I’m sorry you haven’t received the parcel. I’ve asked our team to check the proof of delivery. Please keep your OTP private.',
+    hinglish: 'Maaf kijiye, aapko parcel nahi mila. Maine team se delivery ka proof check karne ko kaha hai. OTP kisi ko na dein.',
+    hi: 'खेद है कि आपको पार्सल नहीं मिला। मैंने टीम से डिलीवरी के सबूत की जाँच करने को कहा है। ओटीपी किसी को न दें।',
+    ta: 'பார்சல் கிடைக்காததற்கு வருந்துகிறேன். டெலிவரி செய்ததற்கான சான்றைச் சரிபார்க்கக் குழுவிடம் கேட்டுள்ளேன். OTP-யைப் பகிர வேண்டாம்.',
+  },
   reattempt_done: {
     en: 'Done ✅ Your delivery is scheduled for {date}, {slot}. Please keep your phone reachable. Thank you!',
     hinglish: 'Ho gaya ✅ Aapki delivery {date}, {slot} ke liye schedule hai. Kripya phone chalu rakhein. Dhanyavaad!',
@@ -149,6 +173,12 @@ export const T = {
     hinglish: 'Bilkul! Hum aapka order online payment par switch karke ₹{amount} ka secure payment link bhejenge. Confirm karne ke liye HAAN likhein.',
     hi: 'ज़रूर! हम आपका ऑर्डर ऑनलाइन भुगतान पर बदलकर ₹{amount} का सुरक्षित पेमेंट लिंक भेजेंगे। पुष्टि के लिए "हाँ" लिखिए।',
     ta: 'சரி! உங்கள் ஆர்டரை ஆன்லைன் பேமென்ட்டுக்கு மாற்றி ₹{amount}-க்கான பாதுகாப்பான பேமென்ட் லிங்க் அனுப்புகிறோம். உறுதிசெய்ய "ஆம்" என்று பதிலளியுங்கள்.',
+  },
+  simulated_prepaid: {
+    en: 'Simulated payment switch complete. No payment will be taken.',
+    hinglish: 'Demo mein payment mode badal gaya. Koi paise nahi lagenge.',
+    hi: 'डेमो में भुगतान का तरीका बदल गया। कोई पैसा नहीं लिया जाएगा।',
+    ta: 'மாதிரியில் பணம் செலுத்தும் முறை மாறியது. பணம் எதுவும் வசூலிக்கப்படாது.',
   },
   prepaid_done: {
     en: "Done ✅ Pay securely here: {link}. Once it's paid, we'll deliver on the next attempt with no cash needed.",
@@ -228,6 +258,12 @@ export const T = {
     hi: 'यह पहले ही हो चुका है ✅ और कुछ चाहिए तो {ops} पर संपर्क करें।',
     ta: 'இது ஏற்கனவே முடிந்துவிட்டது ✅ வேறு ஏதாவது தேவைப்பட்டால் {ops} என்ற எண்ணில் தொடர்பு கொள்ளுங்கள்.',
   },
+  address_review: {
+    en: 'Your booking is still in place. I’ve asked our team to check the address. Please send the corrected address and pincode here.',
+    hinglish: 'Booking abhi bhi hai. Maine team se address check karne ko kaha hai. Sahi address aur pincode yahan bhejein.',
+    hi: 'आपकी बुकिंग बनी हुई है। मैंने टीम से पता जाँचने को कहा है। सही पता और पिनकोड यहाँ भेजें।',
+    ta: 'உங்கள் முன்பதிவு அப்படியே உள்ளது. முகவரியைச் சரிபார்க்கக் குழுவிடம் கேட்டுள்ளேன். சரியான முகவரியையும் பின்கோடையும் இங்கே அனுப்புங்கள்.',
+  },
   change_after_done: {
     en: "Your request is already booked. To change it, our team will contact you shortly, or you can call {ops}.",
     hinglish: 'Aapki request pehle se book hai. Badlaav ke liye hamari team jald aapse sampark karegi, ya aap {ops} par call kar sakte hain.',
@@ -275,6 +311,30 @@ export const T = {
     hinglish: 'Courier ke liye note: "{note}"',
     hi: 'कूरियर के लिए नोट: "{note}"',
     ta: 'கூரியருக்கான குறிப்பு: "{note}"',
+  },
+  status_pending: {
+    en: "The last delivery attempt was unsuccessful. I can't see the courier's live location. We can arrange another attempt here.",
+    hinglish: 'Pichhli baar delivery nahi ho paayi. Mujhe courier ki live location nahi dikhti. Yahan dobara delivery tay kar sakte hain.',
+    hi: 'पिछली बार डिलीवरी नहीं हो पाई। मुझे कूरियर की मौजूदा लोकेशन नहीं दिखती। हम यहीं दोबारा डिलीवरी तय कर सकते हैं।',
+    ta: 'கடந்த முறை டெலிவரி செய்ய முடியவில்லை. கூரியர் இப்போது எங்கிருக்கிறார் என என்னால் பார்க்க முடியாது. இங்கே மீண்டும் டெலிவரிக்கு ஏற்பாடு செய்யலாம்.',
+  },
+  bot_identity: {
+    en: "I'm Dellivery's automated delivery assistant. Type “agent please” if you'd like to talk to a person.",
+    hinglish: 'Main Dellivery ka automated assistant hoon. Kisi insaan se baat karne ke liye “agent please” likhein.',
+    hi: 'मैं Dellivery का स्वचालित सहायक हूँ। किसी व्यक्ति से बात करने के लिए “agent please” लिखें।',
+    ta: 'நான் Dellivery-யின் தானியங்கி உதவியாளர். எங்கள் குழுவில் ஒருவருடன் பேச “agent please” என அனுப்புங்கள்.',
+  },
+  desk_ack: {
+    en: "I've asked our delivery team to help you here in the chat.",
+    hinglish: 'Maine delivery team se isi chat mein aapki madad karne ko kaha hai.',
+    hi: 'मैंने डिलीवरी टीम से इसी चैट में आपकी मदद करने को कहा है।',
+    ta: 'இந்த உரையாடலில் உங்களுக்கு உதவுமாறு எங்கள் டெலிவரி குழுவிடம் கேட்டுள்ளேன்.',
+  },
+  cash_ack: {
+    en: "I've kept cash on delivery. No payment link is needed.",
+    hinglish: 'Cash on delivery hi rakha hai. Payment link ki zarurat nahi hai.',
+    hi: 'कैश ऑन डिलीवरी ही रखा है। पेमेंट लिंक की ज़रूरत नहीं है।',
+    ta: 'டெலிவரியின்போது பணமாகச் செலுத்தலாம். பணம் செலுத்தும் இணைப்பு தேவையில்லை.',
   },
   status_booked: {
     en: 'Your delivery is booked for {date}, {slot}. Please keep your phone reachable.',

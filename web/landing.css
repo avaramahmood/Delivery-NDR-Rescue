@@ -88,3 +88,5 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
 @media (max-width: 899px) and (orientation: landscape) { .scene { padding: 84px 20px 40px; } .scene > div { max-width: 46vw; } h1 { font-size: 40px; } h2 { font-size: 32px; } .nav { height: 60px; gap: 18px; } .fact { grid-template-columns: 116px 1fr; gap: 12px; padding: 12px 0; } .fact b { font-size: 25px; } .ask .select { font-size: 16px; padding: 9px 6px; } .langs button { padding: 0 10px; min-height: 44px; } .nav .btn, .sheet .btn { min-height: 44px; } .fix-head { gap: 20px; } .sheet td, .sheet th { padding: 12px; } }
 @media (max-width: 899px) and (prefers-reduced-motion: no-preference) { .js [data-in] { transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .js [data-in] { opacity: 1; transform: none; } }
+.simulate { padding: 4px; font: inherit; font-size: 14px; font-weight: 600; color: inherit; background: transparent; border: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.simulate:disabled { opacity: .6; cursor: wait; }

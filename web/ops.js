@@ -22,6 +22,15 @@ const OUTCOME_LABEL = {
   handed_off: 'Handed to desk',
 };
 const OPS_REASON = {
+  person_requested: 'The customer asked for a person.',
+  identity_check: 'Confirm that this message reached the intended recipient before discussing any order details.',
+  payment_review: 'The customer wants to pay cash. Check the current payment mode before collecting money.',
+  pincode_unknown: 'Help the customer verify their pincode before changing the address.',
+  courier_disputed: 'The customer disputes the delivery attempt. Check with the courier.',
+  courier_lost: 'The courier needs directions. Check the customer’s landmark and contact the courier.',
+  personal_upi: 'A personal UPI payment was requested. Verify the courier and payment channel.',
+  door_word_mismatch: 'The courier could not give the correct door word. Verify the courier before collection.',
+  delivery_disputed: 'The customer disputes a completed delivery. Request proof of handover.',
   no_reply: 'No reply after the reminder.',
   stalled: 'The customer stopped replying mid-conversation.',
   abusive: 'The customer was abusive; the bot closed politely. Review before any follow-up.',
@@ -361,12 +370,32 @@ async function loadDetail() {
         el('div', { class: 'd-facts' }, [
           el('span', { class: `tag ${c.state === 'resolved' ? 'tag-ok' : c.needs_ops ? 'tag-tape' : c.state === 'opted_out' || c.state === 'closed' ? 'tag-stop' : ''}`, text: STATE_LABEL[c.state] ?? c.state }),
           c.outcome ? el('span', { class: 'tag', text: OUTCOME_LABEL[c.outcome] ?? c.outcome }) : null,
-          el('span', { class: 'tag', text: `Source: ${c.source}` }),
+          el('span', { class: 'tag', text: c.source === 'simulation' ? 'Simulated TMS · No real booking' : `Source: ${c.source}` }),
         ]),
       ]),
     );
     $('d-track').replaceChildren(renderTrack(c));
     $('d-why').replaceChildren(c.needs_ops ? el('div', { class: 'why', text: OPS_REASON[c.ops_reason] ?? 'This conversation needs a person.' }) : '');
+    const dispute = d.events.findLast(e => e.type === 'COURIER_DISPUTED' && e.conversation_id === c.id);
+    const request = dispute?.detail?.proof_request;
+    if (request) {
+      const draft = el('p', { text: request });
+      const copy = el('button', { type: 'button', class: 'btn', text: 'Copy proof request', onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(request);
+          toast('Copied. Send it through the courier channel.');
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(draft);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          toast('Request selected. Use Copy to copy the text.');
+        }
+      } });
+      $('d-why').append(el('section', { class: 'proof-request' }, [
+        el('strong', { text: 'Draft for the courier' }), draft, copy,
+      ]));
+    }
     renderControls(c);
     renderOutcome(c);
     renderTimeline(d.events, d.writes);
@@ -623,9 +652,9 @@ async function loadTms() {
   if (!box || !S.selected) return;
   box.replaceChildren(el('p', { class: 'muted', text: 'Reading the shipment from the TMS…' }));
   try {
-    const { shipment: s } = await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/tms`);
+    const { shipment: s, simulated } = await call(`/api/ops/conversations/${encodeURIComponent(S.selected)}/tms`);
     box.replaceChildren(
-      el('h3', { class: 'section-title', text: 'Live from the TMS' }),
+      el('h3', { class: 'section-title', text: simulated ? 'Simulated TMS · No real booking' : 'Live from the TMS' }),
       el('dl', { class: 'kv' }, [
         el('dt', { text: 'Status' }), el('dd', { text: s.status }),
         el('dt', { text: 'Next attempt' }), el('dd', { text: s.next_attempt ? `${s.next_attempt.date}, ${s.next_attempt.slot}` : 'none' }),

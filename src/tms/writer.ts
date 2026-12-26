@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import type { Store, WriteRow } from '../store.ts';
 import type { Shipment, WriteAction, WritePayload } from '../schemas.ts';
-import { TmsError, type TmsApi } from './client.ts';
+import { TmsError, type ShipmentApi } from './client.ts';
 import { istToday } from '../agent/dates.ts';
 
 /** Hour (IST) after which a slot is certainly over. Our assumption: the brief names slots but not hours. */
@@ -73,7 +73,7 @@ export class WriteExecutor {
   }
 
   execute<A extends WriteAction>(
-    tms: TmsApi,
+    tms: ShipmentApi,
     ctx: WriteContext,
     action: A,
     payload: WritePayload<A>,
@@ -89,7 +89,7 @@ export class WriteExecutor {
   }
 
   private async executeOnce(
-    tms: TmsApi,
+    tms: ShipmentApi,
     ctx: WriteContext,
     action: WriteAction,
     payload: unknown,
@@ -143,7 +143,7 @@ export class WriteExecutor {
   }
 
   private send(
-    tms: TmsApi,
+    tms: ShipmentApi,
     row: Omit<WriteRow, 'created_at' | 'updated_at'>,
     event: (type: string, detail: Record<string, unknown>) => Promise<void>,
   ): Promise<WriteResult> {
@@ -151,7 +151,7 @@ export class WriteExecutor {
   }
 
   /** Re-drive writes whose outcome is unknown. Returns the ones now confirmed. */
-  async retryUnconfirmed(tmsFor: (w: WriteRow) => TmsApi | undefined, onFailed?: (w: WriteRow) => Promise<void>): Promise<WriteRow[]> {
+  async retryUnconfirmed(tmsFor: (w: WriteRow) => ShipmentApi | undefined, onFailed?: (w: WriteRow) => Promise<void>): Promise<WriteRow[]> {
     const recovered: WriteRow[] = [];
     for (const w of await this.store.writesByStatus('unconfirmed')) {
       const tms = tmsFor(w);
@@ -198,7 +198,7 @@ export class WriteExecutor {
   }
 
   private async doSend(
-    tms: TmsApi,
+    tms: ShipmentApi,
     row: Omit<WriteRow, 'created_at' | 'updated_at'>,
     event: (type: string, detail: Record<string, unknown>) => Promise<void>,
   ): Promise<WriteResult> {

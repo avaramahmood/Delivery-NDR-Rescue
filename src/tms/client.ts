@@ -77,6 +77,8 @@ export interface TmsApi {
   registerWebhook?(url: string): Promise<void>;
 }
 
+export type ShipmentApi = Pick<TmsApi, 'getShipment' | 'checkPincode' | 'write'>;
+
 export class TmsClient implements TmsApi {
   readonly apiKey: string;
   private readonly baseUrl: string;

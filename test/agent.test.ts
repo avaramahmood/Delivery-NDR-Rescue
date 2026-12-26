@@ -253,6 +253,103 @@ test('a courier note travels with the booking', async () => {
   assert.match(ev.detail ?? '', /call before coming/i);
 });
 
+test('the courier says the same door word first, including after a lost response or deferred retry', async () => {
+  for (const fault of ['none', 'lost', 'down'] as const) {
+    const h = await setup();
+    const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+    const proposal = await h.say(convId, 'Tomorrow evening, please call before coming');
+    assert.doesNotMatch(proposal.join(' '), /door word/i);
+    h.tms.faults = [fault];
+    const initial = await h.say(convId, 'yes');
+    if (fault === 'down') {
+      assert.doesNotMatch(initial.join(' '), /door word/i);
+      const recovered = await new WriteExecutor(h.store, () => MONDAY).retryUnconfirmed(() => h.tms);
+      await h.agent.onWriteRecovered(recovered[0]!);
+    }
+    const note = h.tms.shipments.get(ndr.awb)!.timeline.at(-1)!.detail!;
+    const word = /Say ([A-Z][a-z]+ \d\d) before collecting cash/.exec(note)?.[1];
+    assert.ok(word, note);
+    assert.match(note, /call before coming/);
+    const transcript = (await h.store.listMessages(convId)).map(m => m.text).join(' ');
+    assert.ok(transcript.includes(word));
+    assert.match(transcript, /do not pay/i);
+    assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+  }
+});
+
+test('repeat desk actions keep one door word, prepaid deliveries never ask for cash', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const action = { action: 'reattempt', payload: { date: '2026-12-29', slot: 'evening' } } as const;
+  for (let i = 0; i < 2; i++) assert.ok((await h.agent.opsAction(convId, action, 'desk')).ok);
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+  assert.match(h.tms.shipments.get(ndr.awb)!.timeline.at(-1)!.detail!, /before collecting cash/);
+  const next = await h.start({ reason_code: 'COD_NOT_READY' });
+  for (const msg of ['ONLINE', 'yes', 'tomorrow evening', 'yes']) await h.say(next.convId, msg);
+  assert.doesNotMatch(h.tms.shipments.get(next.ndr.awb)!.timeline.at(-1)!.detail!, /collecting cash/);
+  assert.doesNotMatch((await h.store.listMessages(next.convId)).at(-1)!.text, /door word/i);
+});
+
+test('at-door problems reach the desk without changing payment or booking', async () => {
+  for (const [msg, reason, response] of [
+    ['the courier is lost', 'courier_lost', /landmark/i],
+    ['courier wants me to pay his personal UPI', 'personal_upi', /do not pay/i],
+    ['marked delivered but I never got it', 'delivery_disputed', /proof/i],
+    ["the courier doesn't know the door word", 'door_word_mismatch', /do not pay/i],
+  ] as const) {
+    for (const booked of [false, true]) {
+      const h = await setup();
+      const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+      if (booked) for (const text of ['tomorrow evening', 'yes']) await h.say(convId, text);
+      assert.match((await h.say(convId, msg)).join(' '), response, msg);
+      const c = (await h.store.getConversation(convId))!;
+      assert.equal(c.ops_reason, reason);
+      assert.equal(c.needs_ops, 1);
+      assert.equal(h.tms.writeCalls.length, Number(booked));
+    }
+  }
+});
+
+test('a visit dispute survives rebooking and gives the desk a proof request without customer text', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  for (const msg of ['nobody came to 7 Secret Street', 'tomorrow evening', 'yes']) await h.say(convId, msg);
+  const c = (await h.store.getConversation(convId))!;
+  assert.equal(c.outcome, 'reattempt');
+  assert.equal(c.needs_ops, 1);
+  assert.equal(c.ops_reason, 'courier_disputed');
+  const event = (await h.store.listEvents({ conversationId: convId })).find(e => e.type === 'COURIER_DISPUTED');
+  const proof = String(event?.detail?.proof_request);
+  assert.ok(proof.includes(ndr.awb));
+  assert.match(proof, /proof.*attempt/i);
+  assert.doesNotMatch(proof, /Secret Street/);
+  assert.ok((await h.store.listMessages(convId)).every(m => !m.text.includes(proof)));
+});
+
+test('asking for a person during a delayed booking keeps the pending write and the desk alert', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'tomorrow evening');
+  h.tms.faults = ['down'];
+  await h.say(convId, 'yes');
+  await h.say(convId, 'agent please');
+  const recovered = await new WriteExecutor(h.store, () => MONDAY).retryUnconfirmed(() => h.tms);
+  await h.agent.onWriteRecovered(recovered[0]!);
+  const c = (await h.store.getConversation(convId))!;
+  assert.equal(c.outcome, 'reattempt');
+  assert.equal(c.ops_reason, 'person_requested');
+  assert.equal(c.needs_ops, 1);
+});
+
+test('a repeated Sunday request never approves the suggested Monday instead', async () => {
+  const h = await setup(FRIDAY);
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'day after tomorrow evening');
+  await h.say(convId, 'yes, day after tomorrow evening');
+  assert.equal(h.tms.writeCalls.length, 0);
+  assert.equal((await h.store.getConversation(convId))!.state, 'awaiting_confirm');
+});
+
 test('status question after booking repeats the booked slot', async () => {
   const h = await setup();
   const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });

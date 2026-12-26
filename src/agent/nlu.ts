@@ -99,6 +99,7 @@ export function normalize(text: string): string {
 const OPT_OUT_WHOLE =
   /^[\s\W]*(please\s+)?(stop|unsubscribe|opt[\s-]?out|stop\s+(all\s+)?(messages?|messaging|texting|sms)(\s+me)?|band\s+karo)[\s\W]*$/i;
 const OPT_OUT_PHRASES = [
+  /\b(?:say(?:ing)?|said|told\s+you(?:\s+to)?|asking\s+you\s+to|please|again)\s*[:,!-]?\s*['"]?stop\b(?:\s+(?:please|now|already))?[\s.!'"]*$/i,
   /\b(unsubscribe|opt[\s-]?out)\b/i,
   /\bstop\s+(messaging|texting|sending|contacting|whatsapping|calling)\b/i,
   /\b(don'?t|do\s+not|never)\s+(message|text|contact|whatsapp)\s+me\b/i,
@@ -270,6 +271,32 @@ const HESITANT = [
 const KEEP_ORDER = [/किसने\s+(?:कहा|बोला)/, /\bvendam\s*n+u\s+(?:naan\s+)?soll\w*\s*(?:illa|ille)?\b/i, /\bcancel\s+(?:pann|seiy)\w*(?:dh|th)(?:i|ee)nga\b/i, /\b(don'?t|do\s+not|never|not)\s+(?:want\s+to\s+)?(cancel|return)\b/i, /\bcancel\s+(mat|nahi)\b/i, /(रद्द|कैंसल)\s*(मत|नहीं)/, /ரத்து\s*(வேண்டாம்|செய்யாதீர்கள்)/];
 const PAYMENT_DOUBT = /\b(safe|secure|genuine|fraud|scam|how|kaise|asli)\b|(सुरक्षित|कैसे|असली)|(பாதுகாப்|எப்படி)/i;
 
+// These statements have specific consequences even if the statistical reader disagrees.
+const DENIAL = /\b(?:didn'?t|did\s+not|don'?t|do\s+not|haven'?t|have\s+not|never|not)\s+(?:even\s+|actually\s+|yet\s+)?(?:(?:say|said|saying|mean|meant|a)\s+)?['"]?(?:yes|ok(?:ay)?|confirm(?:ed|ing)?|agree[dt]?|consent(?:ed)?|approve[ds]?)\b/i;
+const CASH_ONLY = /\b(?:(?:i(?:'ll| will)?|can|prefer to)\s+pay\s+(?:in\s+|by\s+)?cash|(?:cash|cod)\s+only|(?:only|prefer|keep)\s+(?:cash|cod)|(?:no|not|don'?t want)\s+(?:online|upi|prepaid)|(?:online|upi)\s+(?:is\s+)?(?:a\s+)?(?:fraud|scam))\b/i;
+const PERSON_REQUEST = /^(?:please\s+)?(?:a\s+)?(?:(?:real|live|human|support)\s+)?(?:agent|person|human)(?:\s+please)?[.!?]*$|\b(?:speak|talk|connect me|transfer me)\s+(?:with|to)\s+(?:a[n]?\s+)?(?:real\s+|live\s+)?(?:agent|person|human)\b/i;
+const UNKNOWN_PIN = /\b(?:(?:don'?t know|do not know|forgot|unsure (?:of|about)|can'?t remember)\s+(?:(?:the|my|our)\s+)?pin\s*code|pin\s*code\s+(?:pata nahi|unknown))\b/i;
+const MISSED_VISIT = /\b(?:(?:nobody|no one|no-?one)\s+(?:ever\s+)?(?:came|visited|showed up)|(?:courier|driver|rider|delivery (?:boy|agent))\s+(?:never|didn'?t|did not)\s+(?:came|come|visit|show up))\b/i;
+const BAD_ADDRESS = /\b(?:address\s+(?:is\s+)?(?:wrong|incorrect|galat)|(?:wrong|incorrect|galat)\s+address|(?:change|fix|correct)\s+(?:my|the)\s+address)\b/i;
+
+function explicitSituation(text: string): string | undefined {
+  if (/\b(?:(?:personal|private|his|her|their|own)\s+(?:upi|qr|gpay|phonepe|paytm)|upi\s+(?:to\s+)?(?:his|her|their|personal|private)|(?:pay|send)\s+(?:him|her|the courier)\s+(?:by|via|on|using)\s+upi)\b/i.test(text)) return 'personal_upi';
+  if (/\bdoor\s*(?:word|code)\b/i.test(text) && /\b(?:wrong|no|missing|different|mismatch|refus\w*|forgot\w*|doesn'?t|didn'?t|won'?t|can'?t|not)\b/i.test(text)) return 'door_word_mismatch';
+  if (/\bdelivered\b/i.test(text) && /\b(?:never|not|didn'?t|haven'?t|wasn'?t|hasn'?t|missing|no parcel|no delivery|nothing|nobody|no one|falsely|fake)\b/i.test(text) && /\b(?:marked|shows?|says?|status|received?|got|get|falsely|fake|missing|nothing)\b/i.test(text)) return 'delivery_disputed';
+  if (/\b(?:courier|rider|driver|delivery (?:boy|agent|person|guy))\s+(?:is\s+|got\s+)?(?:lost|can'?t find|cannot find|unable to find|needs directions)\b/i.test(text)) return 'courier_lost';
+  if (/\b(?:pay(?:ing)? twice|charged twice|paid twice|double charged|why (?:should|would|must) i pay again)\b/i.test(text)) return 'already_paid';
+  if (/\b(?:why again[,\s]+i (?:already )?have (?:it|the parcel)|i already have (?:the|my) (?:parcel|package))\b/i.test(text)) return 'already_received';
+  if (DENIAL.test(text)) return 'denied_confirmation';
+  if (/^(?:ye\s+kaun\s+hai|kaun\s+hai\s+ye|who\s+is\s+this)[?!.\s]*$/i.test(text)) return 'identity_check';
+  if (PERSON_REQUEST.test(text)) return 'person_requested';
+  if (UNKNOWN_PIN.test(text)) return 'pincode_unknown';
+  if (/\bare you (?:a[n]? )?(?:robot|bot|ai|chatbot|human|real person)\b/i.test(text)) return 'bot_identity';
+  if (MISSED_VISIT.test(text)) return 'complaint';
+  if (BAD_ADDRESS.test(text)) return 'address';
+  if (CASH_ONLY.test(text) && !/\b(?:no|not|can'?t pay|don'?t have)\s+cash\b/i.test(text)) return 'cash_only';
+  if (/\bpareshan\s+mat\s+ho(?:na)?\b.*\b(?:message|msg)\s+kar\b/i.test(text)) return 'message_requested';
+}
+
 const REAL_WORDS_NEAR_STOP = new Set(['shop', 'step', 'top', 'stoop', 'slop', 'atop', 'stow', 'spot', 'sto', 'tops', 'soap']);
 /** One-word message that is STOP with a typo or spacing: "STPO", "s t o p", "stopp". */
 function mistypedStop(text: string): boolean {
@@ -349,8 +376,9 @@ export function parseMessage(raw: string): Parsed {
   const optOut = OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES) || shortStop;
   const discountAsk = any(text, DISCOUNT);
   // "is it safe to pay online?" asks about paying, it doesn't switch the payment
-  const wantsPrepaid = any(text, PREPAID) && !(/\?\s*$/.test(text) && PAYMENT_DOUBT.test(text));
-  const no = any(text, NO);
+  const situation = BEREAVED.test(text) ? 'bereaved' : OTHER_PARCEL.test(text) ? 'other_parcel' : LEGAL_TA.test(text) ? 'legal_threat' : DAMAGED.test(text) ? 'damaged' : explicitSituation(text);
+  const wantsPrepaid = situation !== 'cash_only' && any(text, PREPAID) && !(/\?\s*$/.test(text) && PAYMENT_DOUBT.test(text));
+  const no = situation === 'denied_confirmation' || any(text, NO);
 
   const slots = SLOTS.filter((s) => any(text, SLOT_PATTERNS[s]));
   const hourSlot = hourToSlot(text);
@@ -421,7 +449,7 @@ export function parseMessage(raw: string): Parsed {
     isQuestion,
     ...(note ? { note } : {}),
     ...(anytime ? { anytime } : {}),
-    ...(BEREAVED.test(text) ? { situation: 'bereaved' } : OTHER_PARCEL.test(text) ? { situation: 'other_parcel' } : LEGAL_TA.test(text) ? { situation: 'legal_threat' } : DAMAGED.test(text) ? { situation: 'damaged' } : {}),
+    ...(situation ? { situation } : {}),
     ...(wrongNumber ? { wrongNumber } : {}),
     ...(any(text, CALL_ME) ? { callMe: true } : {}),
     ...(any(text, STATUS_ASK) ? { statusAsk: true } : {}),

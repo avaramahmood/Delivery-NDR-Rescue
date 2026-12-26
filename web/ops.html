@@ -53,6 +53,8 @@
     .empty { padding: 32px 20px; color: var(--mute); }
 
     .detail { min-height: 0; overflow-y: auto; background: var(--white); }
+    .proof-request { margin-top: 10px; padding: 14px 16px; background: #f3f6ff; border-left: 3px solid var(--blue); border-radius: 6px; overflow-wrap: anywhere; }
+    .proof-request p { margin: 6px 0 12px; line-height: 1.45; }
     .detail-inner { max-width: 900px; padding: 20px 24px 40px; display: grid; gap: 18px; }
     .d-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: start; }
     .d-head h2 { font-weight: 700; letter-spacing: -0.02em; font-size: 24px; color: var(--teal); }
@@ -184,6 +186,7 @@
             <option value="poller">TMS feed</option>
             <option value="webhook">TMS webhook</option>
             <option value="demo">Demo chats</option>
+            <option value="simulation">Simulated TMS</option>
             <option value="eval">Automated tests</option>
           </select>
           <select class="select wide" id="f-sort" aria-label="Order">

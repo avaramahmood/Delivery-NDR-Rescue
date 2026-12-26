@@ -19,7 +19,7 @@ export type ConvState =
   | 'closed'
   | 'opted_out'
   | 'handed_off';
-export type ConvSource = 'eval' | 'poller' | 'webhook' | 'demo';
+export type ConvSource = 'eval' | 'poller' | 'webhook' | 'demo' | 'simulation';
 export type Sender = 'agent' | 'customer' | 'ops' | 'system';
 
 export type Conversation = {
@@ -392,13 +392,21 @@ export class Store {
     return this.many<WriteRow>('SELECT * FROM writes WHERE status = ? ORDER BY created_at', [status]);
   }
 
-  async writeStats(): Promise<Record<string, number>> {
-    const rows = await this.rows('SELECT status, COUNT(*) AS n FROM writes GROUP BY status');
+  async writeStats(source?: string): Promise<Record<string, number>> {
+    const rows = await this.rows(
+      `SELECT w.status, COUNT(*) AS n FROM writes w LEFT JOIN conversations c ON c.id = w.conversation_id
+       WHERE ${source ? 'c.source = ?' : "COALESCE(c.source, '') <> 'simulation'"} GROUP BY w.status`,
+      source ? [source] : [],
+    );
     return Object.fromEntries(rows.map((r) => [String(r.status), Number(r.n)]));
   }
 
-  async eventCounts(types: string[]): Promise<Record<string, number>> {
-    const rows = await this.rows(`SELECT type, COUNT(*) AS n FROM events WHERE type IN (${types.map(() => '?').join(',')}) GROUP BY type`, types);
+  async eventCounts(types: string[], source?: string): Promise<Record<string, number>> {
+    const rows = await this.rows(
+      `SELECT e.type, COUNT(*) AS n FROM events e LEFT JOIN conversations c ON c.id = e.conversation_id
+       WHERE e.type IN (${types.map(() => '?').join(',')}) AND ${source ? 'c.source = ?' : "COALESCE(c.source, '') <> 'simulation'"} GROUP BY e.type`,
+      source ? [...types, source] : types,
+    );
     return Object.fromEntries(types.map((t) => [t, Number(rows.find((r) => r.type === t)?.n ?? 0)]));
   }
 

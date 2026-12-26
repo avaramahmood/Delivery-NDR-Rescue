@@ -9,6 +9,7 @@ import { createApp } from '../src/server.ts';
 import { Poller } from '../src/poller.ts';
 import { loadConfig } from '../src/config.ts';
 import { FakeTms } from './support/fakeTms.ts';
+import { TmsError } from '../src/tms/client.ts';
 
 const NOW = new Date('2026-12-28T04:30:00Z'); // Monday 10:00 IST
 const servers: Server[] = [];
@@ -173,6 +174,62 @@ test('metrics: contacted, resolved, rescued %, time to resolve', async () => {
   assert.equal(m.body.rescued, 1);
   assert.equal(m.body.rescuedPct, 100);
   assert.equal(typeof m.body.medianTimeToResolveMin, 'number');
+});
+
+test('sandbox failure offers a separate simulation, which can book without touching the sandbox', async () => {
+  const h = await boot();
+  const body = { reason_code: 'CUSTOMER_NOT_REACHABLE', language: 'en' };
+  h.tms.createSandboxNdr = async () => { throw new TmsError('down', { status: 503, code: 'DOWN', transient: true }); };
+  const down = await h.call('POST', '/api/demo/start', body);
+  assert.equal(down.status, 503);
+  assert.equal(down.body.simulationAvailable, true);
+  assert.equal((await h.store.allConversations()).length, 0);
+  const start = await h.call('POST', '/api/demo/simulate', body);
+  assert.equal(start.status, 200);
+  assert.equal(start.body.simulated, true);
+  const id = start.body.conversation_id;
+  const path = '/api/chat/' + id;
+  for (const text of ['tomorrow evening', 'yes', 'yes']) assert.equal((await h.call('POST', path + '/messages', { text })).status, 200);
+  const c = (await h.call('GET', path)).body.conversation;
+  assert.equal(c.simulated, true);
+  assert.equal(c.state, 'resolved');
+  const auth = await h.login('viewer', 'viewer-pw');
+  const record = await h.call('GET', '/api/ops/conversations/' + id + '/tms', undefined, auth);
+  assert.equal(record.body.simulated, true);
+  assert.deepEqual(record.body.shipment.next_attempt, { date: '2026-12-29', slot: 'evening' });
+  const totals = (await h.call('GET', '/api/ops/metrics', undefined, auth)).body;
+  const samples = (await h.call('GET', '/api/ops/metrics?source=simulation', undefined, auth)).body;
+  assert.deepEqual([totals.rescued, totals.writeEvents.TMS_WRITE_OK, totals.writes], [0, 0, {}]);
+  assert.deepEqual([samples.rescued, samples.writeEvents.TMS_WRITE_OK, samples.writes.succeeded], [1, 1, 1]);
+  assert.equal((await h.call('POST', '/api/eval/conversations', { awb: start.body.awb, tms_api_key: 'grader-key' })).status, 404);
+  assert.equal(h.tms.writeCalls.length, 0);
+});
+
+test('an opt-out in a simulation cannot suppress another sample customer', async () => {
+  const h = await boot({ OPT_OUT_SCOPE: 'phone' });
+  const start = async () => (await h.call('POST', '/api/demo/simulate', { reason_code: 'COD_NOT_READY', language: 'en' })).body;
+  const first = await start();
+  await h.call('POST', '/api/chat/' + first.conversation_id + '/messages', { text: 'STOP' });
+  const second = await start();
+  assert.notEqual(first.awb, second.awb);
+  assert.ok(second.messages.length);
+  for (const text of ['ONLINE', 'yes']) await h.call('POST', '/api/chat/' + second.conversation_id + '/messages', { text });
+  const chat = (await h.call('GET', '/api/chat/' + second.conversation_id)).body;
+  assert.equal(chat.conversation.state, 'resolved');
+  assert.match(chat.messages.at(-1).text, /simulated/i);
+  assert.doesNotMatch(chat.messages.at(-1).text, /https?:/);
+  assert.equal(h.tms.writeCalls.length, 0);
+});
+
+test('a customer who selected cash is offered scheduling chips and a new slot', async () => {
+  const h = await boot();
+  const start = await h.call('POST', '/api/demo/simulate', { reason_code: 'COD_NOT_READY', language: 'en' });
+  const path = '/api/chat/' + start.body.conversation_id;
+  await h.call('POST', path + '/messages', { text: 'Online is fraud, I pay cash' });
+  const c = (await h.call('GET', path)).body.conversation;
+  assert.equal(c.cashOnly, true);
+  for (const text of ['tomorrow evening', 'yes']) await h.call('POST', path + '/messages', { text });
+  assert.equal((await h.store.getConversation(c.id))!.outcome, 'reattempt');
 });
 
 test('public demo start creates a sandbox NDR and returns a chat link', async () => {

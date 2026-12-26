@@ -12,6 +12,7 @@ import type { Config } from './config.ts';
 import type { Store, Conversation } from './store.ts';
 import type { WriteExecutor } from './tms/writer.ts';
 import { TmsError, type TmsApi } from './tms/client.ts';
+import { sampleNdr } from './tms/simulation.ts';
 import { Agent, NotFoundError, PolicyError, type VoiceDialer } from './agent/engine.ts';
 import type { WebDialer } from './voice/web.ts';
 import { menuText, confirmPrompt, goodbyeText, menuTwiml, replyTwiml, hangupTwiml, digitsToText, checkVoiceToken, voiceToken, twilioSignature } from './voice/twilio.ts';
@@ -170,7 +171,12 @@ export function createApp(d: AppDeps) {
       d.webDialer?.seen(c.id);
       res.json({
         ...(d.webDialer?.ringing(c.id) ? { call: 'ringing' } : {}),
-        conversation: { id: c.id, ...(c.source === 'demo' ? { demo: true, reminded: c.reminder_count, replied: !!c.first_reply_at } : {}), brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode, customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null },
+        conversation: {
+          id: c.id, brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode,
+          customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null,
+          ...(c.pending?.cashOnly ? { cashOnly: true } : {}),
+          ...(c.source === 'demo' || c.source === 'simulation' ? { demo: true, simulated: c.source === 'simulation', reminded: c.reminder_count, replied: !!c.first_reply_at } : {}),
+        },
         messages: messages.map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
       });
     }),
@@ -323,7 +329,7 @@ export function createApp(d: AppDeps) {
     asyncH(async (req, res) => {
       const c = await d.store.getConversation(String(req.params.id));
       if (!c) throw new NotFoundError('conversation not found');
-      res.json({ shipment: await d.tmsFor(c.tenant_key).getShipment(c.awb) });
+      res.json({ simulated: c.source === 'simulation', shipment: await d.agent.shipmentFor(c).getShipment(c.awb) });
     }),
   );
 
@@ -465,17 +471,30 @@ export function createApp(d: AppDeps) {
     }),
   );
 
+  // Only the explicit simulation button may create a sample. Never substitute it for an existing chat.
+  const demoBody = SandboxNdrBody.omit({ customer_name: true }).extend({ customer_name: z.string().min(1).max(60).optional() });
+  app.post('/api/demo/simulate', asyncH(async (req, res) => {
+    const { reason_code, language } = demoBody.parse(req.body);
+    const ndr = sampleNdr(reason_code, language, d.now?.() ?? new Date());
+    const r = await d.agent.startFromNdr(ndr, 'local-simulation', 'simulation', req.traceId);
+    res.json({ simulated: true, conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map(text => ({ text })) });
+  }));
+
   // Public "try it as a customer": creates a sandbox NDR on our own tenant and opens a chat.
   // Rate-limited per IP; sandbox only. Lets anyone with the live link see the agent work.
   app.post(
     '/api/demo/start',
     asyncH(async (req, res) => {
-      if (!d.opsTms?.createSandboxNdr) {
-        res.status(503).json({ error: 'demo unavailable: TMS_API_KEY not configured' });
-        return;
+      const body = demoBody.parse(req.body);
+      const unavailable = () => res.status(503).json({ error: 'TMS sandbox unavailable', simulationAvailable: true });
+      if (!d.opsTms?.createSandboxNdr) return unavailable();
+      let ndr;
+      try {
+        ndr = await d.opsTms.createSandboxNdr({ ...body, customer_name: body.customer_name ?? 'Guest' });
+      } catch (e) {
+        if (e instanceof TmsError && (e.transient || e.status >= 500)) return unavailable();
+        throw e;
       }
-      const body = SandboxNdrBody.omit({ customer_name: true }).extend({ customer_name: z.string().min(1).max(60).optional() }).parse(req.body);
-      const ndr = await d.opsTms.createSandboxNdr({ ...body, customer_name: body.customer_name ?? 'Guest' });
       const r = await d.agent.startFromNdr(ndr, d.opsTms.apiKey, 'demo', req.traceId);
       res.json({ conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map((text) => ({ text })) });
     }),
@@ -549,6 +568,7 @@ export function createApp(d: AppDeps) {
       const c = await d.store.getConversation(String(req.params.id));
       if (!c) throw new NotFoundError('conversation not found');
       if (!d.voice) return void res.status(503).json({ error: 'Voice calls are not configured (TWILIO_* env vars).' });
+      if (c.source === 'simulation' && d.voice.kind !== 'web') return void res.status(422).json({ error: 'Phone calls are disabled in simulations.' });
       if (c.state === 'opted_out') return void res.status(422).json({ error: 'Customer opted out. Calling is blocked.' });
       const ok = await d.voice.call(c, c.language);
       await d.store.addEvent({ conversation_id: c.id, awb: c.awb, type: ok ? 'VOICE_CALL_PLACED' : 'VOICE_CALL_FAILED', actor: 'ops', detail: { trigger: 'ops', user: req.session!.user } });
@@ -620,16 +640,16 @@ export function createTick(d: AppDeps) {
       }
       try {
         // each write must be retried with the TMS key of the tenant it belongs to
-        const keys = new Map<string, string>();
+        const conversations = new Map<string, Conversation>();
         for (const w of await d.store.writesByStatus('unconfirmed')) {
-          if (!w.conversation_id || keys.has(w.conversation_id)) continue;
+          if (!w.conversation_id || conversations.has(w.conversation_id)) continue;
           const c = await d.store.getConversation(w.conversation_id);
-          if (c) keys.set(w.conversation_id, c.tenant_key);
+          if (c) conversations.set(w.conversation_id, c);
         }
         const recovered = await d.writer.retryUnconfirmed((w) => {
           if (!w.conversation_id) return d.opsTms ?? undefined;
-          const key = keys.get(w.conversation_id);
-          return key ? d.tmsFor(key) : undefined;
+          const c = conversations.get(w.conversation_id);
+          return c ? d.agent.shipmentFor(c) : undefined;
         }, (w) => d.agent.onWriteFailed(w));
         for (const w of recovered) await d.agent.onWriteRecovered(w);
         out.recoveredWrites = recovered.length;

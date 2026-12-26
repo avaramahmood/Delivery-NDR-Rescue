@@ -92,16 +92,28 @@ lose.addEventListener('click', async () => {
 const reason = $('#reason'), language = $('#language'), start = $('#demo-start'), error = $('#demo-error');
 for (const [v, t] of Object.entries(REASONS)) reason.append(el('option', { value: v, text: t }));
 for (const [v, t] of Object.entries(LANGS)) language.append(el('option', { value: v, text: t }));
-async function begin(reason_code, lang, btn, note) {
+const simulate = $('#simulate');
+let opening = 0;
+async function begin(reason_code, lang, btn, note, simulated = false) {
+  const attempt = ++opening;
   const label = btn.textContent; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Opening…'; note.textContent = '';
   try {
-    const r = await api('/api/demo/start', { method: 'POST', body: { reason_code, language: lang } });
+    const r = await api(simulated ? '/api/demo/simulate' : '/api/demo/start', { method: 'POST', body: { reason_code, language: lang } });
+    if (attempt !== opening) return;
     location.href = `/chat?c=${encodeURIComponent(r.conversation_id)}`;
   } catch (err) {
-    note.textContent = err.status === 429 ? 'Too many demo chats from this network. Try again in a minute.' : `Couldn't start the chat (${err.message}). The TMS sandbox may be busy; try again.`;
+    if (attempt !== opening) return;
+    if (err.status === 429) note.textContent = 'Too many demo chats from this network. Try again in a minute.';
+    else if (!simulated && (err.data?.simulationAvailable || err.status >= 500)) {
+      note.textContent = 'The TMS sandbox is unavailable. ';
+      const retry = el('button', { type: 'button', class: 'simulate', text: 'Open a simulated chat with no real booking', onclick: () => begin(reason_code, lang, retry, note, true) });
+      note.append(retry);
+    } else note.textContent = 'Could not open the chat. Please try again.';
+  } finally {
     btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = label;
   }
 }
+simulate.addEventListener('click', () => begin(reason.value, language.value, simulate, error, true));
 $('#demo-form').addEventListener('submit', (e) => { e.preventDefault(); begin(reason.value, language.value, start, error); });
 $$('[data-reason]').forEach((b) => b.addEventListener('click', () => begin(b.dataset.reason, language.value, b, $('#fix-error'))));
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

@@ -79,7 +79,7 @@
   <main class="phone">
     <header class="top">
       <div class="avatar" aria-hidden="true">D</div>
-      <div class="who"><strong id="title">Dellivery</strong><span id="status">Delivery updates</span></div>
+      <div class="who"><strong id="title">Dellivery</strong><span id="status">Delivery updates</span><div id="simulation" hidden style="font-size:13px;font-weight:700;color:#925000">Simulated TMS · No real booking or payment</div></div>
       <button class="speaker" id="speaker" type="button" aria-pressed="false" aria-label="Read replies aloud" title="Read replies aloud" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
       </button>
@@ -111,6 +111,7 @@
     const PLACEHOLDER = { en: 'Type a message', hinglish: 'Message likhein', hi: 'संदेश लिखें', ta: 'செய்தியை உள்ளிடவும்' };
     const SEND = { en: 'Send', hinglish: 'Bhejein', hi: 'भेजें', ta: 'அனுப்பு' };
     const TYPING = { en: 'typing…', hinglish: 'typing…', hi: 'लिख रहे हैं…', ta: 'தட்டச்சு செய்கிறது…' };
+    const WAITING = { en: 'Still checking. No need to resend.', hinglish: 'Check kar rahe hain. Dobara na bhejein.', hi: 'जाँच जारी है। दोबारा न भेजें।', ta: 'சரிபார்க்கிறோம். மீண்டும் அனுப்ப வேண்டாம்.' };
     // one-tap replies in the customer's own language, chosen by what the agent is waiting for
     const QUICK = {
       confirm: { en: ['Yes', 'No'], hinglish: ['Haan', 'Nahi'], hi: ['हाँ', 'नहीं'], ta: ['ஆம்', 'இல்லை'] },
@@ -142,7 +143,7 @@
       if (!document.getElementById('composer') || c.mode === 'human') return;
       let set = null;
       if (c.state === 'awaiting_confirm') set = QUICK.confirm;
-      else if (c.state === 'awaiting_reply' && c.reason === 'COD_NOT_READY') set = QUICK.cod;
+      else if (c.state === 'awaiting_reply' && c.reason === 'COD_NOT_READY' && !c.cashOnly) set = QUICK.cod;
       else if (c.state === 'awaiting_reply' && c.reason !== 'ADDRESS_ISSUE') set = QUICK.schedule;
       const lang = c.language in PLACEHOLDER ? c.language : 'en';
       for (const label of set?.[lang] ?? []) chips.append(el('button', { class: 'chip', type: 'button', text: label, onclick: () => submit(label) }));
@@ -163,6 +164,7 @@
       const data = await api(`/api/chat/${encodeURIComponent(id)}?after=${lastId}`);
       conv = data.conversation;
       document.getElementById('title').textContent = `Dellivery for ${conv.brand}`;
+      document.getElementById('simulation').hidden = !conv.simulated;
       document.documentElement.lang = conv.language === 'hinglish' ? 'hi-Latn' : conv.language;
       input.placeholder = PLACEHOLDER[conv.language] ?? PLACEHOLDER.en;
       send.textContent = SEND[conv.language] ?? SEND.en;
@@ -292,6 +294,7 @@
       addBubble({ sender: 'customer', text, at: new Date().toISOString() }, true);
       thread.scrollTop = thread.scrollHeight;
       status.textContent = TYPING[conv?.language] ?? TYPING.en;
+      const slow = setTimeout(() => { status.textContent = WAITING[conv?.language] ?? WAITING.en; }, 3000);
       try {
         await api(`/api/chat/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { text } });
         // the server echoes our message too; skip it so it isn't shown twice
@@ -307,8 +310,9 @@
         else renderChips(conv);
       } catch {
         input.value = text;
-        thread.append(el('div', { class: 'bubble system', text: 'Message not sent. Check your connection and try again.' }));
+        thread.append(el('div', { class: 'bubble system', text: 'Connection interrupted. Check the chat for a reply before sending again.' }));
       } finally {
+        clearTimeout(slow);
         busy = false;
         send.disabled = false;
         status.textContent = conv?.mode === 'human' ? 'A team member is here' : 'Delivery updates';
