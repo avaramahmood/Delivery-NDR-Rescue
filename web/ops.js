@@ -734,6 +734,39 @@ $('health').addEventListener('click', async () => {
     body.textContent = `Couldn't load health: ${err.message}`;
   }
 });
+// Results against the targets in docs/discovery.md. Too few chats means no verdict.
+$('report').addEventListener('click', async () => {
+  $('dlg-report').showModal();
+  const body = $('report-body'), select = $('f-source'), source = select.value;
+  try {
+    const m = await call(`/api/ops/metrics${source ? `?source=${source}` : ''}`);
+    const table = (heads, rows) => el('table', { class: 'rep' }, [
+      el('thead', {}, [el('tr', {}, heads.map((h) => el('th', { scope: 'col', text: h })))]),
+      el('tbody', {}, rows.map((r) => el('tr', {}, r.map((x) => (x instanceof Node ? x : el('td', { text: String(x) })))))),
+    ]);
+    const judge = (n, ok) => (n < 30 ? el('td', { text: 'Too early to say' }) : el('td', { class: ok ? 'ok' : 'off', text: ok ? 'On target' : 'Off target' }));
+    body.replaceChildren(
+      el('p', { class: 'small', text: `${source ? select.selectedOptions[0].text : 'All sources except the simulated TMS, including demo and test chats'}: ${m.contacted} customers contacted. Verdicts need at least 30.` }),
+      table(['Measure', 'Now', '4-week target', 'Verdict'], [
+        ['Customers who reply', `${m.replyRatePct}%`, 'Over 60%', judge(m.contacted, m.replyRatePct > 60)],
+        ['Median time to resolve', m.resolved ? fmtMin(m.medianTimeToResolveMin) : 'n/a', 'Under 2 hours', judge(m.resolved, m.medianTimeToResolveMin < 120)],
+        ['AI cost per rescue', m.rescued ? `₹${m.costPerRescuedInr.toFixed(2)}` : 'n/a', 'Under ₹10', judge(m.rescued, m.costPerRescuedInr < 10)],
+        ['Shipments with more than one visit booked', m.doubleBookings, 'Zero', el('td', { class: m.doubleBookings ? 'off' : 'ok', text: m.doubleBookings ? 'Check these' : 'On target' })],
+        ['Rescued', `${m.rescuedPct}%`, 'Set in week 1', 'Early sign for the return rate'],
+        ['Visits the customer disputes', `${m.courierDisputedPct}%`, 'Set in week 1', 'Baseline first'],
+      ]),
+      el('h3', { class: 'section-title', text: 'Rescued, by what went wrong' }),
+      table(['Reason', 'Contacted', 'Rescued', 'Share'], m.rescueByReason.map((r) => [REASONS[r.reason] ?? r.reason, r.contacted, r.rescued, `${r.rescuedPct}%`])),
+      el('h3', { class: 'section-title', text: 'Disputed visits, by city' }),
+      m.disputesByCity.length ? table(['City', 'Contacted', 'Disputed'], m.disputesByCity.map((r) => [r.city, r.contacted, r.disputed])) : el('p', { class: 'small', text: 'None so far.' }),
+      el('p', { class: 'small', text: 'The return rate itself (31% today, target under 24%) needs delivery results from the TMS, so it is not shown here.' }),
+    );
+  } catch (err) {
+    body.textContent = `Couldn't load the report: ${err.message}`;
+  }
+});
+$('report-close').addEventListener('click', () => $('dlg-report').close());
+
 $('health-close').addEventListener('click', () => $('dlg-health').close());
 
 start();

@@ -448,7 +448,8 @@ export class Agent {
         await this.event(c, 'CHANGE_REQUESTED_AFTER_RESOLUTION', null, 'customer', t.traceId);
         return this.say(t, 'change_after_done');
       }
-      return this.say(t, 'already_done');
+      // "make it wednesday" went to the desk; a later "yes" is about that change, not the old booking
+      return this.say(t, c.needs_ops && c.ops_reason === 'change_after_resolution' ? 'change_waiting' : 'already_done');
     }
     if (c.state === 'resolving') return this.say(t, 'tms_delay');
     if (c.state === 'handed_off') t.patch.state = 'awaiting_reply';
@@ -900,6 +901,7 @@ export class Agent {
     // "monday morning" or "I'll pay online" before the address is saved: remember it, finish the address first
     t.patch.pending = { ...a, ...(askedLandmark ? { noLandmark: true } : {}), ...(p.wantsPrepaid ? { pay: true } : {}), next: this.nextVisit(p, a.next) } satisfies Pending;
     if (confirming && p.yes && !p.no) return (await this.commit(t, t.patch.pending as Pending), true);
+    this.say(t, 'address_first');
     await this.collectAddress(t, { ...p, address: undefined }, '');
     return true;
   }
@@ -1151,9 +1153,7 @@ export class Agent {
           await this.handOffSilent(c);
           handedOff++;
         } else if (c.reminder_count >= 1 && idle >= this.config.handoffAfterMs) {
-          const outcome: Outcome = c.first_reply_at ? 'handed_off' : 'no_reply';
-          await this.store.updateConversation(c.id, { state: 'handed_off', outcome, needs_ops: 1, ops_reason: c.first_reply_at ? 'stalled' : 'no_reply' });
-          await this.event(c, 'HANDED_OFF', { reason: c.first_reply_at ? 'stalled' : 'no_reply' }, 'agent');
+          await this.handOffSilent(c);
           handedOff++;
         }
       });
@@ -1165,6 +1165,7 @@ export class Agent {
     const outcome: Outcome = c.first_reply_at ? 'handed_off' : 'no_reply';
     await this.store.updateConversation(c.id, { state: 'handed_off', outcome, needs_ops: 1, ops_reason: c.first_reply_at ? 'stalled' : 'no_reply' });
     await this.event(c, 'HANDED_OFF', { reason: c.first_reply_at ? 'stalled' : 'no_reply' }, 'agent');
+    if (!c.needs_ops) this.alert?.(c, c.first_reply_at ? 'stopped_replying' : 'never_replied');
   }
 
   /** A write that was unconfirmed has now landed (background retry): finish the conversation. */

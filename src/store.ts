@@ -401,6 +401,16 @@ export class Store {
     return Object.fromEntries(rows.map((r) => [String(r.status), Number(r.n)]));
   }
 
+  /** Failed deliveries that ended up with more than one visit booked by us. The pilot promises this stays at zero. */
+  async doubleBookings(source?: string): Promise<number> {
+    const [r] = await this.rows(
+      `SELECT COUNT(*) AS n FROM (SELECT w.awb FROM writes w LEFT JOIN conversations c ON c.id = w.conversation_id
+       WHERE w.status = 'succeeded' AND w.action = 'reattempt' AND ${source ? 'c.source = ?' : "COALESCE(c.source, '') <> 'simulation'"} GROUP BY COALESCE(c.tenant_id, ''), w.awb, w.ndr_id HAVING COUNT(*) > 1)`,
+      source ? [source] : [],
+    );
+    return Number(r?.n ?? 0);
+  }
+
   async eventCounts(types: string[], source?: string): Promise<Record<string, number>> {
     const rows = await this.rows(
       `SELECT e.type, COUNT(*) AS n FROM events e LEFT JOIN conversations c ON c.id = e.conversation_id

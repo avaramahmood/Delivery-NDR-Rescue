@@ -1,3 +1,4 @@
+import { computeMetrics } from '../src/metrics.ts';
 import { deskAlert } from '../src/alerts.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -509,4 +510,31 @@ test('the desk alert is never sent for test chats and carries no customer detail
   assert.deepEqual(sent.map((s) => JSON.parse(s).text), ['A customer needs a person: person requested. Plum, Pune, shipment AWB1. https://site/ops']);
   assert.equal(deskAlert(undefined, '', () => undefined), null);
   assert.throws(() => deskAlert('http://plain', '', () => undefined));
+});
+
+test('a customer who never replies alerts the desk once, and a change after booking stays with the desk', async () => {
+  const alerts: string[] = [];
+  let clock = MONDAY;
+  const now = () => clock;
+  const store = await Store.open(':memory:', { now });
+  const tms = new FakeTms({ now });
+  const agent = new Agent({ store, writer: new WriteExecutor(store), tmsFor: () => tms, now, kb: null, alert: (_c, r) => void alerts.push(r), config: { reminderAfterMs: 15 * 60_000, handoffAfterMs: 30 * 60_000, optOutScope: 'shipment', opsContact: '1' } });
+  await agent.startByAwb(tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' }).awb, tms.apiKey, 'demo');
+  for (const min of [16, 31, 31]) {
+    clock = new Date(clock.getTime() + min * 60_000);
+    await agent.sweepReminders();
+  }
+  assert.deepEqual(alerts, ['never_replied']);
+
+  const b = await agent.startByAwb(tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' }).awb, tms.apiKey, 'demo');
+  for (const m of ['tomorrow evening', 'yes', 'make it wednesday morning']) await agent.handleCustomerMessage(b.conversation.id, m);
+  assert.match((await agent.handleCustomerMessage(b.conversation.id, 'yes')).join(' '), /change is with our team/);
+  await agent.handleCustomerMessage(b.conversation.id, 'thursday morning please');
+  assert.deepEqual(alerts, ['never_replied', 'change_after_resolution'], 'one alert per open request');
+  const m = await computeMetrics(store);
+  assert.equal(m.doubleBookings, 0);
+  const [w] = await store.writesForNdr(b.conversation.awb, b.conversation.ndr_id);
+  await store.saveWrite({ ...w!, key: 'second-visit' });
+  assert.equal(await store.doubleBookings(), 1, 'a second visit for the same failed delivery is counted');
+  assert.equal(m.rescueByReason[0]!.contacted, 2);
 });

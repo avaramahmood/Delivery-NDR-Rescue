@@ -61,6 +61,7 @@ flowchart LR
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
 | Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (8 layers, 4-bit, 108 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
 | Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write |
+| Desk alerts | `src/alerts.ts` | One line to Slack or Google Chat when a customer needs a person: reason, brand, city, AWB. No customer details. Off until `DESK_ALERT_WEBHOOK` is set |
 | Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
 | Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
 | Policy KB | `src/agent/kb.ts`, `config/policies.json` | Grounded answers only; hybrid lexical + character retrieval; abstains below threshold or margin |
@@ -89,6 +90,7 @@ any state ── STOP ──▶ opted_out (TMS opt-out; never messaged again)
 any state ── abuse ──▶ closed (polite, ops contact, no write)
 waiting ── 1 reminder, then silence ──▶ handed_off (needs_ops)
 unclear twice / pincode rejected 3x ──▶ handed_off
+new address + a day or "pay online" ──▶ address saved first, then the next step gets its own "yes"
 ops takeover: mode = human, bot silent, desk messages and acts through the same writer
 ```
 
@@ -115,6 +117,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Hosting | One instance (Render) + Turso | Serverless functions | The rate limiter and per-conversation locks are in memory. One process makes "30 req/min per key" exact. Scaling out would need the limiter in Redis |
 | Region | Virginia, next to Turso | Singapore, nearer to customers | ~15 DB queries per message: 5 ms vs ~230 ms each. TMS calls are few |
 | Retrieval | BM25 + char-trigram, local | Embedding vector search | No PII leaves for embeddings, works offline, handles Hinglish spelling drift; 5 policy entries don't need dense retrieval |
+| New address and a day in one chat | Save the address, then read the visit back | Write both on one yes | Each write is confirmed on its own, and no visit is booked to the old address |
 | Opt-out scope | Per shipment (configurable to per phone) | Per phone | The sandbox gives every NDR the same phone number; per phone would silence unrelated tests. Production should use `phone` |
 | Contact window | NDRs < 6 h old get messaged | Message every open NDR | The brief targets contact within 30 minutes; stale NDRs go to the desk |
 
@@ -131,6 +134,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | NLU | A new phrasing understood as the wrong intent (e.g. "bus stop" as STOP) | Confirmation before every write; adversarial suite; eval on 300 samples on every change |
 | Reader | Confidently wrong on a new phrasing | A yes needs the rules to agree, read-back before every write, each reading and its confidence is shown to the desk, and one tap turns a mistake into a training example |
 | Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |
+| Desk alerts | The webhook link dies and nobody notices | Failures are logged and never block a chat; the console list stays the source of truth |
 | Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
 | LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
 | PII masking | A new PII shape passes unmasked | Every 3+ digit run masked; address-like messages never sent to the LLM |

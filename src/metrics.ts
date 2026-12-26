@@ -43,6 +43,10 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
   const ids = new Set(contacted.map((c) => c.id));
   const disputes = new Map((await store.eventsOfType('COURIER_DISPUTED')).filter((e) => e.conversation_id && ids.has(e.conversation_id)).map((e) => [e.conversation_id!, e]));
   const waiting = convs.filter((c) => c.needs_ops).map((c) => (Date.now() - new Date(c.updated_at).getTime()) / 60_000);
+  const reasons = Object.entries(Object.groupBy(contacted, (c) => c.reason_code)).map(([reason, cs]) => {
+    const ok = cs!.filter((c) => c.state === 'resolved' && c.outcome && RESCUED_OUTCOMES.includes(c.outcome)).length;
+    return { reason, contacted: cs!.length, rescued: ok, rescuedPct: round((ok / cs!.length) * 100) };
+  });
   const byBrand = Object.entries(Object.groupBy(contacted, (c) => c.brand)).map(([brand, cs]) => {
     const ok = cs!.filter((c) => c.state === 'resolved' && c.outcome && RESCUED_OUTCOMES.includes(c.outcome)).length;
     return { brand, contacted: cs!.length, rescued: ok, rescuedPct: round((ok / cs!.length) * 100) };
@@ -58,6 +62,8 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
       .filter((x) => x.disputed > 0).sort((a, b) => b.disputed - a.disputed).slice(0, 8),
     longestWaitMin: waiting.length ? round(Math.max(...waiting)) : null,
     readerCorrections: (await store.eventsOfType('READER_CORRECTED')).filter(e => e.conversation_id && ids.has(e.conversation_id)).length,
+    rescueByReason: reasons.sort((a, b) => b.contacted - a.contacted),
+    doubleBookings: await store.doubleBookings(filter.source),
     byBrand: byBrand.sort((a, b) => b.contacted - a.contacted),
     total: convs.length,
     queued: convs.filter((c) => c.state === 'queued').length,

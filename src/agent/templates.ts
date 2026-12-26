@@ -294,6 +294,18 @@ export const T = {
     hi: 'आपकी बुकिंग बनी हुई है। मैंने टीम से पता जाँचने को कहा है। सही पता और पिनकोड यहाँ भेजें।',
     ta: 'உங்கள் முன்பதிவு அப்படியே உள்ளது. முகவரியைச் சரிபார்க்கக் குழுவிடம் கேட்டுள்ளேன். சரியான முகவரியையும் பின்கோடையும் இங்கே அனுப்புங்கள்.',
   },
+  change_waiting: {
+    en: "Your change is with our team; they'll reply to you here. Until then, your earlier booking stays as it is.",
+    hinglish: 'Aapka badlaav hamari team ke paas hai, wo yahin jawab denge. Tab tak pehle wali booking waisi hi rahegi.',
+    hi: 'आपका बदलाव हमारी टीम के पास है, वे यहीं जवाब देंगे। तब तक पहले वाली बुकिंग वैसी ही रहेगी।',
+    ta: 'உங்கள் மாற்றக் கோரிக்கை எங்கள் குழுவிடம் உள்ளது; இங்கேயே பதிலளிப்பார்கள். அதுவரை முந்தைய பதிவு அப்படியே இருக்கும்.',
+  },
+  address_first: {
+    en: "Got it. Let's save the new address first, then I'll confirm that with you.",
+    hinglish: 'Theek hai. Pehle naya address save kar lete hain, phir wo bhi confirm karenge.',
+    hi: 'ठीक है। पहले नया पता सेव कर लेते हैं, फिर वह भी पक्का करेंगे।',
+    ta: 'சரி. முதலில் புதிய முகவரியைப் பதிவு செய்வோம், பிறகு அதையும் உறுதிசெய்கிறேன்.',
+  },
   change_after_done: {
     en: "Your request is already booked. To change it, our team will contact you shortly, or you can call {ops}.",
     hinglish: 'Aapki request pehle se book hai. Badlaav ke liye hamari team jald aapse sampark karegi, ya aap {ops} par call kar sakte hain.',
