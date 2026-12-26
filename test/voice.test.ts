@@ -145,6 +145,9 @@ test('the device voice is matched to the language, and a missing one is reported
   const v = (lang: string) => ({ lang }) as SpeechSynthesisVoice;
   assert.equal(pickVoice([v('en-US'), v('hi_IN')], 'hi')!.lang, 'hi_IN', 'Android spelling');
   assert.equal(pickVoice([v('en-IN'), v('hi-IN')], 'hinglish')!.lang, 'hi-IN');
+  assert.equal(pickVoice([v('en-US'), v('en-GB'), v('en_IN')], 'en')!.lang, 'en_IN');
+  assert.equal(pickVoice([v('en-US'), v('en-GB'), v('hi-IN')], 'en')!.lang, 'hi-IN', 'an Indian accent before a British or American one');
+  assert.equal(pickVoice([{ lang: 'en-IN', name: 'Heera' }, { lang: 'en-IN', name: 'Neerja Online (Natural)' }], 'en').name, 'Neerja Online (Natural)');
   assert.equal(pickVoice([v('en-US'), v('hi-IN')], 'ta'), null);
   assert.equal(pickVoice([], 'ta'), undefined, 'no list yet: try anyway');
   assert.deepEqual(speakable('Done ✅ See https://x.y/z now. Bye!'), ['Done See now.', 'Bye!']);

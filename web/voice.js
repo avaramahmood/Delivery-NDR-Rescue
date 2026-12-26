@@ -1,15 +1,16 @@
 // Speaking and listening with the browser's own voices and speech recognition. Used by the chat and by the call.
 // Every path ends in a result the page can show: a missing voice, a blocked microphone or silence is never hidden.
 const LISTEN = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN' }; // Hinglish is spoken Hindi: the English recogniser garbles it
-const VOICES = { en: ['en-IN', 'en-GB', 'en-US', 'en'], hinglish: ['hi-IN', 'hi', 'en-IN'], hi: ['hi-IN', 'hi'], ta: ['ta-IN', 'ta'] };
+// English without an Indian English voice: a Hindi voice reads it with an Indian accent, so it comes before British or American
+const VOICES = { en: ['en-IN', 'hi-IN', 'hi', 'en-GB', 'en-US', 'en'], hinglish: ['hi-IN', 'hi', 'en-IN'], hi: ['hi-IN', 'hi'], ta: ['ta-IN', 'ta'] };
 const code = (v) => v.lang.replace('_', '-'); // Android writes hi_IN
 
 /** The best voice for a language; null when the device has none; undefined when it doesn't say. */
 export function pickVoice(voices, lang) {
   if (!voices.length) return undefined;
   for (const want of VOICES[lang] ?? VOICES.en) {
-    const v = voices.find((x) => (want.length > 2 ? code(x) === want : code(x).slice(0, 2) === want));
-    if (v) return v;
+    const fits = voices.filter((x) => (want.length > 2 ? code(x) === want : code(x).slice(0, 2) === want));
+    if (fits.length) return fits.find((x) => /natural|neural|google|enhanced|premium/i.test(x.name ?? '')) ?? fits[0]; // the least robotic one
   }
   return null;
 }
@@ -39,11 +40,18 @@ export function hush() {
   synth?.cancel();
 }
 
+/** Some browsers fill the voice list late: without this the first line comes out in the default, often American, voice. */
+async function voices() {
+  for (let i = 0; i < 10 && !synth.getVoices().length; i++) await new Promise((r) => setTimeout(r, 100));
+  return synth.getVoices();
+}
+
 /** Reads text aloud. Resolves to 'done', 'stopped' or 'no-voice'. */
 export async function say(lines, lang) {
   if (!synth) return 'no-voice';
   hush();
-  const mine = turn, voice = pickVoice(synth.getVoices(), lang);
+  const mine = turn, voice = pickVoice(await voices(), lang);
+  if (mine !== turn) return 'stopped';
   if (voice === null) return 'no-voice';
   let heard = false;
   for (const line of lines.flatMap(speakable)) {
