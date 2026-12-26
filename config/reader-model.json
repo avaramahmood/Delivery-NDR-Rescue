@@ -1,15 +1,15 @@
 {
-  "release": "https://github.com/avaramahmood/Delivery-NDR-Rescue/releases/download/reader-r4",
+  "release": "https://github.com/avaramahmood/Delivery-NDR-Rescue/releases/download/reader-r5",
   "files": [
     {
       "path": "reader.q8.onnx",
       "asset": "reader.q8.onnx",
-      "sha256": "d3a1f680fff4888de3c2c8554d82601408d84d81a5f8060bf998d423d41f9ecc"
+      "sha256": "b8626d0f8ddc4e95349a10909e8ef93479efffed5f767359d9d15f03ef4f2000"
     },
     {
       "path": "reader.json",
       "asset": "reader.json",
-      "sha256": "feaf675a0534a3c6ee37e2b61c5895fbfd76ef38aec3d87507e3820afb04a881"
+      "sha256": "00b0827fe8d402592786e95315ab691b1a7e8e9985992991ff2028ed8a418c74"
     },
     {
       "path": "tok/tokenizer.json",

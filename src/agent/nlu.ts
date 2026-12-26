@@ -157,13 +157,17 @@ const REFUSE = [
 const PREPAID = [
   /\b(pay\s+(it\s+)?online|online\s+(payment|pay)|pay\s+now|upi|payment\s+link|pay\s+link|link\s+to\s+pay|prepaid|gpay|google\s+pay|phone\s?pe|paytm|net\s?banking|card\s+payment)\b/i,
   /\bpay\s+kar/i,
+  /\b(?:online|gpay|phonepe|upi)\s*(?:la|laye)\s+(?:pay|kattu|katt|anupp?[iu]d|tha?r|kudu)\w*/i, // Tamil in English letters
   /^[\s\W]*online[\s\W]*$/i, // our COD prompt says "reply ONLINE"
   /(ऑनलाइन|यूपीआई|पेमेंट लिंक|लिंक भेज|प्रीपेड)/,
   // Tamil suffixes replace the final virama (ஆன்லைன் -> ஆன்லைனில்), so match stems
   /(ஆன்லைன|யுபிஐ|லிங்க|ஜிபே)/,
 ];
 
+/** short yeses in SMS spelling: only when they are the whole message */
+export const SHORT_YES = /^\s*(?:ya+h?|hn+(?:\s*ji)?|hanji+|a+ma+m|a+ma+nga|do\s+it|pannunga)[\s.!]*$/i;
 const YES = [
+  SHORT_YES,
   /(👍|👌|✅|🆗)/u,
   /\b(seri|sari\s+vaanga|aama|aamaam|kandip+a+)\b/i,
   /கண்டிப்பா/,
@@ -277,8 +281,8 @@ const PAYMENT_DOUBT = /\b(safe|secure|genuine|fraud|scam|how|kaise|asli)\b|(स�
 
 // These statements have specific consequences even if the statistical reader disagrees.
 const DENIAL = /\b(?:didn'?t|did\s+not|don'?t|do\s+not|haven'?t|have\s+not|never|not)\s+(?:even\s+|actually\s+|yet\s+)?(?:(?:say|said|saying|mean|meant|a)\s+)?['"]?(?:yes|ok(?:ay)?|confirm(?:ed|ing)?|agree[dt]?|consent(?:ed)?|approve[ds]?)\b/i;
-const CASH_ONLY = /\b(?:(?:i(?:'ll| will)?|can|prefer to)\s+pay\s+(?:in\s+|by\s+)?cash|(?:cash|cod)\s+only|(?:only|prefer|keep)\s+(?:cash|cod)|(?:no|not|don'?t want)\s+(?:online|upi|prepaid)|(?:online|upi)\s+(?:is\s+)?(?:a\s+)?(?:fraud|scam))\b/i;
-const PERSON_REQUEST = /^(?:please\s+)?(?:a\s+)?(?:(?:real|live|human|support)\s+)?(?:agent|person|human)(?:\s+please)?[.!?]*$|\b(?:speak|talk|connect me|transfer me)\s+(?:with|to)\s+(?:a[n]?\s+)?(?:real\s+|live\s+)?(?:agent|person|human)\b/i;
+const CASH_ONLY = /\b(?:(?:i(?:'ll| will)?|can|prefer to)\s+pay\s+(?:in\s+|by\s+)?cash|(?:only|just)\s+pay\s+(?:in\s+|by\s+)?cash|(?:cash|cod)\s+only|(?:only|prefer|keep)\s+(?:cash|cod)|(?:no|not|don'?t want)\s+(?:online|upi|prepaid)|(?:online|upi)\s+(?:is\s+)?(?:a\s+)?(?:fraud|scam))\b/i;
+const PERSON_REQUEST = /^(?:please\s+)?(?:a\s+)?(?:(?:real|live|human|support)\s+)?(?:agent|person|human)(?:\s+please)?[.!?]*$|\b(?:speak|talk|connect me|transfer me)\s+(?:with|to)\s+(?:a[n]?\s+)?(?:real\s+|live\s+)?(?:agent|person|human)\b|\b(?:insaan|aadmi|agent)\s+se\s+baat\b|\b(?:aal|aalu|manushan|agent)\s*(?:kitta|kita|kooda|ta)\s+pes\w*|(?:इंसान|आदमी|एजेंट)\s+से\s+(?:ही\s+)?बात|(?:ஆள்|மனுஷ\S*|ஏஜென்ட்)\s*(?:கிட்ட|கூட)\s*பேச/i;
 const UNKNOWN_PIN = /\b(?:(?:don'?t know|do not know|forgot|unsure (?:of|about)|can'?t remember)\s+(?:(?:the|my|our)\s+)?pin\s*code|pin\s*code\s+(?:pata nahi|unknown))\b/i;
 const MISSED_VISIT = /\b(?:(?:nobody|no one|no-?one)\s+(?:ever\s+)?(?:came|visited|showed up)|(?:courier|driver|rider|delivery (?:boy|agent))\s+(?:never|didn'?t|did not)\s+(?:came|come|visit|show up))\b/i;
 const BAD_ADDRESS = /\b(?:address\s+(?:is\s+)?(?:wrong|incorrect|galat)|(?:wrong|incorrect|galat)\s+address|(?:change|fix|correct)\s+(?:my|the)\s+address)\b/i;
@@ -323,6 +327,7 @@ function explicitSituation(text: string): string | undefined {
   if (/\b(?:why again[,\s]+i (?:already )?have (?:it|the parcel)|i already have (?:the|my) (?:parcel|package))\b/i.test(text)) return 'already_received';
   if (DENIAL.test(text)) return 'denied_confirmation';
   if (/^(?:ye\s+kaun\s+hai|kaun\s+hai\s+ye|who\s+is\s+this)[?!.\s]*$/i.test(text)) return 'identity_check';
+  if (/\b(?:tell|go to|going to|call|inform|post)\b[^.?!]*\b(?:the\s+)?(?:media|press|newspapers?|news channel|police|consumer (?:court|forum))\b/i.test(text)) return 'legal_threat';
   if (PERSON_REQUEST.test(text)) return 'person_requested';
   if (UNKNOWN_PIN.test(text)) return 'pincode_unknown';
   if (/\bare you (?:a[n]? )?(?:robot|bot|ai|chatbot|human|real person)\b/i.test(text)) return 'bot_identity';
@@ -371,7 +376,8 @@ const NOTE = [
 // the reader is least sure about broken parcels in Hindi and Tamil
 const LEGAL_TA = /லீகல்|வக்கீல்|நுகர்வோர்|கன்ஸ்யூமர்|legal\s+notice\s+(?:varum|anup)/i;
 const DAMAGED = /not\s+working\s+at\s+all|நாத்தம்|(?:टूटा|टूटी|टूट\s+गय|फटा\s+हुआ|फटी\s+हुई|चल\s+ही\s+नहीं\s+रह|काम\s+नहीं\s+कर\s+रह|(?:डिब्बे|बॉक्स|पैकेट)\s+में\s+\S+\s+नहीं)|\b(?:od[ae]n[jd]\w*|udan[jd]\w*|ki[zl]h?in[jd]\w*)\b|உடைஞ்|உடைந்த|கிழிஞ்|கிழிந்த/i;
-const WRONG_NUMBER = [/\b(wrong\s+(number|person)|galat\s+number|ye\s+mera\s+number\s+nahi)\b/i, /(गलत नंबर)/, /(தவறான எண்)/];
+const WRONG_NUMBER = [
+  /(?:அப்படி|அந்த\s+பேர்ல|அந்த\s+பெயரில்)\s*யாரும்\s*(?:இங்க\S*\s*)?இல்ல/,/\b(wrong\s+(number|person)|galat\s+number|ye\s+mera\s+number\s+nahi)\b/i, /(गलत नंबर)/, /(தவறான எண்)/];
 const CALL_ME = [/(?<!पहले\s)(?:कॉल|फ़ोन|फोन)\s+(?:करो|करें|कीजिए|कर\s+दो)(?![\u0900-\u097F])/, /\b(?:please\s+)?call\s+me\b(?!\s+before)/i, /\b(?:mujhe\s+)?(call|phone)\s+(karo|kijiye|kar\s+do)\b/i, /(मुझे (?:कॉल|फ़ोन|फोन) (?:करें|करो|कीजिए))/, /(எனக்கு (?:கால்|போன்) (?:செய்யுங்கள்|பண்ணுங்க))/];
 const STATUS_ASK = [
   /\b(when\s+will\s+(?:it|my\s+(?:order|parcel|package))\s+(?:come|arrive|be\s+delivered|reach)|where\s+is\s+my\s+(?:order|parcel|package)|kab\s+(?:aayega|milega|pahunchega)|order\s+kab)\b/i,

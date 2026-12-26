@@ -140,6 +140,11 @@ export class Reader {
     return t || '?';
   }
 
+  /** for scripts: frees the model so the process can end; the server keeps it for its whole life */
+  async close() {
+    await (this.session as unknown as { release?: () => Promise<void> }).release?.();
+  }
+
   async read(text: string): Promise<Reading> {
     const clean = this.prepare(text);
     const hit = this.cache.get(clean);

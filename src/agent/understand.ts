@@ -2,6 +2,7 @@
 // our trained reader understands the sentence but can be wrong. So the reader decides what a message is about only
 // when it is sure, facts always come from the rules, and nothing here can turn a doubt into a yes.
 import type { Lang } from './lang.ts';
+import { SHORT_YES } from './nlu.ts';
 import type { Parsed } from './nlu.ts';
 import type { Reading } from './reader.ts';
 
@@ -12,7 +13,7 @@ export const LIKELY = 0.55;
 const PLAIN =
   /^[^\p{L}\p{M}\p{N}]*(yes|yeah|yep|yup|ya|ok|okay|sure|correct|confirm|done|no|nope|haan|han|ha|haa|ji|ji haan|haan ji|theek hai|sahi hai|nahi|online|return|हाँ|हां|जी|जी हाँ|ठीक है|सही है|नहीं|ஆம்|ஆமா|ஆமாங்க|சரி|சரிங்க|இல்லை|seri|aama|aamaam)[^\p{L}\p{M}\p{N}]*$/iu;
 /** Buttons and one-word answers the rules already read exactly. */
-export const isPlainReply = (text: string) => PLAIN.test(text);
+export const isPlainReply = (text: string) => PLAIN.test(text) || SHORT_YES.test(text);
 
 const LANGUAGE: Array<[RegExp, Lang]> = [
   [/\bhinglish\b/i, 'hinglish'],
@@ -39,6 +40,8 @@ function rulesFoundSomething(p: Parsed): boolean {
 }
 
 /** Returns `p` itself when the reader changes nothing. */
+const DONT_KNOW = /^[^\p{L}\p{M}\p{N}]*(?:i\s+)?(?:don'?t|do not|dont)\s+know[^\p{L}\p{M}\p{N}]*$|^[^\p{L}\p{M}\p{N}]*(?:(?:mujhe|muje|merko|mereko|mko)\s+)?(?:nahi|nahin|nhi|nai)\s+(?:pata|pta|malum|maloom)(?:\s+(?:hai|h))?[^\p{L}\p{M}\p{N}]*$|^[^\p{L}\p{M}\p{N}]*(?:मुझे\s+)?नहीं\s+(?:पता|मालूम)(?:\s+है)?[^\p{L}\p{M}\p{N}]*$|^[^\p{L}\p{M}\p{N}]*(?:enakku\s+)?theriya\w*[^\p{L}\p{M}\p{N}]*$|^[^\p{L}\p{M}\p{N}]*(?:எனக்கு(?:த்)?\s+)?தெரிய(?:ல\S*|ாது)[^\p{L}\p{M}\p{N}]*$/iu;
+const CASH_OR_NO = /\b(?:cash|cod|note|rokda|nakad|kaasu|no|not|never|can'?t|won'?t|don'?t|nahi|nahin|nhi|mat|illa\w*|mat+en|mudiya\w*|ven[ad]a+m|theriyad\w*)\b|कैश|नकद|नहीं|मत|கேஷ்|காசு|பணமா|இல்ல|மாட்ட|முடிய|வேண்டா|வேணா|தெரியா/i;
 export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
   if (p.optOut || p.situation || p.wrongNumber) return p;
   // A literal restatement only counts when the engine also matches it to the pending offer.
@@ -54,6 +57,8 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
   // a longer "yes" the reader does not see as one is not enough to act on: we ask again
   if (p.yes && !['confirm_yes', 'reschedule', 'prepaid'].includes(r.intent) && r.confidence < SURE && text.trim().includes(' ')) return { ...p, yes: false };
   if (r.confidence < (rulesFoundSomething(p) ? SURE : LIKELY)) return p;
+  // "can I pay online?" names online payment, no cash and no refusal: it is never "cash only"
+  if (r.intent === 'cash_only' && p.wantsPrepaid && !CASH_OR_NO.test(text)) return p;
 
   // Keep the facts and the no-promises guard; what the message is about now comes from the reader.
   const q: Parsed = {
@@ -97,6 +102,8 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
     case 'callback':
       return { ...q, callMe: true };
     case 'wrong_number':
+      // this closes the chat, so "I don't know" is never enough
+      if (DONT_KNOW.test(text)) return { ...q, unsure: true };
       return { ...q, wrongNumber: true };
     case 'address':
       return p.address ? { ...q, address: p.address } : { ...q, situation: 'address' };

@@ -1,3 +1,5 @@
+import { parseMessage } from '../src/agent/nlu.ts';
+import { fuse } from '../src/agent/understand.ts';
 import { computeMetrics } from '../src/metrics.ts';
 import { deskAlert } from '../src/alerts.ts';
 import { test } from 'node:test';
@@ -537,4 +539,49 @@ test('a customer who never replies alerts the desk once, and a change after book
   await store.saveWrite({ ...w!, key: 'second-visit' });
   assert.equal(await store.doubleBookings(), 1, 'a second visit for the same failed delivery is counted');
   assert.equal(m.rescueByReason[0]!.contacted, 2);
+});
+
+test('"none" after the landmark question means no landmark, in every language, whatever the reader thinks', async () => {
+  const reader = { read: async () => ({ intent: 'complaint', confidence: 0.99, ranked: [] }) } as unknown as ConstructorParameters<typeof Agent>[0]['reader'];
+  for (const none of ['there is none', 'koi landmark nahi hai', 'koi nahi hai', 'कोई नहीं है', 'எதுவும் இல்ல', 'edhuvum illa']) {
+    const store = await Store.open(':memory:', { now: () => MONDAY });
+    const tms = new FakeTms({ now: () => MONDAY });
+    const agent = new Agent({ store, reader, writer: new WriteExecutor(store), tmsFor: () => tms, now: () => MONDAY, config: { reminderAfterMs: 9e5, handoffAfterMs: 18e5, optOutScope: 'shipment', opsContact: '1' } });
+    const ndr = tms.addNdr({ reason_code: 'ADDRESS_ISSUE' });
+    const { conversation: c } = await agent.startByAwb(ndr.awb, tms.apiKey, 'eval');
+    for (const m of ['Flat 21, Rose Lane, 400069', none, 'yes']) await agent.handleCustomerMessage(c.id, m);
+    assert.equal(tms.events(ndr.awb, 'ADDRESS_UPDATED'), 1, none);
+    assert.equal((await store.getConversation(c.id))!.needs_ops, 0, none);
+  }
+});
+
+test('asking to pay online is never read as cash only, but refusing to is', () => {
+  const cash = { intent: 'cash_only', confidence: 0.97, ranked: [] } as unknown as Parameters<typeof fuse>[1];
+  for (const t of ['online la pay pannalama', 'can i use upi?']) assert.equal(fuse(parseMessage(t), cash, t).wantsPrepaid, true, t);
+  for (const t of ['upi use panna matten', 'upi nahi karunga']) assert.equal(fuse(parseMessage(t), cash, t).wantsPrepaid, false, t);
+});
+
+test('asking for a person in Hindi, Hinglish, Tamil or Tanglish gets one', () => {
+  for (const t of ['kisi insaan se baat karao', 'yaaravadhu aal kitta pesanum', 'யாராவது ஆள் கிட்ட பேசணும்', 'किसी आदमी से बात करवाइए']) assert.equal(parseMessage(t).situation, 'person_requested', t);
+});
+
+test("\"I don't know\" never closes the chat as a wrong number", () => {
+  const wrong = { intent: 'wrong_number', confidence: 0.97, ranked: [] } as unknown as Parameters<typeof fuse>[1];
+  for (const t of ['merko nhi pta', "i don't know", 'मुझे नहीं पता', 'theriyala', 'தெரியல']) assert.equal(fuse(parseMessage(t), wrong, t).wrongNumber ?? false, false, t);
+  for (const t of ['அவங்கள எனக்கு தெரியாது', 'அப்படி யாரும் இங்க இல்ல']) assert.equal(fuse(parseMessage(t), wrong, t).wrongNumber, true, t);
+  assert.equal(parseMessage('ill tell the media about this').situation, 'legal_threat');
+  assert.equal(fuse(parseMessage('this is not my order'), wrong, 'this is not my order').wrongNumber, true);
+});
+
+test('going back to cash after switching to online goes to a person and changes nothing by itself', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'COD_NOT_READY', payment_mode: 'COD' });
+  for (const m of ['pay online', 'yes', 'no, I will only pay cash']) await h.say(convId, m);
+  assert.equal(h.tms.shipments.get(ndr.awb)!.payment_mode, 'PREPAID_PENDING');
+  assert.equal((await h.store.getConversation(convId))!.ops_reason, 'change_after_resolution');
+});
+
+test('short yeses in SMS spelling count only as the whole message', () => {
+  for (const t of ['hn', 'hn ji', 'hanjii', 'ya', 'amam', 'amanga', 'do it']) assert.equal(parseMessage(t).yes, true, t);
+  for (const t of ['ya kal nahi', 'do it later maybe', 'hmm', 'nahi']) assert.ok(!parseMessage(t).yes || parseMessage(t).no, t);
 });

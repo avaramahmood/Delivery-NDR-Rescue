@@ -1,21 +1,30 @@
 # Model card: message reader
 
-**What it is.** The model that decides what a customer's message means. A small student of Google's MuRIL (`google/muril-base-cased`, Apache-2.0), cut to 8 layers and to the 92,700 word pieces our languages use, stored in 4 bits (108 MB, `kaggle/shrink_reader.py`). It was taught by three larger fine-tuned teachers. It sorts a message into one of 43 meanings, in English, Hindi, Hinglish, Tamil and Tamil in English letters. Training: `kaggle/train_reader.py` on a free Kaggle GPU. Running: `src/agent/reader.ts`, inside our own server.
+**What it is.** The model that decides what a customer's message means. A small student of Google's MuRIL (`google/muril-base-cased`, Apache-2.0), cut to 8 layers and to the 92,700 word pieces our languages use, stored in 4 bits (108 MB, `kaggle/shrink_reader.py`). It was taught by three larger fine-tuned teachers. It sorts a message into one of 49 meanings, in English, Hindi, Hinglish, Tamil and Tamil in English letters. Training: `kaggle/train_reader.py` on a free Kaggle or Colab GPU. This is the fifth version. Running: `src/agent/reader.ts`, inside our own server.
 
 **What it may do.** Say what a message is about, when it is at least 80% sure (55% if the rules found nothing). **What it may not do.** Read dates, pincodes or addresses, write replies, override STOP, or say yes on its own. Every booking still needs a read-back and a clear yes.
 
-**Training data.** 2,259 handwritten phrases, 1,577 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
+**Training data.** 2,653 handwritten phrases, 1,920 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
 
-| Test (messages never trained on) | Right |
-|---|---|
-| Locked test, 159 messages: only totals are looked at | 94.3%, 3 of the mistakes harmful (e.g. "a day later" read as "a day earlier"); 97.9% right when at least 80% sure |
-| Practice messages, 225 | 97.8% |
-| Tamil in English letters, 50 new messages | 92% (the previous version: 82%) |
-| Hard split of the training data, by language | English 84%, Hinglish 93%, Hindi 90%, Tamil script 67%, Tamil in English letters 84% |
+Both versions read exactly the same messages, in the 4-bit form that runs on the server:
+
+| Test | Version 4 | Version 5 (live) |
+|---|---|---|
+| Locked test, 159 messages: only totals are looked at | 150 | **151** (95.0%); 97.3% right when at least 80% sure |
+| Six new payment and courier meanings, 23 new messages | 0 (did not know them) | **23** |
+| Other new messages, 39 | 32 | **37** |
+| Tamil in English letters, 50 messages | 46 | **47** |
+| Held-back training phrases: Tamil script, 84 | 56 | **63** |
+| Held-back: Hindi, 103 | 93 | **96** |
+| Held-back: Hinglish, 107 | 99 | **100** |
+| Held-back: English, 109 | **92** | 89 |
+| 32 sealed full chats, through the whole agent: only totals are looked at | **30** | 29 |
+
+Version 5 is slightly weaker in English and one sealed chat worse. We still chose it: it understands "cash only", "payment is stuck" and "the link never came", which version 4 answered wrongly, and confident harmful mistakes did not go up on the locked test. It reads one message at a time, so the agent, not the model, handles replies that only make sense after our question ("there is none").
 
 **What we got wrong once.** We nearly dropped this version: it looked too big for the server, and on the average score it was only slightly better. Splitting the score by language showed that it was much better at Tamil typed in English letters. Storing only the weights in 4 bits, instead of the usual 8-bit method, kept the accuracy and made it smaller than the version before.
 
-**Known weak spots.** Tamil script is the weakest, mostly short messages. Later and earlier days can be mixed up. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
+**Known weak spots.** Tamil script is still the weakest (75% on held-back phrases), mostly short messages. Later and earlier days can be mixed up. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
 
 ---
 

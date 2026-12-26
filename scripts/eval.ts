@@ -294,4 +294,5 @@ const md = [
   '',
 ].join('\n');
 if (!CHAOS) writeFileSync('docs/eval-results.md', md);
+await reader?.close();
 process.exit(failures.length ? 1 : 0); // the model runtime can keep the process open

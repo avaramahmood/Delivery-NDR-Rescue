@@ -57,4 +57,5 @@ for (const row of rows) {
   else if (!sealed) console.log(`\nWRONG [${reason}] wanted ${gold} | got ${conv.state}/${conv.outcome} ${JSON.stringify(s.next_attempt ?? '')}\n   ${log.join('\n   ')}`);
 }
 console.log(`\n${set}: ${right}/${rows.length} chats right (${reader ? 'with' : 'without'} our reader)`, JSON.stringify(byLang));
+await reader?.close();
 process.exit(!sealed && right < rows.length ? 1 : 0); // the model runtime can keep the process open

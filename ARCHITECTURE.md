@@ -16,7 +16,7 @@ flowchart LR
     POLL["Poller<br/>cursor + wrap, dedupe by ndr_id"]
     AG["Agent engine<br/>state machine per conversation"]
     NLU["Rules: facts<br/>dates, slots, pincodes, STOP"]
-    RD["Our reader: meaning<br/>43 situations, runs in-process"]
+    RD["Our reader: meaning<br/>49 situations, runs in-process"]
     KB["Policy KB<br/>BM25 + trigram, abstains"]
     LLM["LLM fallback<br/>Groq → OpenRouter, masked"]
     WR["WriteExecutor<br/>key per intent, ledger, read-back"]

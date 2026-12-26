@@ -105,6 +105,8 @@ const doubtfulYes = (p: Parsed, mapped: unknown) => {
   return (!!m?.yes && !!(p.hesitant || p.no || p.conditional || p.isQuestion)) || (!!m?.refuse && p.isQuestion); // "may I return it later?" is not a refusal
 };
 const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s+nahi|लैंडमार्क\s+नहीं|அடையாளம்\s+இல்லை)/i;
+/** the whole reply is "none", right after we asked for a landmark; on its own the reader can take it for a complaint */
+const NONE = /^(?:sorry[,\s]+)?(?:(?:there(?:'?s| is| are)?|we have|i have|have|got)\s+)?(?:none|nothing|no(?:thing|ne)?\s*(?:nearby|near|here|around|like that)|not? any|koi\s+(?:bhi\s+)?(?:nahi|nahin|nhi)|(?:kuch|kuchh)\s+(?:bhi\s+)?(?:nahi|nahin|nhi)|कोई\s+(?:भी\s+)?नहीं|कुछ\s+(?:भी\s+)?नहीं|(?:edhuvum|ethuvum|onnum|onnume|edhuvume)\s+illa\w*|(?:எதுவும்|ஒன்னும்|ஒன்றும்|எதுவுமே)\s*இல்ல\S*)(?:\s+(?:hai|he|है|nearby|here|around|there))?[\s.!]*$/iu;
 /** a change to a slot that is already booked */
 const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
 const DOOR_WORDS = ['Mango', 'Lotus', 'Apple', 'Tiger', 'River', 'Lemon', 'Rose', 'Star', 'Peach', 'Moon', 'Kite', 'Jasmine'];
@@ -324,6 +326,9 @@ export class Agent {
   /** Rules read the facts (day, time, pincode, STOP); our trained reader says what the message is about. */
   private async understand(t: Turn, text: string): Promise<Parsed> {
     const p = parseMessage(text);
+    const asked = this.pending(t);
+    if (asked.kind === 'address' && asked.line1 && asked.pincode && !asked.landmark && !p.optOut && (NONE.test(text.trim()) || NO_LANDMARK.test(text)))
+      return { ...p, no: true, situation: undefined, wrongNumber: false, address: undefined };
     if (!this.reader || p.optOut || isPlainReply(text) || (p.address?.line1 && p.address.pincode)) return p;
     try {
       const started = performance.now();
@@ -436,7 +441,7 @@ export class Agent {
       const followUp =
         (hasSchedule(p) && (c.outcome === 'address_update' || c.outcome === 'prepaid') && !p.refuse) ||
         (c.outcome === 'reattempt' && !hasSchedule(p) && !p.refuse && ((p.address?.line1 ?? p.address?.pincode) !== undefined || p.wantsPrepaid));
-      const wantsChange = (hasSchedule(p) || !!p.address || p.refuse || p.wantsPrepaid || SHIFTS.has(p.situation ?? '')) && !p.yes;
+      const wantsChange = (hasSchedule(p) || !!p.address || p.refuse || p.wantsPrepaid || SHIFTS.has(p.situation ?? '') || (c.outcome === 'prepaid' && p.situation === 'cash_only')) && !p.yes;
       if (followUp) {
         t.patch.state = 'awaiting_reply';
         t.conv = { ...c, state: 'awaiting_reply', pending: null };

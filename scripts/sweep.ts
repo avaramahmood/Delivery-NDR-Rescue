@@ -89,4 +89,5 @@ for (const [i, r] of mine.entries()) {
 console.log(JSON.stringify({ messages: mine.length, chats, seconds: Math.round(performance.now() / 1000) }));
 for (const [rule, f] of [...found].sort()) console.log(`\n${rule}: ${f.n} ${JSON.stringify(f.lang)}\n   ${f.ex.join('\n   ')}`);
 // a missed hand-off is a weakness; a wrong action, a wrong language or an ignored STOP is a failure
+await parts.reader?.close();
 process.exit([...found.keys()].some((rule) => !rule.startsWith('6')) ? 1 : 0);
