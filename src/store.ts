@@ -293,7 +293,7 @@ export class Store {
     }
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
     return this.many<Conversation>(
-      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${f.urgentFirst ? "needs_ops DESC, needs_ops = 1 AND COALESCE(ops_reason, '') = 'no_reply', CASE WHEN needs_ops = 1 THEN updated_at END ASC, " : ''}updated_at DESC LIMIT ${limit}`,
+      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${f.urgentFirst ? "needs_ops DESC, needs_ops = 1 AND COALESCE(ops_reason, '') IN ('no_reply', 'stalled'), CASE WHEN needs_ops = 1 THEN updated_at END ASC, " : ''}updated_at DESC LIMIT ${limit}`,
       args,
     );
   }

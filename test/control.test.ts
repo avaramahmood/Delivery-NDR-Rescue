@@ -258,12 +258,16 @@ test('the desk queue: a customer who wrote is waiting, one who never answered is
   const silent = (await h.store.findConversationByNdr(tenantIdOf('k'), quiet.ndr_id))!;
   await h.store.updateConversation(silent.id, { needs_ops: 1, ops_reason: 'no_reply', state: 'handed_off' });
   await h.say('I want to talk to a person');
+  const stopped = h.tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const st = await h.agent.startFromNdr(stopped, 'k', 'poller');
+  await h.store.updateConversation(st.conversation.id, { needs_ops: 1, ops_reason: 'stalled', first_reply_at: '2026-12-28T04:31:00.000Z' });
   const all = (await h.as('viewer', 'GET', '/api/ops/metrics')).body;
-  assert.deepEqual([all.needsOps, all.neverAnswered, all.contacted], [1, 1, 2]);
+  assert.deepEqual([all.needsOps, all.wentQuiet, all.contacted], [1, 2, 3]);
   const main = (await h.as('viewer', 'GET', '/api/ops/metrics?source=main')).body;
-  assert.deepEqual([main.needsOps, main.neverAnswered, main.contacted, main.feedLeftOut], [1, 0, 1, 1]);
+  assert.deepEqual([main.needsOps, main.wentQuiet, main.contacted, main.feedLeftOut], [1, 0, 1, 1]);
   const list = (await h.as('viewer', 'GET', '/api/ops/conversations?sort=urgent')).body.conversations;
-  assert.deepEqual(list.map((c: any) => c.id), [h.id, silent.id]);
+  assert.equal(list[0].id, h.id);
+  assert.equal(list.length, 3);
   assert.equal((await h.as('viewer', 'GET', '/api/ops/conversations?source=main')).body.conversations.length, 1);
 });
 

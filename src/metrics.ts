@@ -64,6 +64,9 @@ export function disputeRates(contacted: Conversation[], disputes: { has(id: stri
     .slice(0, 8);
 }
 
+/** we are waiting for these customers, not the other way round */
+const QUIET = ['no_reply', 'stalled'];
+
 /** The console's first view. The sandbox feed is sample parcels: nobody is behind them to answer, so they would drown the real chats. */
 export const mainSources = (sampleFeed: boolean): string[] => (sampleFeed ? ['demo', 'eval'] : ['poller', 'webhook']);
 
@@ -84,8 +87,8 @@ export async function computeMetrics(store: Store, filter: { source?: string; so
 
   const ids = new Set(contacted.map((c) => c.id));
   const disputes = new Map((await store.eventsOfType('COURIER_DISPUTED')).filter((e) => e.conversation_id && ids.has(e.conversation_id)).map((e) => [e.conversation_id!, e]));
-  // somebody who wrote and is waiting is urgent; somebody who never answered is a call list
-  const waitingForPerson = convs.filter((c) => c.needs_ops && c.ops_reason !== 'no_reply');
+  // somebody who wrote and is waiting is urgent; somebody who never answered, or stopped, is a call list
+  const waitingForPerson = convs.filter((c) => c.needs_ops && !QUIET.includes(c.ops_reason ?? ''));
   const waiting = waitingForPerson.map((c) => (Date.now() - new Date(c.updated_at).getTime()) / 60_000);
   const reasons = Object.entries(Object.groupBy(contacted, (c) => c.reason_code)).map(([reason, cs]) => {
     const ok = cs!.filter((c) => c.state === 'resolved' && c.outcome && RESCUED_OUTCOMES.includes(c.outcome)).length;
@@ -119,7 +122,7 @@ export async function computeMetrics(store: Store, filter: { source?: string; so
     optOuts: convs.filter((c) => c.outcome === 'opt_out').length,
     handedOff: convs.filter((c) => c.state === 'handed_off').length,
     needsOps: waitingForPerson.length,
-    neverAnswered: convs.filter((c) => c.needs_ops && c.ops_reason === 'no_reply').length,
+    wentQuiet: convs.filter((c) => c.needs_ops && QUIET.includes(c.ops_reason ?? '')).length,
     /** contacted parcels from the sample feed that this view leaves out */
     feedLeftOut,
     inHumanMode: convs.filter((c) => c.mode === 'human').length,

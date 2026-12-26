@@ -226,7 +226,7 @@ async function loadMetrics() {
     ['Median time to resolve', m.resolved ? fmtMin(m.medianTimeToResolveMin) : 'n/a', m.resolved ? `90th percentile ${fmtMin(m.p90TimeToResolveMin)}` : 'nothing resolved yet'],
     ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} outside AI calls, ₹${m.llmCostInr.toFixed(2)} total`],
     ['Courier disputed', m.courierDisputed, m.disputesByCity.some((x) => x.unusual) ? `Look at ${m.disputesByCity.filter((x) => x.unusual).map((x) => x.city).join(', ')}` : m.courierDisputed ? 'no city stands out yet' : 'none so far'],
-    ['Waiting for a person', m.needsOps, [m.needsOps && m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : '', m.neverAnswered ? `${m.neverAnswered} more never answered` : ''].filter(Boolean).join(', ') || 'nobody waiting'],
+    ['Waiting for a person', m.needsOps, [m.needsOps && m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : '', m.wentQuiet ? `${m.wentQuiet} more went quiet` : ''].filter(Boolean).join(', ') || 'nobody waiting'],
   ];
   // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
   $('metrics').replaceChildren(
@@ -271,7 +271,7 @@ async function loadList() {
             el('span', { class: 'awb', text: c.awb }),
             el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
             el('span', { class: 'tag', text: LANGS[c.language] ?? c.language }),
-            c.needs_ops ? el('span', { class: `tag${c.ops_reason === 'no_reply' ? '' : ' tag-tape'}`, text: c.ops_reason === 'no_reply' ? 'Never answered' : 'Needs a human' }) : null,
+            c.needs_ops ? el('span', { class: `tag${['no_reply', 'stalled'].includes(c.ops_reason) ? '' : ' tag-tape'}`, text: { no_reply: 'Never answered', stalled: 'Stopped replying' }[c.ops_reason] ?? 'Needs a human' }) : null,
             c.mode === 'human' ? el('span', { class: 'tag tag-ink', text: `With ${c.assigned_to ?? 'desk'}` }) : null,
           ]),
           renderTrack(c, { mini: true }),
