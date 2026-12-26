@@ -25,7 +25,7 @@ export const languageAsked = (text: string): Lang | null => LANGUAGE.find(([re])
 const SITUATIONS = new Set([
   'already_paid', 'already_received', 'change_item', 'change_language', 'change_number', 'complaint', 'contact_trouble', 'damaged',
   'directions', 'far_date', 'greeting', 'instruction', 'legal_threat', 'no_money', 'not_that_day', 'otp_issue', 'price_dispute',
-  'repeat', 'self_pickup', 'time_earlier', 'time_later', 'wait_short', 'which_order',
+  'cash_only', 'courier_lost', 'delivery_disputed', 'door_word_mismatch', 'payment_trouble', 'personal_upi', 'repeat', 'self_pickup', 'time_earlier', 'time_later', 'wait_short', 'which_order',
 ]);
 
 const ABOUT_THE_PARCEL = new Set(['refuse', 'prepaid', 'complaint', 'contact_trouble', 'already_received', 'already_paid', 'damaged', 'callback', 'wrong_number', 'abuse']);

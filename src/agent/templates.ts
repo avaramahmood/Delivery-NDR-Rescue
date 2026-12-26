@@ -84,6 +84,12 @@ export const T = {
     hi: 'आपका डोर वर्ड “{word}” है। पहले कूरियर से बुलवाएँ। ख़ुद न बताएँ। अगर वे न बताएँ या ग़लत बताएँ तो पैसे न दें और हमें यहाँ लिखें।',
     ta: 'உங்கள் சரிபார்ப்புச் சொல் “{word}”. கூரியரை முதலில் சொல்லச் சொல்லுங்கள். நீங்களே சொல்ல வேண்டாம். சொல்லாவிட்டால் அல்லது தவறாகச் சொன்னால் பணம் கொடுக்காமல் இங்கே தெரிவிக்கவும்.',
   },
+  door_word_ok: {
+    en: 'Yes, your door word is “{word}”. If the courier said it first, you can pay ₹{amount} in cash. If you had to tell them, do not pay and write to us here.',
+    hinglish: 'Haan, aapka door word “{word}” hai. Agar courier ne pehle khud bola hai toh ₹{amount} cash de sakte hain. Agar aapko batana pada toh paise na dein aur yahan likhein.',
+    hi: 'हाँ, आपका डोर वर्ड “{word}” है। अगर कूरियर ने पहले ख़ुद बोला है तो ₹{amount} नकद दे सकते हैं। अगर आपको बताना पड़ा तो पैसे न दें और यहाँ लिखें।',
+    ta: 'ஆம், உங்கள் சரிபார்ப்புச் சொல் “{word}”. கூரியர் முதலில் அதைச் சொன்னால் ₹{amount} பணமாகக் கொடுக்கலாம். நீங்கள் சொல்ல வேண்டியிருந்தால் பணம் கொடுக்காமல் இங்கே எழுதுங்கள்.',
+  },
   unsafe_payment: {
     en: 'Do not pay or share an OTP. Never send money to a personal UPI ID. I’ve asked our team to check this delivery.',
     hinglish: 'Paise ya OTP na dein. Personal UPI ID par paise na bhejein. Maine team ko jaanch ke liye bataya hai.',

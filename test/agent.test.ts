@@ -388,3 +388,55 @@ test('trained intent model: places a phrasing the rules miss, and it is logged',
   const events = await h.store.listEvents({ conversationId: convId });
   assert.ok(events.some((e) => e.type === 'MODEL_CLASSIFIED' && (e.detail as any).intent === 'postpone'));
 });
+
+test('after a door word is given, a courier who gets it wrong is caught in every language', async () => {
+  for (const [lang, slot, yes, msgs, warn] of [
+    ['hinglish', 'kal shaam', 'haan', ['woh galat bolra', 'kuch aur bol raha hai', 'usko word nahi pata', 'nahi bol raha', 'galat'], /paise ya otp na dein/i],
+    ['en', 'tomorrow evening', 'yes', ['he said something else', "he doesn't know it", 'wrong', 'he says Mango 9999, no, Kite 10'], /do not pay/i],
+    ['hi', 'कल शाम', 'हाँ', ['वो गलत बोल रहा है', 'शब्द नहीं बता रहा'], /पैसे या ओटीपी न दें/],
+    ['ta', 'நாளை மாலை', 'ஆம்', ['அவர் தப்பா சொல்றார்', 'சொல்ல மாட்டேங்குறார்', 'வேற வார்த்தை சொல்றார்'], /கொடுக்க வேண்டாம்/],
+  ] as const) {
+    for (const msg of msgs) {
+      const h = await setup();
+      const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'A', phone: '9876543210', preferred_language: lang } });
+      await h.say(convId, slot);
+      assert.match((await h.say(convId, yes)).join(' '), /[A-Z][a-z]+ \d{2}/);
+      assert.match((await h.say(convId, msg)).join(' '), warn, msg);
+      const c = (await h.store.getConversation(convId))!;
+      assert.equal(c.ops_reason, 'door_word_mismatch', msg);
+      assert.equal(c.needs_ops, 1);
+    }
+  }
+});
+
+test('the right door word gets a careful yes; ordinary messages after a booking are not mistaken for a wrong word', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'tomorrow evening');
+  const word = (await h.say(convId, 'yes')).join(' ').match(/([A-Z][a-z]+ \d{2})[”"]/)![1];
+  assert.match((await h.say(convId, `he says ${word}`)).join(' '), /first.*you can pay/i);
+  for (const msg of ['thanks', 'ok', 'when will he come', 'the address is wrong', 'mujhe nahi pata']) {
+    await h.say(convId, msg);
+    assert.notEqual((await h.store.getConversation(convId))!.ops_reason, 'door_word_mismatch', msg);
+  }
+});
+
+test('"that is wrong" before any door word is about our offer, not the courier', async () => {
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.say(convId, 'tomorrow evening');
+  await h.say(convId, 'galat hai');
+  assert.equal((await h.store.getConversation(convId))!.needs_ops, 0);
+  assert.equal(h.tms.writeCalls.length, 0);
+});
+
+test('short money, time and trust questions get the fixed answer, not a shrug or a goodbye', async () => {
+  for (const [lang, msg, want] of [
+    ['hinglish', 'kaun sa time milega', /subah, dopahar ya shaam/], ['ta', 'evlo kaasu', /₹/], ['ta', 'எவ்ளோ காசு', /₹/], ['hinglish', 'fraud to nahi hai na', /Dellivery hai/], ['ta', 'எந்த டைம் கிடைக்கும்', /காலை/],
+  ] as const) {
+    const h = await setup();
+    const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE', customer: { name: 'A', phone: '9876543210', preferred_language: lang } });
+    assert.match((await h.say(convId, msg)).join(' '), want, msg);
+    assert.equal((await h.store.getConversation(convId))!.state, 'awaiting_reply', msg);
+  }
+});

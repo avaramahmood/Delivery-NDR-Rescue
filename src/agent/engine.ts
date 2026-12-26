@@ -15,7 +15,7 @@ import { slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
-import { parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
+import { doorWordWrong, parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
 import { resolveReattemptDate, validReattemptDates, istToday, addDays } from './dates.ts';
 import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, type TemplateKey, type Tone } from './templates.ts';
 import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
@@ -102,9 +102,11 @@ const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s
 /** a change to a slot that is already booked */
 const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
 const DOOR_WORDS = ['Mango', 'Lotus', 'Apple', 'Tiger', 'River', 'Lemon', 'Rose', 'Star', 'Peach', 'Moon', 'Kite', 'Jasmine'];
+const DOOR_NOTE = /^Say ([A-Za-z]+ \d{2}) before collecting cash\./;
+const DOOR_QUOTE = new RegExp(`\\b(${DOOR_WORDS.join('|')})\\s*(\\d{2})\\b`, 'i');
 const DOOR_ISSUES = new Set(['courier_lost', 'personal_upi', 'door_word_mismatch', 'delivery_disputed']);
 /** still worth acting on after the case is resolved */
-const PEOPLE = new Set(['already_received', 'already_paid', 'damaged', 'legal_threat', 'bereaved', 'other_parcel', 'which_order', 'change_language', 'otp_issue']);
+const PEOPLE = new Set(['already_received', 'already_paid', 'payment_trouble', 'damaged', 'legal_threat', 'bereaved', 'other_parcel', 'which_order', 'change_language', 'otp_issue']);
 const WAITING: Conversation['state'][] = ['awaiting_reply', 'awaiting_confirm'];
 const OUTCOME_FOR: Record<NonNullable<Pending['kind']>, Outcome> = {
   reattempt: 'reattempt',
@@ -336,6 +338,12 @@ export class Agent {
     return t.out;
   }
 
+  /** The word this customer was told to wait for, if a cash delivery is booked. */
+  private doorWord(c: Conversation): string | undefined {
+    const note = (c.outcome_detail as { note?: string } | null)?.note;
+    return c.state === 'resolved' || c.state === 'handed_off' ? note?.match(DOOR_NOTE)?.[1] : undefined;
+  }
+
   private pending(t: Turn): Pending {
     return { ...(('pending' in t.patch ? t.patch.pending : t.conv.pending) as Pending | null) };
   }
@@ -343,6 +351,16 @@ export class Agent {
   private async route(t: Turn, p: Parsed, text: string): Promise<void> {
     const c = t.conv;
     if (p.optOut) return this.optOut(t);
+    // Once a door word is out, "he's saying it wrong" means someone may be asking for cash who should not get it.
+    const word = this.doorWord(c);
+    if (word) {
+      const quoted = text.match(DOOR_QUOTE);
+      const same = quoted && `${quoted[1]} ${quoted[2]}`.toLowerCase() === word.toLowerCase();
+      if (same && !doorWordWrong(text)) return this.say(t, 'door_word_ok', { word, amount: this.baseVars(c).amount! });
+      if (quoted || doorWordWrong(text)) p = { ...p, situation: 'door_word_mismatch' };
+    } else if (p.situation === 'door_word_mismatch' && !/\bdoor\s*(?:word|code)\b/i.test(text)) {
+      p = { ...p, situation: undefined, no: true }; // no word was given yet: "that's wrong" is about our offer
+    }
     if (p.situation && DOOR_ISSUES.has(p.situation)) {
       const reason = p.situation;
       if (reason === 'delivery_disputed') await this.recordDispute(t, reason);
@@ -353,6 +371,17 @@ export class Agent {
       }
       t.patch.pending = null;
       return this.handoff(t, reason, reply);
+    }
+    if (p.situation?.startsWith('ask_')) {
+      const id = p.situation.slice(4);
+      const answer = this.kb?.byId(id, t.lang, this.baseVars({ ...c, language: t.lang }));
+      if (answer && !promiseViolation(answer) && c.state !== 'closed') {
+        await this.event(c, 'KB_ANSWERED', { id, score: 1 }, 'agent', t.traceId);
+        t.out.push(answer);
+        if (hasSchedule(p) && WAITING.includes(c.state)) return this.collectSchedule(t, p);
+        if (WAITING.includes(c.state)) this.resume(t);
+        return;
+      }
     }
     if (p.situation === 'bot_identity') {
       this.say(t, 'bot_identity');
@@ -587,6 +616,8 @@ export class Agent {
         return (await this.handoff(t, 'customer_says_received', 'received_ack'), true);
       case 'already_paid':
         return (await this.handoff(t, 'customer_says_paid', 'paid_ack'), true);
+      case 'payment_trouble':
+        return (await this.handoff(t, 'payment_trouble', 'paid_ack'), true);
       case 'damaged':
         return (await this.handoff(t, 'damaged_or_wrong_item', 'damaged_ack'), true);
       case 'bereaved':
@@ -983,7 +1014,7 @@ export class Agent {
     });
     await this.event(t.conv, 'OUTCOME_RECORDED', { outcome }, 'agent', t.traceId);
     this.sayDone(t, kind, pending, paymentLink);
-    const word = pending.bookingNote?.match(/^Say ([A-Za-z]+ \d{2}) before collecting cash\./)?.[1];
+    const word = pending.bookingNote?.match(DOOR_NOTE)?.[1];
     if (kind === 'reattempt' && word) this.say(t, 'door_word', { word });
     if (kind === 'prepaid' && pending.next) {
       const { date, slot } = pending.next;

@@ -75,6 +75,12 @@ export class PolicyKb {
     return score;
   }
 
+  /** The fixed answer to a question the rules already recognised. */
+  byId(id: string, lang: Lang, vars: Record<string, string | number> = {}): string | null {
+    const entry = this.docs.find((d) => d.entry.id === id)?.entry;
+    return entry ? (entry.answer[lang] ?? entry.answer.en).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? '')) : null;
+  }
+
   /** Best grounded answer, or null to abstain. */
   answer(text: string, lang: Lang, vars: Record<string, string | number> = {}): KbHit | null {
     const q = tokens(text);

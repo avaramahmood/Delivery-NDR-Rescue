@@ -279,7 +279,31 @@ const UNKNOWN_PIN = /\b(?:(?:don'?t know|do not know|forgot|unsure (?:of|about)|
 const MISSED_VISIT = /\b(?:(?:nobody|no one|no-?one)\s+(?:ever\s+)?(?:came|visited|showed up)|(?:courier|driver|rider|delivery (?:boy|agent))\s+(?:never|didn'?t|did not)\s+(?:came|come|visit|show up))\b/i;
 const BAD_ADDRESS = /\b(?:address\s+(?:is\s+)?(?:wrong|incorrect|galat)|(?:wrong|incorrect|galat)\s+address|(?:change|fix|correct)\s+(?:my|the)\s+address)\b/i;
 
+// Questions with a fixed answer (config/policies.json), in the short forms people type.
+const ASKS: Array<[string, RegExp]> = [
+  ['genuine', /\b(?:fraud|scam|fake|farzi)\b[^.!]*\b(?:nahi|nhi)\s+(?:hai|h|ho)\b|\b(?:fraud|scam|fake)\s+(?:illaye|illa|ah)\b|(?:फ्रॉड|फ़्रॉड|धोखा)[^।!]*(?:नहीं है|तो नहीं)|(?:மோசடி|ஃப்ராடு|ஃபிராடு)\s*(?:இல்ல|யா|ஆ)/i],
+  ['amount', /\b(?:evlo|evalo|evvalavu|ethana)\s+(?:kaasu|kasu|panam|amount|rupa\w*|aagum|kudukanum|katanum)\b|\b(?:kaasu|kasu|panam|amount)\s+(?:evlo|evvalavu)\b|எவ்(?:ளோ|வளவு)\s*(?:காசு|பணம்|ஆகும்|கட்ட|கொடுக்க|குடுக்க|தரணும்)|(?:மொத்தம்|பணம்|காசு)\s*எவ்(?:ளோ|வளவு)/i],
+  ['days', /\b(?:kaun\s*sa|konsa|kaunsa|kon\s*sa|which|what|endha)\s+(?:time|slots?|samay|timings?|neram)(?:\s+(?:slots?|milega|milegi|hai|will\s+i\s+get|do\s+you\s+have|are\s+(?:there|available)|kidaikum|iruku))+\b|(?:कौन\s*सा|कौन\s*से)\s+(?:समय|टाइम|स्लॉट)|(?:எந்த|என்னென்ன)\s+(?:டைம்|நேரம்|ஸ்லாட்)\s*(?:கிடைக்கும்|இருக்கு)/i],
+];
+/** After a booking with a door word: is the customer telling us the courier got it wrong? Any of the four languages. */
+export function doorWordWrong(raw: string): boolean {
+  const text = normalize(raw);
+  if (/\b(?:address|pata|pincode|time|date|day|din|amount|item|size)\b|पता\s|पिनकोड|समय|அட்ரஸ்|முகவரி|நேரம்/i.test(text) && !/\bword\b|शब्द|வார்த்தை/i.test(text)) return false;
+  return [
+    /\b(?:galat|glt|alag|kuch\s+aur|koi\s+aur)\b.*\b(?:bol|bta|bata|keh)\w*/i, /\b(?:bol|bola|bata|bataya)\w*\s+(?:hi\s+)?(?:nahi|nhi|galat)\b/i, /\b(?:nahi|nhi)\s+(?:bol|bta|bata)\s*(?:ra|rha|raha|rhe|rahe|paya|pa)\w*/i,
+    /\b(?:word|shabd)\b.*\b(?:galat|nahi|nhi|alag|wrong|different|mismatch|theriyala|illa|vera|thappu)\b/i, /\b(?:usko|usse|unko)\s+(?:word\s+)?(?:nahi|nhi)\s+pata\b/i,
+    /\b(?:he|she|they|courier|rider|driver|guy|boy)\b.*\b(?:wrong|different|another|other|something\s+else|(?:doesn'?t|didn'?t|does\s+not|did\s+not|won'?t|not|refus\w*)\s+(?:to\s+)?(?:know|say|saying|tell|telling|match))\b/i,
+    /^\W*(?:wrong|its\s+wrong|it'?s\s+wrong|doesn'?t\s+match|not\s+matching|no\s+match|galat|galat\s+hai|mismatch)\W*$/i,
+    /(?:ग़लत|गलत|अलग|कुछ और).*(?:बोल|बता|कह)|(?:बोल|बता)\S*\s+(?:ही\s+)?नहीं|नहीं\s+(?:बोल|बता)|शब्द.*(?:ग़लत|गलत|नहीं|अलग)|उस(?:को|े)\s+.*नहीं\s+पता|^\s*(?:ग़लत|गलत)(?:\s+है)?\s*$/,
+    /(?:தப்ப|தவற|வேற).*(?:சொல்|சொன்ன)|சொல்ல(?:ல|வே இல்ல|\s*மாட்ட)|வார்த்தை.*(?:தெரியல|தெரியாது|இல்ல|வேற|தப்ப)/,
+    /\b(?:thapp?a|thappu|vera)\b.*\b(?:sol|son)\w*|\bsolla\s*(?:la|le|matt\w*|maat\w*)\b|\bword\s+theriyal\w*/i,
+  ].some((re) => re.test(text));
+}
+
 function explicitSituation(text: string): string | undefined {
+  const asks = ASKS.find(([, re]) => re.test(text));
+  if (asks) return 'ask_' + asks[0];
+  if (/\b(?:want|send|deliver|bring)\b[^.]*\b(?:at|to)\s+(?:my\s+|the\s+)?(?:office|work\s*place|shop)\b(?:\s+instead)?[\s.!]*$/i.test(text) && /\b(?:not\s+(?:at\s+)?(?:my\s+)?home|instead)\b/i.test(text)) return 'address';
   if (/\b(?:(?:personal|private|his|her|their|own)\s+(?:upi|qr|gpay|phonepe|paytm)|upi\s+(?:to\s+)?(?:his|her|their|personal|private)|(?:pay|send)\s+(?:him|her|the courier)\s+(?:by|via|on|using)\s+upi)\b/i.test(text)) return 'personal_upi';
   if (/\bdoor\s*(?:word|code)\b/i.test(text) && /\b(?:wrong|no|missing|different|mismatch|refus\w*|forgot\w*|doesn'?t|didn'?t|won'?t|can'?t|not)\b/i.test(text)) return 'door_word_mismatch';
   if (/\bdelivered\b/i.test(text) && /\b(?:never|not|didn'?t|haven'?t|wasn'?t|hasn'?t|missing|no parcel|no delivery|nothing|nobody|no one|falsely|fake)\b/i.test(text) && /\b(?:marked|shows?|says?|status|received?|got|get|falsely|fake|missing|nothing)\b/i.test(text)) return 'delivery_disputed';

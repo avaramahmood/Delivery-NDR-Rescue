@@ -13,7 +13,7 @@ dev = 'cuda' if torch.cuda.is_available() else 'cpu'
 print('device', dev, torch.cuda.get_device_name(0) if dev == 'cuda' else '')
 find = lambda n: sorted(glob.glob(f'/kaggle/input/**/{n}', recursive=True) + glob.glob(n))[0]
 KEEP = (0, 2, 3, 5, 6, 8, 9, 11)  # layers of the full model that start the small one
-BOOST = {'en': 2, 'ta': 2}  # the weaker languages are drawn twice as often
+BOOST = {'en': 2, 'ta': 3}  # the weaker languages are drawn more often
 PER = 400  # examples per meaning, per epoch
 # emoji carry no meaning for this model, so they are turned into words (the live reader must do the same)
 EMO = {'👍': ' ok ', '👌': ' ok ', '✅': ' yes ', '👎': ' no ', '❌': ' no '}
@@ -27,15 +27,16 @@ exam = json.load(open(find('exam.json'), encoding='utf8'))
 user_exam = json.load(open(find('user_exam.json'), encoding='utf8'))  # real messages from the project owner: test only
 banned = {key(t) for t, _ in exam + user_exam}
 base, label = [], None
-for line in open(find('phrases.txt'), encoding='utf8'):
+for line in [*open(find('phrases.txt'), encoding='utf8'), *open(find('round5_new.txt'), encoding='utf8')]:
     line = line.strip()
     if line.startswith('#'): label = line[1:].strip()
     elif ':' in line:
         lang, rest = line.split(':', 1)
         base += [(p.strip(), label, lang) for p in rest.split('|') if p.strip()]
 base = [b for b in base if key(b[0]) not in banned]
+NEW = {'cash_only', 'payment_trouble', 'personal_upi', 'door_word_mismatch', 'delivery_disputed', 'courier_lost'}  # round 5 meanings
 gaps, label = [], None  # written after round 1 to close its gaps: always training, never validation
-for line in open(find('gaps.txt'), encoding='utf8'):
+for line in [*open(find('gaps.txt'), encoding='utf8'), *open(find('round5_gaps.txt'), encoding='utf8')]:
     line = line.strip()
     if line.startswith('#'): label = line[1:].strip()
     elif ':' in line: lang, rest = line.split(':', 1); gaps += [(q.strip(), label, lang) for q in rest.split('|') if q.strip() and key(q) not in banned]
@@ -70,7 +71,7 @@ for b in base: groups[(b[1], b[2])].append(b)
 old_all = old
 def split(fold):
     rnd = random.Random(100 + fold); tr, va = [], []
-    for k in sorted(groups):
+    for k in sorted(groups, key=lambda k: (k[0] in NEW, k)):  # new meanings last: older rounds keep the same held-back phrases
         g = groups[k][:]; rnd.shuffle(g); n = max(2, len(g) // 5); va += g[:n]; tr += g[n:]
     tr += [(roman(t), l, 'hinglish') for t, l, g in tr if g == 'hi']
     vk = {key(v[0]) for v in va}; tr += [q for q in gaps if key(q[0]) not in vk]
@@ -183,18 +184,20 @@ def fit(name, lr, epochs, fold, seed=0, teachers=None):
                     loss = .3 * loss + .7 * T * T * nn.functional.kl_div((z.float() / T).log_softmax(-1), q, reduction='batchmean')
             opt.zero_grad(); sc.scale(loss).backward(); sc.unscale_(opt); nn.utils.clip_grad_norm_(m.parameters(), 1.); sc.step(opt); sc.update(); sch.step()
     m.eval(); return m
-HARM = {('keep_order', 'refuse'), ('refuse', 'keep_order'), ('conditional', 'confirm_yes'), ('confirm_no', 'confirm_yes'), ('already_received', 'reschedule'), ('already_received', 'confirm_yes'), ('already_paid', 'prepaid'), ('opt_out', 'confirm_yes'), ('unsure', 'confirm_yes'), ('postpone', 'confirm_yes'), ('not_that_day', 'confirm_yes'), ('not_that_day', 'reschedule'), ('postpone', 'refuse'), ('complaint', 'refuse'), ('question', 'confirm_yes'), ('day_later', 'day_earlier'), ('day_earlier', 'day_later'), ('confirm_yes', 'refuse'), ('confirm_no', 'refuse')}
+HARM = {('keep_order', 'refuse'), ('refuse', 'keep_order'), ('conditional', 'confirm_yes'), ('confirm_no', 'confirm_yes'), ('already_received', 'reschedule'), ('already_received', 'confirm_yes'), ('already_paid', 'prepaid'), ('opt_out', 'confirm_yes'), ('unsure', 'confirm_yes'), ('postpone', 'confirm_yes'), ('not_that_day', 'confirm_yes'), ('not_that_day', 'reschedule'), ('postpone', 'refuse'), ('complaint', 'refuse'), ('question', 'confirm_yes'), ('day_later', 'day_earlier'), ('day_earlier', 'day_later'), ('confirm_yes', 'refuse'), ('confirm_no', 'refuse'), ('cash_only', 'prepaid'), ('personal_upi', 'prepaid'), ('personal_upi', 'confirm_yes'), ('door_word_mismatch', 'confirm_yes'), ('delivery_disputed', 'already_received')}
+EQ = {'payment_trouble': 'already_paid', 'delivery_disputed': 'complaint'}  # finer names for what older tests call this; fixed before scoring
 practice = [l.rstrip('\n').split(' => ') for l in open(find('tricky.txt'), encoding='utf8') if ' => ' in l and l[0] != '#']
 for l in open(find('fresh.txt'), encoding='utf8'):
     if ' ; ' in l and l[0] != '#': a, *ms = l.strip().split(' ; '); practice += [[x.strip(), a.strip()] for x in ms]
+round5 = [l.rstrip('\n').split(' => ') for l in open(find('round5.txt'), encoding='utf8') if ' => ' in l and l[0] != '#']
 locked = json.load(open(find('locked.json'), encoding='utf8'))
 def report(tag, f):
     """val and practice may be studied; the locked test only ever prints totals"""
     global p, y, ok
-    for n, rows in (('validation', [(v[0], v[1]) for v in val]), ('practice', practice), ('owner', user_exam), ('LOCKED', locked)):
-        q = f([r[0] for r in rows]); a = [LABELS[i] for i in q.argmax(1)]; c = q.max(1); k = np.array([x.strip() in r[1].split('|') for x, r in zip(a, rows)]); hurt = sum((l, x) in HARM for x, r, g in zip(a, rows, k) if not g for l in r[1].split('|')[:1])
+    for n, rows in (('validation', [(v[0], v[1]) for v in val]), ('practice', practice), ('owner', user_exam), ('round5', round5), ('LOCKED', locked)):
+        q = f([r[0] for r in rows]); a = [LABELS[i] for i in q.argmax(1)]; c = q.max(1); k = np.array([x in r[1].split('|') or EQ.get(x) in r[1].split('|') for x, r in zip(a, rows)]); hurt = sum((l, x) in HARM for x, r, g in zip(a, rows, k) if not g for l in r[1].split('|')[:1])
         print(f'RESULT {tag:9} {n:10} {k.sum()}/{len(k)} = {k.mean():.1%} | harmful {hurt} | >=.8 sure: {np.mean(c >= .8):.0%} answered, {k[c >= .8].mean():.1%} right', flush=True)
-        if tag == 'student' and n in ('practice', 'owner'): print('  misses', [(r[0], x, round(float(s), 2), r[1]) for x, s, r, g in zip(a, c, rows, k) if not g])
+        if tag == 'student' and n in ('practice', 'owner', 'round5'): print('  misses', [(r[0], x, round(float(s), 2), r[1]) for x, s, r, g in zip(a, c, rows, k) if not g])
         if n == 'validation': p, y, ok = q, np.array([L[r[1]] for r in rows]), k
 print('gap examples', len(gaps), '| practice', len(practice), '| locked', len(locked))
 t0 = time.time(); win = 'google/muril-base-cased'; teachers = []
