@@ -162,7 +162,7 @@ const card = `# Model card: intent classifier
 | set | n | accuracy |
 |---|---|---|
 | validation (synthetic, held out) | ${valRes.n} | ${pct(valRes.accuracy)} |
-| **gold test (real sample conversations)** | ${goldRes.n} | **${pct(goldRes.accuracy)}** |
+| **gold test (the pack's sample conversations)** | ${goldRes.n} | **${pct(goldRes.accuracy)}** |
 | hard cases | ${hardRes.n} | ${pct(hardRes.accuracy)} |
 
 ### Gold test by intent
@@ -192,5 +192,9 @@ Rules first. The model is consulted only when the rules found no intent, and its
 - No sarcasm, no multi-intent messages (the rules handle "kal shaam, online pay karunga" partially).
 - Retrain with \`npm run gen-data && npm run train\` after adding real, reviewed transcripts to \`model/seeds.jsonl\`; that is the week-2 plan.
 `;
-writeFileSync(new URL('../docs/model-card.md', import.meta.url), card);
+// The live reader's card comes first in the same file: replace only the backup model's part.
+const cardFile = new URL('../docs/model-card.md', import.meta.url);
+const [readerCard, backup] = readFileSync(cardFile, 'utf8').split(/^# Older backup model: intent classifier$/m);
+if (backup === undefined) throw new Error('docs/model-card.md: backup model heading not found');
+writeFileSync(cardFile, `${readerCard}# Older backup model: intent classifier\n\nUsed only when the reader is missing or unsure.\n\n${card.replace(/^# .*\n+/, '')}`);
 console.log('wrote model/intent-model.json and docs/model-card.md');

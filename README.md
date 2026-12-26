@@ -65,7 +65,7 @@ Both hooks also work on the Render URL directly.
 | Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
 | Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
-| Extra | Pilot report: results against the 4-week targets, rescued by reason, disputes by city | Done | Console, "Pilot report". No verdict under 30 chats |
+| Extra | Pilot report: results against the 4-week targets, rescued by reason, disputes by city | Done | Console, "Pilot report". No verdict under 30 chats, and on this demo the reply rate and time to resolve say "Needs a real pilot" |
 | Extra | Disputed visits by city | Done | `src/metrics.ts`, Pilot report. Shown as a rate out of replies, with no verdict under 100 replies |
 | Extra | "What happened": one case explained in order, with checks (yes before write, one visit, confirmed by the TMS) | Done | Console tab, `src/story.ts` |
 | Extra | Bot controls per brand: works by itself, books visits only, approval for everything, paused | Done | Console, `src/control.ts`. Eval hooks always see the normal bot. On the shared demo a setting ends after 60 minutes (`BRAND_MODE_RESET_MIN`) |
@@ -125,6 +125,7 @@ npm test                 # unit + integration tests (on Windows a file is someti
 npm run eval             # replay the 300 sample conversations + adversarial suite
 npm run eval -- --chaos  # same, with every TMS write response lost
 npm run chats            # the harder practice chats
+npm run burst -- --feed  # 25 customers saying yes at the same moment
 npm run eval -- --llm    # also exercise the LLM fallback (needs GROQ_API_KEY)
 npm run dev              # http://localhost:3000 (UI + API)
 ```
@@ -142,9 +143,10 @@ All settings are env vars, validated at startup (`src/config.ts`); see [.env.exa
 | `ENABLE_EVAL_HOOKS` | Exposes `/api/eval/*` |
 | `OPS_ADMIN_PASSWORD`, `OPS_AGENT_PASSWORD`, `OPS_VIEWER_PASSWORD`, `SESSION_SECRET` | Ops console logins |
 | `CRON_SECRET` | Protects `POST /api/cron/tick` (header `x-cron-secret`) |
+| `TMS_RATE_LIMIT_PER_MIN` | Our own limit (28), under the TMS's 30 |
 | `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | One reminder after 15 min, hand-off 30 min later |
 | `OPT_OUT_SCOPE` | `shipment` (sandbox) or `phone` (production) |
-| `LLM_PROVIDERS`, `GROQ_*`, `OPENROUTER_*` | LLM fallback chain; empty = rules only |
+| `LLM_PROVIDERS`, `GROQ_*`, `OPENROUTER_*` | Outside fallback chain; empty = our model and rules only |
 | `READER_DIR`, `READER=off` | Where our model lives (default `models/reader`), or switch it off |
 | `TWILIO_*` | Phone calls to customers who don't reply |
 | `DESK_ALERT_WEBHOOK` | Slack or Google Chat link for desk alerts; empty = off |
@@ -190,12 +192,12 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 
 **Decided by the author**: the deployment stack (Vercel frontend, Render free backend, Turso database, cron-job.org keep-alive), building our own model instead of paying an AI service for every message, how far to train it, keeping payments and products simulated, the look of the website, the LLM provider for the rare fallback (free Groq tier, OpenRouter as optional backup), account and credential setup in GitHub, Render, Vercel, Turso and Groq, which design and motion skills to bring in, and the instruction to build test-first and complete the full brief.
 
-**Done by the AI (Claude Code), with the author's approval at each step**:
+**Done by the AI (Claude Code), directed by the author**:
 
 | Area | What the AI did |
 |---|---|
 | Discovery | Read the brief, transcript and datasets; probed the live sandbox and found behaviour the docs don't mention: writes without a key apply twice, a reused key with a different body silently returns the old result, a reschedule is accepted after RTO, ≈13% random 500s, many valid pincodes are unserviceable, every sandbox NDR shares one phone number |
-| Architecture | Proposed and implemented rules-first understanding with an LLM fallback, intent-derived idempotency keys with read-back verification, and a single instance co-located with the database |
+| Architecture | Proposed and implemented rules for facts with an LLM for meaning, later replaced by our own model (the LLM is now a rare fallback), intent-derived idempotency keys with read-back verification, and a single instance co-located with the database |
 | Code | Wrote every module test-first (failing test, then implementation), and found and fixed its own bugs along the way: a race between concurrent duplicate writes, a Tamil suffix bug in the NLU, invented slot hours in templates, an opt-out phrasing gap surfaced by the eval |
 | Message reader | Wrote the training examples and training code, ran five rounds on free Kaggle GPUs, shrank the model to 108 MB, and measured it by language. The training examples and the tests were both written by the AI; no native speaker has reviewed them |
 | Desk and pilot | Built the bot controls, plain-words case account, weekly check, dispute rates and erasing of personal details, and drafted the pilot plan |
@@ -204,6 +206,10 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 | Docs | Drafted this README and every document in `docs/` from the code and the measurements, and the author's notes below from the author's instructions |
 
 **Follow-up by Codex**. Reproduced the reported messages with the local reader, revised confirmation, opt-out, payment and desk handling, added a simulated TMS, door words, courier proof drafts and a concurrent chat check. The author supplied the failure examples and feature priorities.
+
+Skills used (in `.claude/skills/`): test-driven-development, systematic-debugging, verification-before-completion (obra/superpowers), webapp-testing, frontend-design (anthropics/skills), design-motion-principles (kylezantos).
+
+**Third-party material**: Google's MuRIL model (Apache-2.0), Amazon's MASSIVE dataset (CC BY 4.0, used only as examples of messages that are not about a delivery), Three.js (MIT).
 
 ### Author's notes
 
@@ -217,7 +223,7 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 
 **I looked at it the way the desk would.** When the dashboard said 120 people needed a human, I asked why. Most were sample parcels with nobody behind them. Now it counts only the people who are really waiting.
 
-**What I decided**
+**What I decided or signed off**
 
 - Our own model, with fixed replies, so the bot can't promise money.
 - Payments and products stay simulated and labelled. No pretending.
@@ -226,5 +232,3 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 - A pilot that starts with people approving everything, and grows only as the numbers allow.
 
 **What I would do next.** Put it in front of real customers with one brand, compare it with the old process, and let the results decide.
-
-Skills used (in `.claude/skills/`): test-driven-development, systematic-debugging, verification-before-completion (obra/superpowers), webapp-testing, frontend-design (anthropics/skills), design-motion-principles (kylezantos).

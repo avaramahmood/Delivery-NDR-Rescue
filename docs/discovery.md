@@ -29,7 +29,7 @@ The 2,000 open NDRs: not reachable 38%, address issue 23%, asked for later 14%, 
 | Time to first message | after return marking | < 30 min | Failed attempt to first message |
 | Cost per rescue | desk time | < ₹10 | AI spend / rescued. Our own model runs on our server, so ₹0 per message |
 | **Courier disputed** | not tracked | baseline in week 1 | Customers who say the logged reason is untrue ("nobody came"). Shows which hubs log false attempts |
-| Must stay at zero | — | 0 | Double bookings, promises made, messages after STOP |
+| Must stay at zero | not tracked | 0 | Double bookings, promises made, messages after STOP |
 
 ## Scope
 

@@ -20,8 +20,8 @@ flowchart LR
     KB["Policy KB<br/>BM25 + trigram, abstains"]
     LLM["LLM fallback<br/>Groq → OpenRouter, masked"]
     WR["WriteExecutor<br/>key per intent, ledger, read-back"]
-    CL["TMS client<br/>retry, backoff, 28/min/key, schemas"]
-    API["HTTP: /api/eval, /api/chat, /api/ops, /api/cron/tick"]
+    CL["TMS client<br/>retry, backoff, 28/min/key,<br/>customers first, schemas"]
+    API["HTTP: /api/eval, /api/chat, /api/read,<br/>/api/ops, /api/cron/tick"]
     OBS["Observability<br/>trace ids, redacted logs, TMS window"]
   end
 
@@ -60,7 +60,7 @@ flowchart LR
 | Agent engine | `src/agent/engine.ts` | Conversation state machine, confirmation before every write, reminders, hand-off, takeover, ops actions |
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
 | Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (8 layers, 4-bit, 108 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
-| Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write `web/voice.js` speaks and listens with the browser's own services, in the chat and the call; `spoken.ts` tidies what was heard |
+| Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write. `web/voice.js` speaks and listens with the browser's own services, in the chat and the call; `spoken.ts` tidies what was heard |
 | Control and learning | `src/control.ts`, `story.ts`, `review.ts` | Who decides for each brand (stored in `kv`, checked before every write); one case told in plain words; the weekly random check |
 | Desk alerts | `src/alerts.ts` | One line to Slack or Google Chat when a customer needs a person: reason, brand, city, AWB. No customer details. Off until `DESK_ALERT_WEBHOOK` is set |
 | Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
@@ -117,6 +117,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Replies | Fixed templates in 4 languages | LLM-generated replies | No invented promises or dates; native script; zero latency and cost. Cost: less conversational variety |
 | Idempotency key | Derived from the intent (awb + ndr + action + payload) | Random UUID per request | Any retry of the same intent, from any code path (bot, ops, background), dedupes at the TMS. A changed slot is a new intent, and the business guard blocks a second booking |
 | Lost write responses | Read the shipment back | Retry blindly | Retrying is safe with the key, but read-back gives a confirmed answer to the customer within the same request |
+| Sharing 28 calls a minute | Two lanes: calls a customer is waiting for go first, feed reads leave a quarter unused | One queue | A slow feed read must not hold up a booking. Cost: the feed refreshes later when it is busy |
 | Hosting | One instance (Render) + Turso | Serverless functions | The rate limiter and per-conversation locks are in memory. One process makes "30 req/min per key" exact. Scaling out would need the limiter in Redis |
 | Region | Virginia, next to Turso | Singapore, nearer to customers | ~15 DB queries per message: 5 ms vs ~230 ms each. TMS calls are few |
 | Retrieval | BM25 + char-trigram, local | Embedding vector search | No PII leaves for embeddings, works offline, handles Hinglish spelling drift; 5 policy entries don't need dense retrieval |
@@ -141,6 +142,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | Voice | A device reads Tamil with an English voice, or the microphone hears nothing | No matching voice means no speech and a clear note; silence, a blocked microphone and no connection each show what to do next |
 | Approval | The customer changes their mind while a booking waits | Any new request takes the approval back; if a person was answering, approving is refused until they act on the chat |
 | Brand control | A pause everyone forgot | A yellow bar in the console names the brand; each setting shows who made it, when, and when it ends |
+| Desk counts | Sample parcels and test chats look like people waiting | Counted only if the customer wrote; test chats leave after 12 quiet hours (`SAMPLE_FEED`) |
 | Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
 | LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
 | PII masking | A new PII shape passes unmasked | Every 3+ digit run masked; address-like messages never sent to the LLM |

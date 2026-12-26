@@ -24,7 +24,6 @@ const EnvSchema = z.object({
   PORT: int(3000),
   ENABLE_EVAL_HOOKS: bool,
   PUBLIC_URL: str(),
-  CORS_ORIGINS: str(),
 
   TMS_BASE_URL: str('https://d2fx6o52qv8n2b.cloudfront.net'),
   TMS_API_KEY: str(),
@@ -82,7 +81,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     port: e.PORT,
     evalHooks: e.ENABLE_EVAL_HOOKS,
     publicUrl: e.PUBLIC_URL.replace(/\/+$/, ''),
-    corsOrigins: e.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
     tms: { baseUrl: e.TMS_BASE_URL, apiKey: e.TMS_API_KEY, ratePerMin: e.TMS_RATE_LIMIT_PER_MIN },
     db: { url: dbUrl, authToken: e.TURSO_AUTH_TOKEN || undefined },
     sessionSecret: e.SESSION_SECRET || 'dev-only-session-secret',

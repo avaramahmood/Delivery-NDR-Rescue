@@ -9,10 +9,11 @@ What stays with Dellivery, what becomes product, and how to run it.
 | TMS access | Retry/backoff client, per-key limiter, pagination iterator, schema validation, idempotent write executor with ledger and read-back | Endpoint paths and payload shapes (`client.ts` `WRITE_PATHS`, `schemas.ts` TMS section), `writeApplied()` read-back rules, the "no reattempt after RTO" guard |
 | Conversation engine | State machine (collect, confirm, commit, reminder, hand-off, takeover), per-conversation locking, safety-first routing, abstention ladder (KB, then LLM, then human) | The five reason codes and their openings; re-attempt rules (today to +3, no Sundays); COD to prepaid |
 | Language | Script and Hinglish detection, digit normalisation, template renderer with tone | The template text itself, Indian date and slot vocabulary, pincode format |
-| Understanding | Rules-first NLU pattern with LLM fallback; KB with hybrid retrieval and abstention | Patterns tuned on Dellivery's 300 samples; `config/policies.json` content |
+| Understanding | Rules for facts, our own model for meaning, outside LLM as a rare fallback; training and shrinking scripts; KB with hybrid retrieval and abstention | The 49 meanings and their examples; patterns tuned on Dellivery's 300 samples; `config/policies.json` content |
 | Safety | PII masking for prompts and logs, promise guard, opt-out ledger | Which promises are forbidden (refund, discount, free delivery); opt-out scope (`shipment` in sandbox, `phone` in production) |
 | Ops console | Live list, conversation view, takeover, timeline, RBAC, metrics framework | Metric definitions (rescued = re-attempt + address + prepaid), brand list, the ops contact number |
 | Eval | Replay harness, adversarial suite runner, chaos mode, cost accounting | Gold labels and the 300 sample conversations |
+| Control | Per-brand modes: works by itself, books visits only, approval, paused; weekly check | Which stage each brand is in |
 | Config | Brand registry (tone, allowed actions, languages) | `config/brands.json` values |
 
 Rule of thumb for the next customer: anything in `config/`, the TMS section of `schemas.ts`, `WRITE_PATHS`, and the template text gets rewritten; everything else is configured.
@@ -24,12 +25,20 @@ Rule of thumb for the next customer: anything in `config/`, the TMS section of `
 | Health panel shows many 429s | Another client shares the TMS key, or more than one instance is running. Lower `TMS_RATE_LIMIT_PER_MIN` or confirm a single instance |
 | "waiting for confirmation" count grows in the health panel | TMS writes are timing out. They retry each tick (read-back first). If they stay, check TMS status with Karan; conversations sit in "Updating TMS" and the customer has been told |
 | A customer complains about a wrong booking | Open the shipment in the console, "What happened" tab (every raw event is in Timeline): the confirmation message the customer replied "yes" to, the write key, and whether it was confirmed by response or read-back. An admin can override with "Override an existing booking" |
-| Need-a-human count spikes | Filter "Only chats that need a human"; the reason is shown on each conversation |
+| "Waiting for a person" spikes | Customers who went quiet are counted separately and can be called later. Filter "Only chats that need a human"; the reason is shown on each conversation |
 | Something looks wrong with one brand | Bot controls, set the brand to Paused. People answer, STOP still works, other brands carry on. Updates already confirmed by the customer still finish |
 | Outside LLM down | Nothing to do: it is only a fallback. Our own reader and the rules carry on |
 | "Message reader: off" in the health panel | The model didn't download at build. Redeploy; until then the rules answer |
 | Teach the reader from desk corrections | Export corrections, add them to `kaggle/gaps.txt`, run `kaggle/train_reader.py` on a free Kaggle GPU, test with `kaggle/tests/run_reader.py`, publish a new release and update `config/reader-model.json` |
 | Rotate secrets | Change in Render env (and `.env` locally); `SESSION_SECRET` also encrypts the saved courier-system keys: changing it signs everyone out and open chats started with the old secret can no longer write |
+
+## Before the first real customer
+
+1. Set `SAMPLE_FEED=false` and `BRAND_MODE_RESET_MIN=0`, so real parcels show and a pause stays until someone ends it.
+2. Set `OPT_OUT_SCOPE=phone`, so STOP covers the person and not one parcel.
+3. Set `ENABLE_EVAL_HOOKS=false`, change every password, and give each person their own login.
+4. Agree `RETENTION_DAYS` with Legal, and set `DESK_ALERT_WEBHOOK`.
+5. Start each brand on approval. Stages are in the [pilot plan](pilot-plan.md).
 
 ## Week 1 of a real rollout: what to measure
 

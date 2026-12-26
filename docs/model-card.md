@@ -4,7 +4,7 @@
 
 **What it may do.** Say what a message is about, when it is at least 80% sure (55% if the rules found nothing). **What it may not do.** Read dates, pincodes or addresses, write replies, override STOP, or say yes on its own. Every booking still needs a read-back and a clear yes.
 
-**Training data.** 2,653 handwritten phrases, 1,920 phrases written for gaps found in testing, and 2,754 machine-written ones that survived a label check, all in four languages. No real customer messages.
+**Training data.** 2,653 phrases written one by one, 1,920 written for gaps found in testing, and 2,754 generated in bulk that survived a label check, in all four languages. All were written by AI. No real customer messages.
 
 Both versions read exactly the same messages, in the 4-bit form that runs on the server:
 
@@ -50,7 +50,7 @@ Used only when the reader is missing or unsure.
 | set | n | accuracy |
 |---|---|---|
 | validation (synthetic, held out) | 296 | 86.1% |
-| **gold test (real sample conversations)** | 499 | **91.4%** |
+| **gold test (the pack's sample conversations)** | 499 | **91.4%** |
 | hard cases | 24 | 79.2% |
 
 ### Gold test by intent
@@ -111,4 +111,4 @@ Rules first. The model is consulted only when the rules found no intent, and its
 - Trained mostly on synthetic data: the LLM's idea of how customers write, not real traffic. The gold test is the honest number; expect lower accuracy on truly novel phrasings.
 - Gold sample conversations are template-generated, so the gold test has many near-duplicates; treat it as a sanity check rather than a benchmark.
 - No sarcasm, no multi-intent messages (the rules handle "kal shaam, online pay karunga" partially).
-- Retrain with `npm run gen-data && npm run train` after adding real, reviewed transcripts to `model/seeds.jsonl`; that is the week-2 plan.
+- Retrain with `npm run gen-data && npm run train` after adding real, reviewed transcripts to `model/seeds.jsonl`; this only matters for the backup model.

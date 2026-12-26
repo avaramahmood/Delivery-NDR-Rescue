@@ -35,4 +35,6 @@ jobs:
       - run: npm run eval -- --chaos
       - run: npm run chats
       - run: npm run chats:languages
+      - run: node --disable-warning=ExperimentalWarning scripts/chats.ts unseen
+      - run: npm run burst -- --feed
       - run: npm run sweep -- --shard 1/16

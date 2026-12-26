@@ -6,7 +6,7 @@ How this runs on one free server against a TMS that allows 30 calls a minute, fa
 
 The easy way was to send every message to a large AI service and let it write the reply. Legal does not want customer details in outside logs, and a bot that writes freely can promise a refund. So we trained our own model for one job: say which of **49 meanings** a message has, in English, Hindi, Hinglish and Tamil.
 
-1. **Collect:** 7,327 example messages (2,653 handwritten, 1,920 for gaps found in testing, 2,754 machine-written and checked). No real customer messages. An open dataset (MASSIVE) added examples of messages that are not about a delivery.
+1. **Collect:** 7,327 example messages (2,653 written one by one, 1,920 for gaps found in testing, 2,754 generated in bulk and checked; all by AI). No real customer messages. An open dataset (MASSIVE) added examples of messages that are not about a delivery.
 2. **Teach:** three full copies of Google's open MuRIL model were trained, then one 8-layer model learned from all three. Free Kaggle GPUs.
 3. **Repeat:** five rounds, each aimed at what the last one got wrong.
 4. **Shrink:** 299 MB to 108 MB.
@@ -77,6 +77,8 @@ Most were found by trying it ourselves. No real customer has used it.
 | An unclear reply, then "yes", could book the old offer | The offer stayed open | An unclear reply closes it |
 | Hindi and Tamil words matched inside longer words | JavaScript's `\W` treats those letters as punctuation | Unicode-aware word edges everywhere |
 | The weekly check exported one message with two opposite labels | Reading and correction were both saved | One row per message, the latest judgement wins |
+| The desk showed 120 people waiting | 93 were sample parcels with nobody behind them; others were test chats that had gone quiet | The console opens on live chats and counts only customers who wrote. Those who went quiet are a separate call list |
+| One parcel opened two chats | The webhook and the test hook both opened it | One parcel, one chat; the older one closes |
 | A booking was saved but its reply was lost | The TMS does this at times | Same key per intent, a ledger, and a read-back before any retry. 300 of 300 with every reply lost |
 | The sandbox refused bookings for hours on 26 December | Outage on their side | Clear message, background retries, and a separate simulated TMS that is labelled on every screen |
 
@@ -109,7 +111,7 @@ Most were found by trying it ourselves. No real customer has used it.
 | Contact within 30 minutes | Feed checked every minute, first messages 3 a minute. Not measured with real traffic |
 | Chat in their language | English, Hindi, Hinglish, Tamil, in either script. Not yet reviewed by native speakers |
 | New slot, corrected address, pay online | Done, saved only after a clear yes. Payment is simulated |
-| Outcome in the TMS | Done; checked today with two real sandbox bookings, one visit each |
+| Outcome in the TMS | Done; checked on 26 December with bookings in the real sandbox, one visit each |
 | Desk sees everything and can take over | Done |
 | Never double-book | None in 300 samples with every reply lost, nor in the burst runs |
 | Under ₹10 per rescue | ₹0 for AI. WhatsApp fees and paid hosting would be added |
