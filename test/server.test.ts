@@ -31,7 +31,8 @@ async function boot(env: Record<string, string> = {}) {
   const writer = new WriteExecutor(store);
   const agent = new Agent({ store, writer, tmsFor: () => tms, now: () => NOW, config: config.agent });
   const poller = new Poller({ store, agent, tms, now: () => NOW, autoContactPerTick: 5, contactWindowHours: 6, pagesPerTick: 5 });
-  const app = createApp({ config, store, agent, writer, tmsFor: () => tms, poller, opsTms: tms, now: () => NOW });
+  const app = createApp({ config, store, agent, writer, tmsFor: () => tms, poller, opsTms: tms, now: () => NOW,
+    reader: { read: async () => ({ ranked: [['prepaid', 0.934], ['question', 0.05], ['status', 0.01]] as Array<[string, number]> }) } });
   const server = app.listen(0);
   servers.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -74,6 +75,15 @@ test('eval hooks: validation, unknown AWB, and the env flag', async () => {
   assert.equal((await h.call('POST', '/api/eval/conversations/nope/messages', { text: 'hi' })).status, 404);
   const off = await boot({ ENABLE_EVAL_HOOKS: 'false' });
   assert.equal((await off.call('POST', '/api/eval/conversations', { awb: 'X', tms_api_key: 'k' })).status, 404);
+});
+
+test('try the model: returns the two best meanings, refuses empty and long text, stores nothing', async () => {
+  const { call } = await boot();
+  const r = await call('POST', '/api/read', { text: 'online pay karunga' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.ranked, [{ meaning: 'prepaid', sure: 93 }, { meaning: 'question', sure: 5 }]);
+  assert.equal((await call('POST', '/api/read', { text: '  ' })).status, 400);
+  assert.equal((await call('POST', '/api/read', { text: 'x'.repeat(201) })).status, 400);
 });
 
 test('after STOP the eval hook returns an empty message list', async () => {

@@ -1,5 +1,5 @@
 // Ops console: live list, conversation view, human takeover, outcome actions, timeline, TMS record, metrics.
-import { api, el, toast, REASONS, LANGS, renderTrack, timeAgo, clock } from '/common.js';
+import { api, el, toast, REASONS, LANGS, renderTrack, timeAgo, clock, MEANING } from '/common.js';
 
 const STATE_LABEL = {
   queued: 'Not contacted yet',
@@ -106,20 +106,6 @@ const EVENT_LABEL = {
 };
 
 // what our reader can decide a message means, in the desk's words
-const MEANING = {
-  confirm_yes: 'Says yes', confirm_no: 'Says no', reschedule: 'Picks a day or time', day_later: 'Wants a day later', day_earlier: 'Wants a day earlier',
-  time_earlier: 'Wants an earlier time', time_later: 'Wants a later time', not_that_day: 'That day does not suit', far_date: 'Wants a date too far ahead',
-  postpone: 'Busy right now', unsure: 'Not sure when', conditional: 'Only if someone agrees', wait_short: 'Asks to wait a few minutes',
-  refuse: 'Does not want the order', keep_order: 'Still wants the order', complaint: 'Complains about the courier', contact_trouble: "Couldn't reach the courier",
-  discount: 'Asks for money off', price_dispute: 'Says the amount is wrong', prepaid: 'Wants to pay online', no_money: 'No cash right now', already_paid: 'Already paid',
-  already_received: 'Already has the parcel', damaged: 'Item damaged or wrong', change_item: 'Wants a different item', address: 'Gives or changes the address',
-  directions: 'Explains how to get there', instruction: 'Tells the courier what to do', change_number: 'Wants another phone number', self_pickup: 'Wants to collect it',
-  status: 'Asks where it is', which_order: 'Asks which order', question: 'Asks a question', otp_issue: 'Asks about an OTP', callback: 'Wants a call or a person',
-  change_language: 'Wants another language', repeat: 'Asks to repeat', greeting: 'Says hello', off_topic: 'Off topic', abuse: 'Abusive', legal_threat: 'Threatens legal action',
-  opt_out: 'Wants messages to stop', wrong_number: 'Wrong person',
-  cash_only: 'Will only pay cash', payment_trouble: 'Payment is not going through', personal_upi: 'Asked to pay a personal UPI', courier_lost: "Courier can't find the place",
-  delivery_disputed: 'Says it was never delivered', door_word_mismatch: 'Courier gave the wrong door word',
-};
 
 const S = {
   token: sessionStorage.getItem('ops_token'),

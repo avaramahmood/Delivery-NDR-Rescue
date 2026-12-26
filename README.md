@@ -2,7 +2,7 @@
 
 Rescues failed cash-on-delivery attempts over a WhatsApp-style chat. The agent messages the customer in their language (English, Hindi, Hinglish or Tamil), fixes the problem (new slot, corrected address with a serviceable pincode, switch to prepaid, or a confirmed return), reads it back for a "yes", and writes it to the Dellivery TMS idempotently. The NDR desk watches every conversation live and can take over any of them.
 
-What a message means is decided by **our own trained model, running inside our server**. No customer text goes to an AI company for that, and it costs ₹0 per message.
+What a message means is decided by **our own trained model, running inside our server**. It costs ₹0 per message. An outside model is only a rare fallback, and it sees masked text. **[Try the model](https://dellivery-ndr-three.vercel.app/#inside)** by typing any message on the home page, or read [how we built it](docs/engineering.md).
 
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
@@ -63,6 +63,7 @@ Both hooks also work on the Render URL directly.
 | Extra | Bot controls per brand: works by itself, books visits only, approval for everything, paused | Done | Console, `src/control.ts`. Eval hooks always see the normal bot. On the shared demo a setting ends after 60 minutes (`BRAND_MODE_RESET_MIN`) |
 | Extra | Weekly check: 20 random readings judged by the desk; one in five kept aside for testing | Done | Console, `src/review.ts` |
 | Extra | Erase one case's personal details (admin); automatic clean-up | Erase works; clean-up is built and **off until `RETENTION_DAYS` is set** | `Store.erasePersonal` |
+| Extra | Try the model: type any message on the home page and see what it understood | Done | `POST /api/read`; nothing is stored |
 | Extra | Pilot plan: rollout stages, comparison group, data and privacy | Done | [docs/pilot-plan.md](docs/pilot-plan.md), `/pilot` |
 | Extra | 148 new full chats in five ways of writing | 134 right on the first try with the round 4 reader, 148 after fixing the rules and moving to round 5 | `test/chats/unseen.txt`; `node scripts/chats.ts unseen`. Read since, so now a regression set |
 | Extra | Labelled simulated TMS | Done | A separate sample shipment can be booked while the sandbox is unavailable. |
@@ -72,13 +73,13 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 234 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 235 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
 | Tamil, Tamil in English letters, Hindi and Hinglish chats (`npm run chats:languages`) | 29/29 |
 | Full sweep (`npm run sweep`): 3,836 messages x 6 situations = 23,016 chats, each followed by a yes | no booking, payment switch or unsubscribe that wasn't asked for |
-| Harder full chats, sealed: only the total is ever looked at | **30/32**; the same agent without our model gets 22/32 |
+| Harder full chats, sealed: only the total is ever looked at | **29/32**; the same agent without our model gets 24/32 |
 | Same, with every TMS write response lost (`--chaos`) | 300/300, no double booking |
 | AI cost per rescue | ₹0 in the 300 samples: the model runs on our own server |
 

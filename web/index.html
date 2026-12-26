@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dellivery NDR Rescue</title>
-  <meta name="description" content="Failed cash-on-delivery orders rescued over chat, in the customer's language, with every outcome written back to the TMS once.">
+  <meta name="description" content="Failed cash-on-delivery orders rescued over chat by a small model we trained ourselves, in four languages, with every outcome booked once.">
   <meta name="theme-color" content="#08090b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,10 +19,10 @@
   <header class="nav">
     <a class="brand" href="#top">dellivery</a>
     <a class="link" href="#fixes">What it fixes</a>
-    <a class="link" href="#inside">How it works</a>
+    <a class="link" href="#inside">Our model</a>
     <a class="link" href="#desk">For the desk</a>
-    <a class="link keep" href="/pilot">Pilot plan</a>
-    <a class="link" href="/engineering">Engineering</a>
+    <a class="link" href="/pilot">Pilot plan</a>
+    <a class="link keep" href="/engineering">Engineering</a>
     <a class="btn" href="/ops">Ops console</a>
   </header>
 
@@ -34,7 +34,7 @@
     <section class="scene" id="top">
       <div>
         <h1 data-in>Failed at the door. Fixed on chat.</h1>
-        <p class="lede" data-in>Pick what went wrong and be the customer. The agent replies in English, Hindi, Hinglish or Tamil and books the fix. Orders, names and amounts here are demo data.</p>
+        <p class="lede" data-in>We trained a small model to understand the customer, and built the system that books the fix once. Pick a problem and be the customer. Orders, names and amounts are demo data.</p>
         <form class="ask" id="demo-form" data-in>
           <div class="two">
             <div class="field"><label for="reason">What went wrong</label><select class="select" id="reason"></select></div>
@@ -61,8 +61,8 @@
 
     <section class="scene tall" id="languages">
       <div>
-        <h2 data-in>Answers the way they type.</h2>
-        <p class="lede" data-in>Hindi and Tamil work in their own script or in English letters. Every booking is read back, and nothing is saved until the customer says yes.</p>
+        <h2 data-in>One small model. Four languages.</h2>
+        <p class="lede" data-in>We trained it on English, Hindi, Hinglish and Tamil, in their own script or in English letters. It handles spellings like "kl sham". Every booking is read back, and nothing is saved until the customer says yes.</p>
         <div class="langs" role="tablist" aria-label="Conversation language" data-in>
           <button role="tab" type="button" data-lang="hinglish" aria-controls="talk">Hinglish</button><button role="tab" type="button" data-lang="hi" aria-controls="talk">हिन्दी</button><button role="tab" type="button" data-lang="ta" aria-controls="talk">தமிழ்</button><button role="tab" type="button" data-lang="en" aria-controls="talk">English</button>
         </div>
@@ -73,7 +73,7 @@
     <section class="scene tall" id="once">
       <div>
         <h2 data-in>Booked once. Even when the reply gets lost.</h2>
-        <p class="lede" data-in>Dellivery's transport system can save a booking and drop the answer. Sending it again blindly would put the parcel on the van twice, so the agent checks first.</p>
+        <p class="lede" data-in>Dellivery's transport system (TMS) can save a booking and drop the answer. Send it again blindly and a courier gets penalised for a double booking. So we built it to check first.</p>
         <div class="proof" id="proof" data-in>
           <ol><li>Agent sends the booking with its own key</li><li>The system saves it, but its reply never arrives</li><li>Agent reads the shipment back</li><li>Already there: one booking, customer told</li></ol>
           <button class="btn btn-ink" type="button" id="lose">Lose the reply</button>
@@ -110,8 +110,28 @@
     <section id="inside">
       <div class="desk inside">
         <div class="desk-top">
-          <h2 data-in>Trained for one job.</h2>
-          <p class="lede" data-in>A small model trained for this project works out what the customer means. Written rules read days, addresses and STOP. Neither can book anything until the customer confirms.</p>
+          <h2 data-in>We trained our own model.</h2>
+          <p class="lede" data-in>The easy way was to send every message to a big AI service. But Legal doesn't want customer details in outside logs. So we trained a small model for this one job. It runs inside our own server, and each message costs ₹0.</p>
+        </div>
+        <form class="tryit" id="tryit" data-in>
+          <label for="say">Type what a customer might say, in any of the four languages</label>
+          <div class="sayline"><input id="say" name="say" maxlength="200" autocomplete="off" placeholder="bhai kal nahi, parso bhej do"><button class="btn" type="submit">Read it</button></div>
+          <div class="tries" aria-label="Examples"><button type="button">courier wants money on his own UPI</button><button type="button">main ghar pe tha, koi nahi aaya</button><button type="button">பணம் கட்டிட்டேன்</button><button type="button">मेरी मम्मी से पूछ कर बताऊँगी</button></div>
+          <div class="read" id="read" role="status" aria-live="polite"><p class="idle">The model picks one of 49 meanings and says how sure it is. Nothing you type here is saved or booked.</p></div>
+        </form>
+        <div class="flow" data-in>
+          <h3>One system handles every message</h3>
+          <ol>
+            <li><b>The model finds the meaning</b><span>One of 49, from "wants another day" to "courier gave the wrong door word".</span></li>
+            <li><b>Rules read the facts</b><span>Day, time, address, pincode and STOP. These have to be exact, so we don't let a model guess them.</span></li>
+            <li><b>Our engine picks the reply</b><span>From 84 replies we wrote in all four languages. It can't invent a refund or a date.</span></li>
+            <li><b>The customer says yes</b><span>Only then is anything booked.</span></li>
+          </ol>
+        </div>
+        <div class="proofs" data-in>
+          <div><h3>Without our model</h3><b>24 of 32</b></div>
+          <div class="win"><h3>With our model</h3><b>29 of 32</b></div>
+          <p>The same agent on the same 32 full chats. We only ever look at the total for these, so we can't tune the bot to pass them.</p>
         </div>
         <div class="door" data-in>
           <div>
@@ -124,14 +144,16 @@
           </div>
         </div>
         <div class="tested" data-in>
-          <h3>How it did in testing</h3>
+          <h3>Then we made the whole thing work</h3>
           <dl>
-            <div><dt>Full chats in five ways of writing, scored on the first try</dt><dd>134 of 148</dd></div>
-            <div><dt>Single messages the model never trained on</dt><dd>151 of 159</dd></div>
-            <div><dt>Tricks and failures: lost replies, system down, double yes</dt><dd>26 of 26</dd></div>
+            <div><dt>Typical wait when 25 customers say yes together. The courier system allows only 30 calls a minute, so we cut the calls each booking needs.</dt><dd>59 s to 0.5 s</dd></div>
+            <div><dt>Sample chats that ended correctly while every booking reply was lost on purpose</dt><dd>300 of 300</dd></div>
+            <div><dt>Model size, after we shrank it to fit a free server</dt><dd>299 to 108 MB</dd></div>
+            <div><dt>Single messages the model had never seen, read correctly</dt><dd>151 of 159</dd></div>
+            <div><dt>Tricks and failures handled: lost replies, system down, double yes</dt><dd>26 of 26</dd></div>
           </dl>
-          <p class="small">We wrote these tests ourselves, and the first score is from the model before this one. <a href="/pilot">A pilot with real customers comes next.</a></p>
-          <a class="btn" href="/engineering">How we made it fast and safe</a>
+          <p class="small">We wrote these tests ourselves, and no real customer has used it yet. Tamil script is still the model's weakest. <a href="/pilot">How a pilot would prove it</a></p>
+          <a class="btn" href="/engineering">See how we built it</a>
         </div>
       </div>
     </section>

@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/pilot.css">
 </head>
 <body class="plan">
-  <a class="skip" href="#compute">Skip to the story</a>
+  <a class="skip" href="#model">Skip to the story</a>
   <header class="nav solid">
     <a class="brand" href="/">dellivery</a>
     <a class="link" href="/">Home</a>
@@ -26,19 +26,35 @@
 
   <main>
     <section class="open">
-      <h1>One small server. No double bookings.</h1>
-      <p class="lede">The transport system (TMS) allows 30 calls a minute, fails at random and sometimes loses its own replies. This is how we worked inside that. The numbers were measured on 26 December 2026.</p>
-      <nav class="jump" aria-label="On this page"><a href="#compute">Compute</a><a href="#speed">Speed</a><a href="#load">Load</a><a href="#broke">What broke</a><a href="#security">Security</a><a href="#next">What's next</a><a href="#asked">What was asked</a></nav>
+      <h1>We built the model. Then we made it all work.</h1>
+      <p class="lede">A small model that understands customers in four languages, on a free server, connected to a transport system (TMS) that fails at random and loses its own replies. The numbers were measured on 26 December 2026.</p>
+      <nav class="jump" aria-label="On this page"><a href="#model">The model</a><a href="#compute">Compute</a><a href="#speed">Speed</a><a href="#load">Load</a><a href="#broke">What broke</a><a href="#security">Security</a><a href="#next">What's next</a><a href="#asked">What was asked</a></nav>
+    </section>
+
+    <section id="model">
+      <h2>We trained our own model.</h2>
+      <p class="lede">The easy way was to send every message to a big AI service and let it write the reply. But Legal doesn't want customer details in outside logs, and a bot that writes freely can promise a refund.</p>
+      <ol class="weeks next">
+        <li><span class="when">Collect</span><div><h3>7,327 example messages</h3><p>In English, Hindi, Hinglish and Tamil, with everyday spellings like "kl sham". Every one was written for this project, because we had no real customer messages.</p></div></li>
+        <li><span class="when">Teach</span><div><h3>Three big models taught one small one</h3><p>We started from Google's open MuRIL model for Indian languages. We trained three full copies, then a smaller one learned from all three. This ran on free GPUs.</p></div></li>
+        <li><span class="when">Repeat</span><div><h3>Five rounds</h3><p>Each round, we looked for messages it got wrong and wrote new examples for those gaps. The latest round taught it payment trouble and courier problems.</p></div></li>
+        <li><span class="when">Shrink</span><div><h3>299 MB down to 108 MB</h3><p>Small enough to run inside our own server, next to the rest of the app.</p></div></li>
+      </ol>
+      <div class="versus">
+        <div><h3>Without our model</h3><b>24<small> of 32</small></b><p>Rules alone. They match words, so new wording slips past them.</p></div>
+        <div class="win"><h3>With our model</h3><b>29<small> of 32</small></b><p>The same agent on the same full chats. We only look at the total, so we can't tune it to pass.</p></div>
+      </div>
+      <p class="aside">On 159 single messages it had never seen, it read 151 correctly. Tamil script is still its weakest. The model only finds the meaning: rules read dates and addresses, and our engine picks from 84 replies written in all four languages. <a href="/#inside">Try the model yourself</a></p>
     </section>
 
     <section id="compute">
       <h2>Small enough to run for free.</h2>
-      <p class="lede">Legal didn't want customer details in outside AI logs, so we trained our own model. Then we had to fit it on a free server.</p>
+      <p class="lede">The server has 512 MB for everything: the model, the app and every open chat.</p>
       <table class="goals change">
         <thead><tr><th scope="col">What</th><th scope="col">Before</th><th scope="col">Now</th><th scope="col">How</th></tr></thead>
         <tbody>
           <tr><td>Model file</td><td>299 MB</td><td>108 MB</td><td>Weights stored in 4 bits. The usual 8-bit method lost accuracy, so we dropped it.</td></tr>
-          <tr><td>Server memory</td><td>512 MB limit</td><td>278 MB at peak</td><td>One model, one processor thread, and no memory held back for later.</td></tr>
+          <tr><td>Server memory</td><td>512 MB limit</td><td>278 MB at peak</td><td>One model for every message, one processor thread, and no memory held back for later.</td></tr>
           <tr><td>AI cost per message</td><td>Free, with a daily limit</td><td>₹0, no limit</td><td>The model runs inside our server. An outside one is a rare fallback on a free plan.</td></tr>
         </tbody>
       </table>

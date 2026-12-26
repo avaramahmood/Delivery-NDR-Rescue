@@ -60,6 +60,7 @@ const deps = {
   voice,
   webDialer,
   voiceAuthToken: phone?.authToken,
+  reader,
   readerInfo: reader ? { labels: reader.labels.length, validation: reader.validation } : null,
   modelInfo: intentModel ? { ...intentModel.meta, labels: intentModel.labels.length } : null,
 };

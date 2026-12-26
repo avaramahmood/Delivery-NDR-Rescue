@@ -48,6 +48,8 @@ export type AppDeps = {
   voiceAuthToken?: string;
   modelInfo?: Record<string, unknown> | null;
   readerInfo?: { labels: number; validation: number | null } | null;
+  /** our trained model, for the public "try the model" box */
+  reader?: { read(text: string): Promise<{ ranked: Array<[string, number]> }> } | null;
 };
 
 type Req = Request & { traceId?: string; session?: Session | null };
@@ -118,8 +120,8 @@ export function createApp(d: AppDeps) {
     }
     return ++h.n > limit;
   };
-  app.use(['/api/chat', '/api/eval', '/api/ops/login', '/api/demo'], (req: Request, res: Response, next: NextFunction) => {
-    if (over(`${req.ip}:${req.baseUrl}`, req.baseUrl === '/api/ops/login' || req.baseUrl === '/api/demo' ? 20 : 600)) {
+  app.use(['/api/chat', '/api/eval', '/api/ops/login', '/api/demo', '/api/read'], (req: Request, res: Response, next: NextFunction) => {
+    if (over(`${req.ip}:${req.baseUrl}`, req.baseUrl === '/api/ops/login' || req.baseUrl === '/api/demo' ? 20 : req.baseUrl === '/api/read' ? 40 : 600)) {
       res.status(429).json({ error: 'too many requests' });
       return;
     }
@@ -543,6 +545,15 @@ export function createApp(d: AppDeps) {
     const ndr = sampleNdr(reason_code, language, d.now?.() ?? new Date());
     const r = await d.agent.startFromNdr(ndr, 'local-simulation', 'simulation', req.traceId);
     res.json({ simulated: true, conversation_id: r.conversation.id, awb: ndr.awb, messages: r.messages.map(text => ({ text })) });
+  }));
+
+  // Public "try the model" box on the home page: what our reader makes of one message. Nothing is stored, logged or booked.
+  app.post('/api/read', asyncH(async (req, res) => {
+    const { text } = z.object({ text: z.string().trim().min(1).max(200) }).parse(req.body);
+    if (!d.reader) return void res.status(503).json({ error: 'the model is not loaded' });
+    const t0 = performance.now();
+    const { ranked } = await d.reader.read(text);
+    res.json({ ms: Math.max(1, Math.round(performance.now() - t0)), ranked: ranked.slice(0, 2).map(([meaning, sure]) => ({ meaning, sure: Math.round(sure * 100) })) });
   }));
 
   // Public "try it as a customer": creates a sandbox NDR on our own tenant and opens a chat.

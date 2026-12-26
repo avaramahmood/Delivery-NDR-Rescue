@@ -2,6 +2,25 @@
 
 How this runs on one free server against a TMS that allows 30 calls a minute, fails at random and sometimes loses its own replies. The short version is on the website: `/engineering`. Numbers were measured on 26 December 2026 unless noted; small samples are marked.
 
+## The model
+
+The easy way was to send every message to a large AI service and let it write the reply. Legal does not want customer details in outside logs, and a bot that writes freely can promise a refund. So we trained our own model for one job: say which of **49 meanings** a message has, in English, Hindi, Hinglish and Tamil.
+
+1. **Collect:** 7,327 example messages (2,653 handwritten, 1,920 for gaps found in testing, 2,754 machine-written and checked). No real customer messages. An open dataset (MASSIVE) added examples of messages that are not about a delivery.
+2. **Teach:** three full copies of Google's open MuRIL model were trained, then one 8-layer model learned from all three. Free Kaggle GPUs.
+3. **Repeat:** five rounds, each aimed at what the last one got wrong.
+4. **Shrink:** 299 MB to 108 MB.
+
+**One system for every message:** the model finds the meaning, rules read the facts (day, address, pincode, STOP), and the engine picks one of 84 replies written in four languages. Nothing is booked without a yes. The model never writes text and never calls the TMS.
+
+| Same agent, same chats | Without the model | With it |
+|---|---|---|
+| 32 sealed chats (only the total is ever looked at) | 24 | **29** |
+| 29 chats in Tamil, Tanglish, Hindi and Hinglish (used while fixing) | 21 | **29** |
+| 148 chats in five ways of writing (used while fixing) | 138 | **148** |
+
+Try it: the box on the home page, or `POST /api/read {"text":"..."}`. Weak spots are in the [model card](model-card.md).
+
 ## Compute
 
 | What | Before | Now | How |

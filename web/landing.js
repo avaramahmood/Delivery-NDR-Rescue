@@ -1,6 +1,6 @@
 // Landing page behaviour: scroll story, language demo, lost-reply demo, light flash, demo chat form.
 // The 3D truck is loaded after the page is readable; everything here works without it.
-import { api, REASONS, LANGS, el } from '/common.js';
+import { api, REASONS, LANGS, MEANING, el } from '/common.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -34,7 +34,7 @@ function onScroll() {
   // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
   route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
-  truck?.setVisible(pin ? pin.bottom > 0 : deskTop > 0);
+  truck?.setVisible(pin ? pin.bottom > 0 : deskTop > 120); // 120: a link to the model section stops just under the menu, and the truck must rest while people type there
   // the last two sections cover the 3D scenes, so they are found by where they are on screen
   const now = ['desk', 'inside'].find((id) => $('#' + id).getBoundingClientRect().top < h / 2) ?? scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
@@ -88,6 +88,23 @@ lose.addEventListener('click', async () => {
   for (const [i, k] of ['on', 'on bad', 'on', 'on good'].entries()) { steps[i].className = k; await wait(850); }
   lose.disabled = false; lose.textContent = 'Play it again';
 });
+
+// ------------------------------------------------------------------ try the model: one message in, its meaning out
+const say = $('#say'), read = $('#read'), tryBtn = $('#tryit .sayline button'); let asked = 0;
+async function readIt() {
+  const text = say.value.trim() || say.placeholder, id = ++asked; say.value = text;
+  tryBtn.disabled = true; read.setAttribute('aria-busy', 'true');
+  try {
+    const r = await api('/api/read', { method: 'POST', body: { text } }); if (id !== asked) return;
+    const [a, b] = r.ranked, name = (x) => MEANING[x.meaning] ?? x.meaning;
+    const next = a.sure >= 80 ? 'Sure enough to act on, but nothing is booked without a yes.' : a.sure >= 55 ? 'Not fully sure, so the rules get the final say.' : 'Not sure enough. The agent would ask again, or bring in a person.';
+    read.replaceChildren(el('p', { class: 'got' }, [el('b', { text: name(a) }), el('span', { text: `${a.sure}% sure` })]), el('p', { class: 'more', text: `${next}${b && b.sure > 0 ? ` Second guess: ${name(b).toLowerCase()}, ${b.sure}%.` : ''} Read in ${r.ms} ms.` }));
+  } catch (err) {
+    if (id === asked) read.replaceChildren(el('p', { class: 'idle', text: err.status === 429 ? 'That was a lot of messages. Try again in a minute.' : "The model didn't answer. Try again in a moment." }));
+  } finally { if (id === asked) { tryBtn.disabled = false; read.removeAttribute('aria-busy'); } }
+}
+$('#tryit').addEventListener('submit', (e) => { e.preventDefault(); readIt(); });
+$$('.tries button').forEach((b) => b.addEventListener('click', () => { say.value = b.textContent; readIt(); }));
 
 // ------------------------------------------------------------------ start a real demo chat
 const reason = $('#reason'), language = $('#language'), start = $('#demo-start'), error = $('#demo-error');
