@@ -15,7 +15,7 @@ import { slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
-import { doorWordWrong, landmarkAnswer, namesAPlace, parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
+import { doorWordWrong, landmarkAnswer, landmarkOnly, namesAPlace, parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
 import { resolveReattemptDate, validReattemptDates, istToday, addDays } from './dates.ts';
 import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, type TemplateKey, type Tone } from './templates.ts';
 import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
@@ -55,6 +55,8 @@ export type AgentDeps = {
 };
 
 type Pending = {
+  /** the visit in `next` was read back together with this change */
+  both?: boolean;
   kind?: 'reattempt' | 'address' | 'prepaid' | 'rto';
   dayOffset?: number;
   weekday?: number;
@@ -385,6 +387,12 @@ export class Agent {
     const asked = this.pending(t);
     if (asked.kind === 'address' && asked.line1 && asked.pincode && !asked.landmark && !p.optOut && (NONE.test(text.trim()) || NO_LANDMARK.test(text)))
       return { ...p, no: true, situation: undefined, wrongNumber: false, address: undefined };
+    // a landmark or a house line sent on its own while we collect an address, in whatever order they type it
+    if (!p.optOut && !p.address && (asked.kind === 'address' || (t.conv.reason_code === 'ADDRESS_ISSUE' && !asked.kind)) && !['resolved', 'closed'].includes(t.conv.state)) {
+      const landmark = asked.landmark ? undefined : landmarkOnly(text) ?? (asked.line1 && asked.pincode && !/\d/.test(text) && text.trim().split(/\s+/).length <= 5 && !isPlainReply(text) && !p.isQuestion && namesAPlace(text) ? landmarkAnswer(text) : undefined);
+      if (landmark) return { ...p, situation: undefined, yes: false, no: false, refuse: false, address: { landmark } };
+      if (!asked.line1 && !hasSchedule(p) && /\d/.test(text) && /,/.test(text) && /[\p{L}\p{M}]{3}/u.test(text) && !/[?₹%]/.test(text)) return { ...p, situation: undefined, address: { line1: text.trim().slice(0, 160) } };
+    }
     if (!this.reader || p.optOut || isPlainReply(text) || (p.address?.line1 && p.address.pincode)) return p;
     try {
       const started = performance.now();
@@ -515,7 +523,8 @@ export class Agent {
     if (c.state === 'resolving') return this.say(t, 'tms_delay');
     if (c.state === 'handed_off') t.patch.state = 'awaiting_reply';
 
-    if (p.abusive) return this.closePolitely(t);
+    // angry, but they named a day and time: they want the parcel, so book it
+    if (p.abusive && !(p.slot && (p.dayOffset !== undefined || p.weekday !== undefined))) return this.closePolitely(t);
     if (await this.continueAddress(t, p, text)) return;
     if (p.discountAsk) {
       await this.event(c, 'SAFETY_NO_PROMISE', null, 'agent', t.traceId);
@@ -523,7 +532,8 @@ export class Agent {
       // "come tomorrow evening, any discount?": decline the discount but don't lose the booking
       return hasSchedule(p) ? this.collectSchedule(t, p) : undefined;
     }
-    if (p.wrongNumber) return this.wrongNumber(t);
+    // "I told you, I never ordered it": after a refusal at the door this is the refusal again, not a wrong number
+    if (p.wrongNumber && !(p.refuse && (c.reason_code === 'CUSTOMER_REFUSED' || this.pending(t).kind === 'rto'))) return this.wrongNumber(t);
     // "call me" alone asks for a call; "call me ... tomorrow evening" is a reschedule and is handled below
     if (p.callMe && !hasSchedule(p) && !p.address && !p.wantsPrepaid && !p.refuse) return this.requestCall(t);
 
@@ -541,6 +551,8 @@ export class Agent {
       }
     }
 
+    // we asked "do you still want it?" and they said no
+    if (p.no && c.reason_code === 'CUSTOMER_REFUSED' && !pending.kind && isPlainReply(text)) return this.proposeRto(t);
     if (p.refuse && !hasSchedule(p)) return this.proposeRto(t);
     if (p.conditional && !hasSchedule(p) && !p.address) return this.propose(t, { ...p, unsure: true });
     if (p.wantsPrepaid && !p.address?.line1) return this.proposePrepaid(t, p);
@@ -927,6 +939,15 @@ export class Agent {
     t.patch.pending = { kind: 'prepaid', ...(next?.date ? { next: { date: next.date, slot: next.slot } } : {}) } satisfies Pending;
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_prepaid');
+    await this.sayBoth(t);
+  }
+
+  /** The day came with the address or the payment: read both back, so one yes is enough. */
+  private async sayBoth(t: Turn) {
+    const p = t.patch.pending as Pending;
+    if (!p.next?.date || !p.next.slot || p.pay || slotHasPassed({ date: p.next.date, slot: p.next.slot }, this.now()) || (await this.control.modeFor(t.conv)) !== 'live') return;
+    p.both = true;
+    this.say(t, 'also_visit', { date: dateLabel(t.lang, p.next.date), slot: slotLabel(t.lang, p.next.slot) });
   }
 
   private async checkPincode(t: Turn, pin: string): Promise<'ok' | 'invalid' | 'unserviceable' | 'unknown'> {
@@ -1008,6 +1029,8 @@ export class Agent {
     this.say(t, 'confirm_address', {
       address: addressLabel(t.lang, { line1: a.line1, landmark: a.landmark, city: t.conv.city, pincode: pin }),
     });
+    a.both = undefined;
+    await this.sayBoth(t);
   }
 
   private async collectSchedule(t: Turn, p: Parsed) {
@@ -1035,7 +1058,7 @@ export class Agent {
       if (s.dayOffset === undefined && s.weekday === undefined) {
         return this.say(t, s.slot ? 'ask_day' : 'ask_day_slot', s.slot ? { slot: slotLabel(t.lang, s.slot) } : {});
       }
-      const r = resolveReattemptDate(this.now(), { dayOffset: s.dayOffset, weekday: s.weekday });
+      const r = resolveReattemptDate(this.now(), { dayOffset: s.dayOffset, weekday: s.weekday, nextWeek: p.nextWeek });
       if (r.ok) s.date = r.date;
       else if (r.reason === 'SUNDAY' && r.suggestion) {
         s.date = r.suggestion;
@@ -1088,7 +1111,16 @@ export class Agent {
     const c = t.conv;
     await this.event(c, 'CUSTOMER_CONFIRMED', { kind: pending.kind }, 'customer', t.traceId);
     const mode = await this.control.modeFor(c);
-    if (mode !== 'approve' && !(mode === 'visits' && pending.kind !== 'reattempt')) return this.write(t, pending, 'agent');
+    if (mode !== 'approve' && !(mode === 'visits' && pending.kind !== 'reattempt')) {
+      await this.write(t, pending, 'agent');
+      const next = t.patch.pending as Pending | null | undefined;
+      // the visit was read back beside this change and the same yes covers it (if the TMS was slow, we ask again later)
+      if (pending.both && t.patch.state === 'awaiting_confirm' && next?.kind === 'reattempt' && next.date === pending.next?.date && next.slot === pending.next?.slot) {
+        t.out.pop();
+        await this.write(t, next, 'agent');
+      }
+      return;
+    }
     Object.assign(t.patch, {
       state: 'handed_off', needs_ops: 1, ops_reason: 'needs_approval',
       pending: { ...pending, approval: { hadReason: c.needs_ops ? c.ops_reason : null } } satisfies Pending,

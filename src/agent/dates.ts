@@ -4,7 +4,7 @@
 const IST_OFFSET_MS = 330 * 60 * 1000;
 export const MAX_DAYS_AHEAD = 3;
 
-export type DateRequest = { dayOffset?: number; weekday?: number };
+export type DateRequest = { dayOffset?: number; weekday?: number; nextWeek?: boolean };
 export type DateResolution =
   | { ok: true; date: string }
   | { ok: false; reason: 'SUNDAY'; suggestion: string | null }
@@ -44,7 +44,8 @@ export function resolveReattemptDate(now: Date, req: DateRequest, maxAhead = MAX
     date = addDays(today, req.dayOffset);
   } else if (req.weekday !== undefined) {
     // next occurrence of that weekday, today included
-    const delta = (req.weekday - dayOfWeek(today) + 7) % 7;
+    let delta = (req.weekday - dayOfWeek(today) + 7) % 7;
+    if (delta === 0 && req.nextWeek) delta = 7; // "next friday" said on a friday
     date = addDays(today, delta);
   } else {
     return { ok: false, reason: 'MISSING' };

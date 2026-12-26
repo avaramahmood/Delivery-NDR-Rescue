@@ -24,6 +24,8 @@ Version 5 is slightly weaker in English and one sealed chat worse. We still chos
 
 **What we got wrong once.** We nearly dropped this version: it looked too big for the server, and on the average score it was only slightly better. Splitting the score by language showed that it was much better at Tamil typed in English letters. Storing only the weights in 4 bits, instead of the usual 8-bit method, kept the accuracy and made it smaller than the version before.
 
+**Whole agent on chats written by other people.** 410 chats, scored before anyone here read them: 91.5% ended correctly. The model's own 95% is for single messages.
+
 **Known weak spots.** Tamil script is still the weakest (75% on held-back phrases), mostly short messages. Later and earlier days can be mixed up. The read-back shows the exact date, so the customer can catch these. The tests were written by the same AI that wrote the training data, and no native speaker has reviewed them.
 
 ---

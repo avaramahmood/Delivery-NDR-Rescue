@@ -467,12 +467,11 @@ test('a day given before the new address is saved: address first, then the visit
   const h = await setup();
   const { ndr, convId } = await h.start({ reason_code: 'ADDRESS_ISSUE' });
   await h.say(convId, 'Flat 402, Green Park Society, 400069');
-  await h.say(convId, 'wednesday morning');
+  assert.match((await h.say(convId, 'wednesday morning')).join('\n'), /Green Park[\s\S]*30 Dec, morning/, 'both are read back before the yes');
   assert.equal(h.tms.writeCalls.length, 0);
   await h.say(convId, 'yes');
   assert.equal(h.tms.events(ndr.awb, 'ADDRESS_UPDATED'), 1);
-  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 0, 'the visit is read back and waits for its own yes');
-  await h.say(convId, 'yes');
+  await h.say(convId, 'yes'); // an extra yes changes nothing
   assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
 });
 
@@ -584,4 +583,38 @@ test('going back to cash after switching to online goes to a person and changes 
 test('short yeses in SMS spelling count only as the whole message', () => {
   for (const t of ['hn', 'hn ji', 'hanjii', 'ya', 'amam', 'amanga', 'do it']) assert.equal(parseMessage(t).yes, true, t);
   for (const t of ['ya kal nahi', 'do it later maybe', 'hmm', 'nahi']) assert.ok(!parseMessage(t).yes || parseMessage(t).no, t);
+});
+
+test('a landmark sent before the pincode is kept, and a bus stop never unsubscribes anyone', async () => {
+  for (const [house, landmark, pin] of [['C-204 Palm Grove, Baner Road', 'next to the bus stop', '400021'], ['42, गली नंबर 3, राजा पार्क', 'राम मंदिर के सामने', 'पिन 400021']] as const) {
+    const { tms, start, say } = await setup();
+    const { ndr, convId } = await start({ reason_code: 'ADDRESS_ISSUE' });
+    for (const m of [house, landmark, pin]) await say(convId, m);
+    assert.equal(tms.writeCalls.length, 0);
+    await say(convId, 'yes');
+    const a = tms.shipments.get(ndr.awb)!.address as Record<string, unknown>;
+    assert.deepEqual([a.line1, a.landmark, a.pincode], [house, landmark, '400021']);
+  }
+});
+
+test('address and day in one message: both are read back and one yes saves both, once each', async () => {
+  const { tms, start, say } = await setup();
+  const { ndr, convId } = await start({ reason_code: 'ADDRESS_ISSUE' });
+  const back = await say(convId, 'Flat 7, Lake Road, Vashi, near City Bank, 400021. come tomorrow evening');
+  assert.match(back.join('\n'), /Flat 7[\s\S]*29 Dec, evening/);
+  assert.equal(tms.writeCalls.length, 0);
+  await say(convId, 'yes');
+  await say(convId, 'yes');
+  const s = tms.shipments.get(ndr.awb)!;
+  assert.equal(s.address.pincode, '400021');
+  assert.deepEqual(s.next_attempt, { date: '2026-12-29', slot: 'evening' });
+  assert.equal(tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+});
+
+test('a "no" to a combined read-back saves neither', async () => {
+  const { tms, start, say } = await setup();
+  const { convId } = await start({ reason_code: 'ADDRESS_ISSUE' });
+  await say(convId, 'Flat 7, Lake Road, Vashi, near City Bank, 400021. come tomorrow evening');
+  await say(convId, 'no');
+  assert.equal(tms.writeCalls.length, 0);
 });

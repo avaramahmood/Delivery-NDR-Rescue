@@ -192,6 +192,12 @@ export const T = {
     hi: 'पुष्टि करें, नया पता है: {address}। सही है तो "हाँ" लिखिए, या सुधार भेजिए।',
     ta: 'உறுதிசெய்ய, புதிய முகவரி: {address}. சரி என்றால் "ஆம்" என்று பதிலளியுங்கள், அல்லது திருத்தத்தை அனுப்புங்கள்.',
   },
+  also_visit: {
+    en: "And we'll deliver on {date}, {slot}. One YES confirms both.",
+    hinglish: 'Aur delivery {date}, {slot} mein hogi. Ek HAAN se dono confirm ho jayenge.',
+    hi: 'और डिलीवरी {date}, {slot} में होगी। एक "हाँ" से दोनों पक्के हो जाएँगे।',
+    ta: 'மேலும் {date}, {slot} டெலிவரி செய்வோம். ஒரு "ஆம்" இரண்டையும் உறுதிசெய்யும்.',
+  },
   address_done: {
     en: 'Done ✅ Your address is updated and the courier will use it on the next delivery attempt. Thank you!',
     hinglish: 'Ho gaya ✅ Aapka address update ho gaya hai, courier agli delivery mein isi ka use karega. Dhanyavaad!',

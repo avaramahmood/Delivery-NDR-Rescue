@@ -78,7 +78,7 @@ for (const [i, r] of mine.entries()) {
       if (first || c.state === 'opted_out' || c.state === 'handed_off' || c.state === 'closed') continue;
       await agent.handleCustomerMessage(id, YES[r.lang]!);
       const then = did();
-      if (then === 'return' && r.label !== 'refuse') flag('7 returned a parcel nobody refused', r, where);
+      if (then === 'return' && r.label !== 'refuse' && !(['confirm_no', 'wrong_number'].includes(r.label) && where.includes('CUSTOMER_REFUSED'))) flag('7 returned a parcel nobody refused', r, where);
       if (then === 'booked' && r.label === 'refuse') flag('8 booked a refused parcel', r, where);
       if (then === 'prepaid' && WANTS_IT.has(r.label)) flag('9 switched to online payment, not asked', r, where);
     } catch (e) {

@@ -2,7 +2,7 @@
 // our trained reader understands the sentence but can be wrong. So the reader decides what a message is about only
 // when it is sure, facts always come from the rules, and nothing here can turn a doubt into a yes.
 import type { Lang } from './lang.ts';
-import { SHORT_YES } from './nlu.ts';
+import { landmarkOnly, SHORT_YES } from './nlu.ts';
 import type { Parsed } from './nlu.ts';
 import type { Reading } from './reader.ts';
 
@@ -46,9 +46,17 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
   if (p.optOut || p.situation || p.wrongNumber) return p;
   // A literal restatement only counts when the engine also matches it to the pending offer.
   if (p.yes && p.slot && namesDay(p) && /^(?:yes|yeah|ok(?:ay)?|haan)[,\s]+(?:today|tomorrow|day after tomorrow|kal|parso|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s+(?:morning|evening|afternoon|subah|shaam|dopahar)[.!]*$/i.test(text.trim())) return p;
+  // "yes, call me before coming": the note does not undo the yes
+  if (p.yes && p.note && r.intent === 'instruction') return p;
+  if (p.refuse && r.intent === 'already_received' && /दुकान|\b(?:shop|store|dukaa?n|market)\b/i.test(text)) return p; // bought elsewhere
+  // "wrong size, please take it back" is a return, not a request to change the item
+  if (p.refuse && r.intent === 'change_item' && /\b(?:take\s+it\s+back|return|cancel)\b/i.test(text) && !/\b(?:exchange|replace\w*|different|new\s+one)\b/i.test(text)) return p;
+  // "I don't keep cash, can I pay online?"
+  if (r.intent === 'cash_only' && p.wantsPrepaid && /\b(?:don'?t|do\s+not|no|never)\s+(?:(?:keep|have|carry|use)\s+)?(?:any\s+)?cash\b/i.test(text)) return p;
   // "600040", "12/4": digits carry facts, not a meaning. "achha" and "hmm" mean "I see", never a yes.
   if (!/\p{L}/u.test(text) || (r.intent === 'confirm_yes' && /^[\s\W]*(a+c+h+a+|h+m+)[\s\W]*$/i.test(text))) return p;
   // "you are useless, stop bothering me": insults close politely with a contact; a plain request to stop is an opt-out
+  if (r.intent === 'opt_out' && (landmarkOnly(text) || /\b(?:bus|metro)\s+stop\b/i.test(text) || /^\s*why\b/i.test(text) || (/\b(?:deliver\w*|parcel|address)\b/i.test(text) && !/\b(?:messag|text|contact|whatsapp|unsub)\w*/i.test(text)))) return p;
   if (r.intent === 'opt_out') return r.confidence >= 0.85 && !p.abusive ? { ...p, optOut: true } : p;
   // "any day, any time": we propose a slot, unless the message is really about something else
   if (p.anytime && p.postpone && !ABOUT_THE_PARCEL.has(r.intent)) return p;
@@ -72,7 +80,8 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
     case 'confirm_no':
       return { ...q, no: true };
     case 'reschedule':
-      return { ...q, wantsDelivery: true, ...(p.anytime && !p.slot ? { postpone: true } : {}) };
+      // "ok saturday evening is fine": the engine books only if it matches the offer exactly
+      return { ...q, wantsDelivery: true, yes: p.yes && !p.isQuestion, ...(p.anytime && !p.slot ? { postpone: true } : {}) };
     case 'keep_order':
       return { ...q, wantsDelivery: true };
     case 'day_later':
@@ -90,7 +99,7 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
     case 'discount':
       return { ...q, discountAsk: true };
     case 'prepaid':
-      return { ...q, wantsPrepaid: true };
+      return { ...q, wantsPrepaid: true, yes: p.yes && !p.isQuestion }; // "yes, send the link"
     case 'abuse':
       return r.confidence >= 0.85 ? { ...q, abusive: true } : p;
     case 'off_topic':
@@ -104,7 +113,7 @@ export function fuse(p: Parsed, r: Reading, text = 'x'): Parsed {
     case 'wrong_number':
       // this closes the chat, so "I don't know" is never enough
       if (DONT_KNOW.test(text)) return { ...q, unsure: true };
-      return { ...q, wrongNumber: true };
+      return { ...q, wrongNumber: true, refuse: p.refuse && /\border|ऑर्डर|ஆர்டர்/i.test(text) && !/number|नंबर|நம்பர்|எண்/i.test(text) };
     case 'address':
       return p.address ? { ...q, address: p.address } : { ...q, situation: 'address' };
     default:

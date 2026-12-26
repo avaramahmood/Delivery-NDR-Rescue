@@ -19,6 +19,8 @@ The easy way was to send every message to a large AI service and let it write th
 | 29 chats in Tamil, Tanglish, Hindi and Hinglish (used while fixing) | 21 | **29** |
 | 148 chats in five ways of writing (used while fixing) | 138 | **148** |
 
+**The hardest test: chats we did not write.** We played public test chats that other people wrote for other agents, with our outside AI switched off. The first look was humbling: our own tests were near perfect, these were not. We fixed the causes, then scored 410 chats nobody here had read: **87.1% before, 91.5% after**. Wrong changes fell from 13 to 10; we then read those ten and fixed most of them, so that later score no longer counts as unseen. The chats are test chats, not real customers.
+
 Try it: the box on the home page, or `POST /api/read {"text":"..."}`. Weak spots are in the [model card](model-card.md).
 
 ## Compute
@@ -77,6 +79,10 @@ Most were found by trying it ourselves. No real customer has used it.
 | An unclear reply, then "yes", could book the old offer | The offer stayed open | An unclear reply closes it |
 | Hindi and Tamil words matched inside longer words | JavaScript's `\W` treats those letters as punctuation | Unicode-aware word edges everywhere |
 | The weekly check exported one message with two opposite labels | Reading and correction were both saved | One row per message, the latest judgement wins |
+| "Next to the bus stop" unsubscribed the customer | The word stop | A place is read as a landmark, never as STOP |
+| "Okay, but Monday instead of tomorrow" booked tomorrow | It saw "okay" and the old day | A yes that names another day is not a yes |
+| "The pin is 500081 not 500085" was saved as the address | Any message with digits looked like an address | A correction changes the pincode and nothing else |
+| A landmark sent before the pincode was lost | We expected one order of answers | Address parts are accepted in any order |
 | The desk showed 120 people waiting | 93 were sample parcels with nobody behind them; others were test chats that had gone quiet | The console opens on live chats and counts only customers who wrote. Those who went quiet are a separate call list |
 | One parcel opened two chats | The webhook and the test hook both opened it | One parcel, one chat; the older one closes |
 | A booking was saved but its reply was lost | The TMS does this at times | Same key per intent, a ledger, and a read-back before any retry. 300 of 300 with every reply lost |
