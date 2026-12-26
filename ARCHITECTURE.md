@@ -129,6 +129,19 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Opt-out scope | Per shipment (configurable to per phone) | Per phone | The sandbox gives every NDR the same phone number; per phone would silence unrelated tests. Production should use `phone` |
 | Contact window | NDRs < 6 h old get messaged | Message every open NDR | The brief targets contact within 30 minutes; stale NDRs go to the desk |
 
+### Designs we replaced
+
+The table above is where we ended up. These parts were built differently first. Reasons and commits are in the [decision log](DECISIONS.md).
+
+| Part | Was | Now | What forced the change |
+|---|---|---|---|
+| Understanding | Rules, then an outside model for about 1% | Rules for facts, our own model for meaning, the outside model as a rare fallback | Daily limits, privacy, everyday spelling |
+| TMS limit | One queue | Two lanes, customers first | Feed reads could delay a booking |
+| Address, then visit | Two separate confirmations | One read-back, one yes, address saved first | In test chats, people stopped after the first yes |
+| Address parts | Expected in one order | Any order, one line at a time | Lines and landmarks were lost |
+| Unclear reply | The offer stayed open | The offer closes | A later "yes" could book it |
+| Days that don't suit | List the days again | Ask who else can receive it, then the desk | A customer on vacation went round in circles |
+
 ## Silent failure modes (one per component)
 
 The failure that would *not* raise an error, how we would notice, and what guards it.

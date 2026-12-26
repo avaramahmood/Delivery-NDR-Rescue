@@ -7,7 +7,7 @@ What a message means is decided by **our own trained model, running inside our s
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
 - **Backend** (same API, also serves the UI): https://dellivery-ndr-api-erl1.onrender.com/healthz
-- Docs: [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [engineering story](docs/engineering.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
+- Docs: **[decision log](DECISIONS.md)** · [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [engineering story](docs/engineering.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
 
 ## See it in five minutes
 
@@ -16,6 +16,19 @@ What a message means is decided by **our own trained model, running inside our s
 3. **[Open the console](https://dellivery-ndr-three.vercel.app/ops)** with a login below, find your chat, and open "What happened" for the whole case in plain words.
 4. Open "Bot controls" to see how a brand is paused or put on approval.
 5. Read [how we built it](https://dellivery-ndr-three.vercel.app/engineering) and the [pilot plan](https://dellivery-ndr-three.vercel.app/pilot).
+
+## What we tried, and what we changed
+
+Many of our first answers were wrong. These are the changes that shaped the product; the **[decision log](DECISIONS.md)** has all of them, with commits.
+
+| We started with | What we found | What we changed |
+|---|---|---|
+| An outside AI service for the hard messages, and a written reason not to train our own | Daily limits, customer details in outside logs, and everyday typing that got past the rules | Our own model inside the server, shrunk from 299 MB to 108 MB |
+| "Training is finished" after round four | It got 0 of 23 payment and courier messages right | Round five got all 23, and is slightly weaker in English |
+| Our own tests, which were near perfect | Chats written by other people were not. "Next to the bus stop" unsubscribed a customer | We fixed the causes: 87.1% to 91.5% on 410 chats nobody here had read |
+| One queue for the TMS | Background reading could hold up a customer who had just said yes | Customers go first. For 25 bookings at once in a local test, the typical wait went from 59 seconds to half a second when chats open from the feed |
+| A desk screen showing 120 people waiting | 93 were sample parcels with nobody behind them | Only customers who wrote are counted |
+| Repeating the three days we can book | A customer on vacation can't use any of them | It asks who else can receive the parcel, then the desk decides |
 
 ## Test logins (ops console)
 
@@ -186,6 +199,7 @@ scripts/              eval harness, harder chats, model download, secret scanner
 kaggle/               training and shrinking scripts, examples and tests for our reader
 model/                older small backup model and its data
 test/                 node:test suites + in-memory fake TMS
+DECISIONS.md          what we tried, what failed and what we changed
 docs/                 discovery note, engineering story, pilot plan, handoff plan, model card, eval results
 pack/                 pilot pack from Dellivery (brief, transcript, NDRs, sample conversations)
 ```
@@ -207,7 +221,7 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 | Desk and pilot | Built the bot controls, plain-words case account, weekly check, dispute rates and erasing of personal details, and drafted the pilot plan |
 | Tests and eval | Wrote the unit and integration tests, the in-memory fake TMS, the eval harness, chaos mode and the adversarial suite |
 | UI | Built the console, chat, home, pilot and engineering pages using the `frontend-design` and `design-motion-principles` skills, and checked the flows in a headless browser (Playwright) |
-| Docs | Drafted this README and every document in `docs/` from the code and the measurements, and the author's notes below from the author's instructions |
+| Docs | Drafted this README, the decision log and every document in `docs/` from the code and the measurements, and the author's notes below from the author's instructions |
 
 **Follow-up by Codex**. Reproduced the reported messages with the local reader, revised confirmation, opt-out, payment and desk handling, added a simulated TMS, door words, courier proof drafts and a concurrent chat check. The author supplied the failure examples and feature priorities.
 
