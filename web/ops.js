@@ -36,6 +36,7 @@ const OPS_REASON = {
   low_confidence: 'The bot was unsure about three messages in a row. Check that it understood.',
   keeps_changing: 'The customer has changed the choice several times. Check what they really want.',
   not_ready_for_visit: 'The customer is not ready for the booked visit. Tell the hub before the courier leaves, then agree a new day.',
+  away_too_long: 'The customer is away for every day the bot can book, and nobody else can receive it. Decide with the hub: hold it, or agree another plan.',
   no_reply: 'No reply after the reminder.',
   stalled: 'The customer stopped replying mid-conversation.',
   abusive: 'The customer was abusive; the bot closed politely. Review before any follow-up.',

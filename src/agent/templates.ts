@@ -78,6 +78,12 @@ export const T = {
     hi: 'पुष्टि करें: डिलीवरी {date}, {slot} में होगी। सही है तो "हाँ" लिखिए, या कोई और दिन/समय बताइए।',
     ta: 'உறுதிசெய்ய: {date}, {slot} டெலிவரி செய்வோம். சரி என்றால் "ஆம்" என்று பதிலளியுங்கள், அல்லது வேறு நாள்/நேரம் சொல்லுங்கள்.',
   },
+  door_word_other: {
+    en: 'The door word is “{word}”. Share it only with the person receiving the parcel. The courier should say it first. If it is missing or wrong, they should not pay, and please tell us here.',
+    hinglish: 'Door word “{word}” hai. Yeh sirf unhe batayein jo parcel lenge. Courier ko pehle bolna chahiye. Na bole ya galat bole toh paise na dein aur yahan batayein.',
+    hi: 'डोर वर्ड “{word}” है। यह केवल उन्हें बताइए जो पार्सल लेंगे। कूरियर को पहले बोलना चाहिए। न बोले या गलत बोले तो पैसे न दें और यहाँ बताइए।',
+    ta: 'சரிபார்ப்புச் சொல் “{word}”. பார்சலை வாங்குபவரிடம் மட்டும் இதைச் சொல்லுங்கள். கூரியர் முதலில் சொல்ல வேண்டும். சொல்லாவிட்டால் அல்லது தவறாகச் சொன்னால் பணம் கொடுக்காமல் இங்கே தெரிவிக்கவும்.',
+  },
   door_word: {
     en: 'Your door word is “{word}”. Ask the courier to say it first. Keep it to yourself. If it is missing or wrong, do not pay and tell us here.',
     hinglish: 'Aapka door word “{word}” hai. Pehle courier se bulwaayein. Khud na batayein. Agar woh na bolein ya galat bolein toh paise na dein aur yahan batayein.',
@@ -89,6 +95,30 @@ export const T = {
     hinglish: 'Din bhi chunna ho toh bas likh dein, jaise "kal shaam".',
     hi: 'दिन भी चुनना हो तो बस लिख दीजिए, जैसे "कल शाम"।',
     ta: 'நாளையும் தேர்வு செய்ய விரும்பினால் எழுதுங்கள், உதாரணம்: "நாளை மாலை".',
+  },
+  away_ask: {
+    en: 'No problem. We can only re-deliver up to {last}. Could someone else receive it for you, like family, a neighbour or the security guard? If yes, tell me who. If not, just say no and I will ask our team.',
+    hinglish: 'Koi baat nahi. Hum sirf {last} tak dobara deliver kar sakte hain. Kya koi aur aapke liye le sakta hai, jaise ghar wale, padosi ya security guard? Haan toh batayein kaun. Nahi toh "nahi" likhein, main team se poochhta hoon.',
+    hi: 'कोई बात नहीं। हम केवल {last} तक दोबारा डिलीवर कर सकते हैं। क्या कोई और आपके लिए ले सकता है, जैसे घर वाले, पड़ोसी या सिक्योरिटी गार्ड? हाँ तो बताइए कौन। नहीं तो "नहीं" लिखिए, मैं टीम से पूछूँगा।',
+    ta: 'பரவாயில்லை. {last} வரை மட்டுமே மீண்டும் டெலிவரி செய்ய முடியும். வீட்டில் உள்ளவர், பக்கத்து வீட்டுக்காரர் அல்லது காவலர் போல வேறு யாராவது உங்களுக்காக வாங்க முடியுமா? ஆம் என்றால் யார் என்று சொல்லுங்கள். இல்லையென்றால் "இல்லை" என்று எழுதுங்கள், எங்கள் குழுவிடம் கேட்கிறேன்.',
+  },
+  away_desk: {
+    en: "I can't book a later day myself, so I've asked our delivery team to see what is possible. They'll reply here. If someone else can receive it by {last}, just tell me the day and time.",
+    hinglish: 'Main khud iske baad ka din book nahi kar sakta, isliye maine delivery team ko dekhne ko kaha hai ki kya ho sakta hai. Woh yahin reply karenge. Agar {last} tak koi aur le sake, toh bas din aur time likh dein.',
+    hi: 'मैं खुद इसके बाद का दिन बुक नहीं कर सकता, इसलिए मैंने डिलीवरी टीम से देखने को कहा है कि क्या हो सकता है। वे यहीं जवाब देंगे। अगर {last} तक कोई और ले सके, तो बस दिन और समय लिख दीजिए।',
+    ta: 'அதற்குப் பிறகான நாளை என்னால் பதிவு செய்ய முடியாது. என்ன செய்யலாம் என்று பார்க்க எங்கள் டெலிவரி குழுவிடம் கேட்டிருக்கிறேன். அவர்கள் இங்கேயே பதிலளிப்பார்கள். {last}க்குள் வேறு யாராவது வாங்க முடிந்தால், நாளையும் நேரத்தையும் சொல்லுங்கள்.',
+  },
+  other_ok: {
+    en: "Sure, I'll add a note for the courier to hand it to them.",
+    hinglish: 'Theek hai, main courier ke liye note likh dunga ki parcel unhe de dein.',
+    hi: 'ठीक है, मैं कूरियर के लिए नोट लिख दूँगा कि पार्सल उन्हें दे दें।',
+    ta: 'சரி, பார்சலை அவர்களிடம் கொடுக்குமாறு கூரியருக்கு குறிப்பு எழுதுகிறேன்.',
+  },
+  other_cash: {
+    en: 'Please leave ₹{amount} in cash with them, or tell me if you would rather pay online.',
+    hinglish: 'Kripya unke paas ₹{amount} cash rakh dein, ya online pay karna ho toh batayein.',
+    hi: 'कृपया उनके पास ₹{amount} नकद रख दीजिए, या ऑनलाइन भुगतान करना हो तो बताइए।',
+    ta: 'அவர்களிடம் ₹{amount} பணம் கொடுத்து வையுங்கள், அல்லது ஆன்லைனில் செலுத்த விரும்பினால் சொல்லுங்கள்.',
   },
   part_payment: {
     en: 'The full amount has to be paid one way: ₹{amount} in cash at the door, or ₹{amount} online. I can\'t split it.',

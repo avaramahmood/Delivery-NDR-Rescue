@@ -11,7 +11,7 @@ The easy way was to send every message to a large AI service and let it write th
 3. **Repeat:** five rounds, each aimed at what the last one got wrong.
 4. **Shrink:** 299 MB to 108 MB.
 
-**One system for every message:** the model finds the meaning, rules read the facts (day, address, pincode, STOP), and the engine picks one of 91 replies written in four languages. Nothing is booked without a yes. The model never writes text and never calls the TMS.
+**One system for every message:** the model finds the meaning, rules read the facts (day, address, pincode, STOP), and the engine picks one of 96 replies written in four languages. Nothing is booked without a yes. The model never writes text and never calls the TMS.
 
 | Same agent, same chats | Without the model | With it |
 |---|---|---|

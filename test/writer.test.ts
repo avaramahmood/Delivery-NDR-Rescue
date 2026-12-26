@@ -10,7 +10,7 @@ async function setup() {
   const store = await Store.open(':memory:');
   const tms = new FakeTms({ now: () => NOW });
   const ndr = tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
-  const writer = new WriteExecutor(store);
+  const writer = new WriteExecutor(store, () => NOW);
   const ctx = { conversationId: 'c1', awb: ndr.awb, ndrId: ndr.ndr_id };
   return { store, tms, ndr, writer, ctx };
 }

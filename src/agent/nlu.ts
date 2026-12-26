@@ -261,6 +261,8 @@ const DAY_NEGATIONS: RegExp[] = [
   /\b(aaj|kal|parso)\s+(?:to\s+|toh\s+)?(?:main\s+|mai\s+|mein\s+|hum\s+)?(?:bahar|busy|travel\w*)\b/i,
   /(आज|कल|परसों)\s+(?:मैं\s+|हम\s+)?(?:बाहर|व्यस्त)/,
 ];
+/** "nahi kal shaam" is "no, tomorrow evening"; "kal nahi" rules tomorrow out. Hindi puts the not after the day. */
+const NO_THEN_DAY = /^\s*(?:nahi|नहीं)[\s,]+(?=(?:aaj|kal|parso|आज|कल|परसों)\s+(?:ko\s+)?(?:subah|dopahar|shaam|sham|morning|afternoon|evening|सुबह|दोपहर|शाम)(?:\s+(?:ko|mein|me|को|में))?[\s.!।]*$)/i;
 const DAY_WORD_OFFSET: [RegExp, number][] = [
   [/^(day after tomorrow|parso|परसों)$/i, 2],
   [/^(tomorrow|kal|कल|நாளை|நாளைக்கு|naalaiku|nalaiku)$/i, 1],
@@ -333,6 +335,42 @@ const PART_PAYMENT = /\b(?:half|aadha|adha|aadhe|paathi|pathi|part(?:ial)?)\b[^.
 const OPEN_FIRST = /\b(?:open|check|see|try|inspect)\b[^.?!]*\b(?:before|first|then)\b[^.?!]*(?:\bpay\w*|\btak\w*|\?|$)|\bopen\s*box\b|\b(?:khol|kholke|dekh|dekhke)\w*\b[^.?!]*\b(?:pehle|phir|fir|sakt\w*|baad)\b|(?:खोल|देख)\S*[^।?!]*(?:पहले|सकत|फिर|बाद)|(?:திறந்து|தொறந்து|பிரிச்சு|பிரித்து)\s*(?:பா|பார்)|\b(?:thorandhu|pirichu)\s+pa\w*/i;
 const NEEDS_CHANGE = /\b(?:change|chhutt?a|khull?a|chutta|chillarai|chillara)\b[^.!]*\b(?:for|have|get|bring|hai|hoga|milega|laana|lana|rakhna|iruk\w*|venum|\d{3,4})\b|\b(?:500|2000|200)\b[^.!]*\b(?:change|chhutt?a|khull?a|chutta|chillarai)\b|(?:छुट्ट|खुल्ल)[ाे]|சில்லறை\s*(?:இருக்|வேணும்|கிடை|எடு|கொண்டு)/i;
 
+// Away for longer than the three days we can book: asking for a day again is no help
+const MANY = '(?:[3-9]|[1-9]\\d|three|four|five|six|seven|ten|few|some|couple\\s+of|teen|char|paanch|panch|kuch|hafte?|week)';
+const AWAY = [
+  new RegExp(`\\b(?:not|won'?t|isn'?t|can'?t|nobody|no\\s?one|away|gone|travell?ing)\\b[^.?!]*\\b(?:for|upto|up\\s+to|till|until|next)\\s+(?:the\\s+|another\\s+|at\\s+least\\s+|about\\s+|up\\s?to\\s+|next\\s+|a\\s+)*${MANY}\\b`, 'i'),
+  /(?<!not )\b(?:on|for|in)\s+(?:a\s+|my\s+|the\s+)?(?:family\s+)?(?:vacation|holidays?|trip|honeymoon)\b|\b(?:out\s+of|outside)\s+(?:the\s+)?(?:town|station|city|country|india)\b/i,
+  /\b(?:shahar|sheher|shehar|city|gaon|ghar)\s+(?:se|ke)\s+bahar\b|\b(?:chh?utt?iy?on?|chh?utti|vacation|holiday)\s+(?:pe|par|pr|mein|me)\b|\bgaon\s+(?:gay[aei]|aay[aei]|mein|me)\b|\b(?:oorla|oorle|veliyoor\w*|veliyur\w*)\b/i,
+  new RegExp(`\\b${MANY}\\s+(?:din|dino|hafte|hafta|mahine|naal)\\s+(?:tak|ke\\s+liye|ke\\s+baad)\\b[^.?!]*\\b(?:nahi|bahar)\\b`, 'i'),
+  /शहर\s+(?:से|के)\s+बाहर|छुट्टि?(?:यों|ी)\s+(?:पर|में|पे)|गा[ँं]?व\s+(?:गय|आय|में)|वेकेशन|(?:[3-9३-९]|तीन|चार|पा[ँं]च|कुछ)\s*(?:दिन|दिनों|हफ़?्ते)\s+(?:तक|के\s+लिए)[^।?!]*(?:नहीं|बाहर)/,
+  /ஊர்ல\s*இல்ல|ஊரில்\s*இல்லை|வெளியூர்|சுற்றுலா|விடுமுறையில்/,
+];
+const PERSON_EN = '(?:neighbou?rs?|security(?:\\s+guard)?|guard|watch\\s?m[ae]n|receptionist|reception|mother|mom|mum|father|dad|wife|husband|brother|sister|son|daughter|room\\s?mate|flat\\s?mate|friend|parents|landlord|maid|family|someone\\s+else)';
+const PERSON_HG = '(?:pad+osi|padosan|neighbou?r|guard|watchman|mummy|mumm?y|mamm?i|papa|maa|bhai|behen|biwi|wife|husband|pati|dost|beta|beti|kisi\\s+aur|gharwal\\w*)';
+const PERSON_HI = '(?:पड़ोस(?:ी|न)?|पड़ोसी|गार्ड|वॉचमैन|मम्मी|माँ|मां|पापा|भाई|बहन|पत्नी|पति|दोस्त|बेटे?|बेटी|किसी और)';
+const PERSON_TA = '(?:பக்கத்து\\s*வீட்\\S*|அம்மா\\S*|அப்பா\\S*|வாட்ச்மேன்\\S*|செக்யூரிட்டி\\S*|மனைவி\\S*|கணவ\\S*|தம்பி\\S*|அண்ண\\S*|வேற\\s*யார்\\S*)';
+const SOMEONE_ELSE = [
+  new RegExp(`\\b(?:give|hand|leave|deliver|drop|hand\\s?over)\\b[^.?!]*\\b(?:to|with|at)\\s+(?:my\\s+|the\\s+|our\\s+|a\\s+)?(?:next\\s+door\\s+)?${PERSON_EN}\\b(?!'s\\s+(?:address|place|house|home))`, 'i'),
+  new RegExp(`\\b${PERSON_EN}\\s+(?:can|will|would|could|is\\s+going\\s+to|may)\\s+(?:please\\s+)?(?:take|receive|collect|accept|get|pick|be\\s+(?:there|home|at\\s+home))\\b`, 'i'),
+  new RegExp(`\\b${PERSON_HG}\\s+ko\\s+(?:hi\\s+)?(?:de|dede|dena)\\b|\\b${PERSON_HG}\\s+(?:le|rakh|receive\\s+kar)\\s+l(?:ega|egi|enge|engi)\\b|\\bpakkathu\\s+veet\\w*`, 'i'),
+  new RegExp(`${PERSON_HI}\\s+को\\s+(?:ही\\s+)?(?:दे|दो)|${PERSON_HI}\\s+(?:ले|रख)\\s+ले(?:गा|गी|ंगे|ंगी)`),
+  new RegExp(`${PERSON_TA}\\s*(?:கிட்ட|கிட்டே|இடம்)?\\s*(?:குடு(?!த்த)|கொடு(?!த்த)|வாங்குவ|வாங்கிக்க|வாங்கிப்ப)`),
+];
+// "don't give it to the guard", "did you give it to my neighbour?", "padosi ko de diya": not a request to hand it over
+const NOT_A_HANDOVER = /\b(?:don'?t|do\s+not|never|not\s+to|did\s+(?:you|he|she|they)|did|already|why)\s+(?:\w+\s+){0,2}?(?:give|gave|given|hand|leave|left|deliver|drop)\b|\bde\s+(?:di(?:ya|ye|yaa)|chuke?)\b|दे\s+(?:दिया|दी|चुके)|(?:குடுக்க|கொடுக்க)\s*(?:வேண்டா|வேணா|கூடாது)/i;
+// "you didn't ask me the time": a missed question, not a complaint about the courier
+const ASK_ME_WHEN = [
+  /\b(?:didn'?t|did\s+not|haven'?t|not|never|forgot\s+to)\s+(?:even\s+)?ask(?:ed)?\b[^.?!]*\b(?:time|timing|day|date|when|slot)\b|^\W*(?:and\s+|but\s+)?what\s+about\s+(?:the\s+|my\s+)?(?:time|timing|day|date|slot|delivery\s+(?:time|day|date))\W*$/i,
+  /\b(?:time|timing|din|day|date|slot)\s+(?:to|toh|tho)?\s*(?:pu+ch+a|poo?ch+a|pu+cha)\s+(?:hi\s+)?nahi\b/i,
+  /(?:समय|टाइम|दिन)\s+(?:तो\s+)?पूछा\s+(?:ही\s+)?नहीं|(?:நேரம்|டைம்|நாள்|எப்போ\S*)\s*(?:கேட்கவே|கேக்கவே|கேட்க|கேக்க)\s*(?:இல்ல|ல)/,
+];
+/** "my neighbour", "yes my brother": who will receive it, named on its own */
+const PERSON = new RegExp(`\\b(?:${PERSON_EN}|${PERSON_HG})\\b|${PERSON_HI}|${PERSON_TA}`, 'i');
+export const namesReceiver = (raw: string) => PERSON.test(normalize(raw));
+/** "it doesn't work, I am not available": none of the days we listed suit them */
+export const noneSuits = (raw: string) =>
+  /\b(?:not|n'?t\s+be)\s+(?:available|free|home|at\s+home|there|around|possible)\b|\b(?:doesn'?t|don'?t|does\s+not|won'?t|not)\s+(?:work|suit)\w*|\b(?:none|neither)\s+(?:of|work|suit)\w*|\bnahi\s+(?:hoon|hu|ho\s+paa?y|chalega|hoga|rahunga|rahungi)\w*|\bkoi\s+(?:bhi\s+)?(?:din\s+)?nahi\b|\bmudiya\w*|नहीं\s+(?:हूँ|हूं|हो\s+पाए|चलेगा|होगा|रहूँगा|रहूंगा|रहूँगी|रहूंगी)|कोई\s+(?:भी\s+)?(?:दिन\s+)?नहीं|முடியாது|இருக்க\s*மாட்ட/i.test(smsNormalize(normalize(raw)));
+
 function explicitSituation(text: string): string | undefined {
   if (PART_PAYMENT.test(text)) return 'part_payment';
   if (OPEN_FIRST.test(text) && !parseAddress(text)) return 'open_box';
@@ -356,6 +394,8 @@ function explicitSituation(text: string): string | undefined {
   if (BAD_ADDRESS.test(text)) return 'address';
   if (/(?:ऑनलाइन|यूपीआई)\s+(?:नहीं|मत)|\bonline\s+(?:nahi|mat)\b/i.test(text)) return 'cash_only';
   if (CASH_ONLY.test(text) && !/\b(?:no|not|can'?t pay|don'?t (?:have|keep|carry))\s+cash\b/i.test(text)) return 'cash_only';
+  if (any(text, ASK_ME_WHEN)) return 'ask_time';
+  if (any(text, SOMEONE_ELSE) && !NOT_A_HANDOVER.test(text)) return 'someone_else';
   if (/\bpareshan\s+mat\s+ho(?:na)?\b.*\b(?:message|msg)\s+kar\b/i.test(text)) return 'message_requested';
 }
 
@@ -459,7 +499,7 @@ export function parseMessage(raw: string): Parsed {
   const optOut = !aboutParcel && (OPT_OUT_WHOLE.test(text) || any(text, OPT_OUT_PHRASES) || shortStop);
   const discountAsk = any(text, DISCOUNT);
   // "is it safe to pay online?" asks about paying, it doesn't switch the payment
-  const situation = BEREAVED.test(text) ? 'bereaved' : OTHER_PARCEL.test(text) ? 'other_parcel' : LEGAL_TA.test(text) ? 'legal_threat' : DAMAGED.test(text) ? 'damaged' : explicitSituation(text);
+  const situation = BEREAVED.test(text) ? 'bereaved' : OTHER_PARCEL.test(text) ? 'other_parcel' : LEGAL_TA.test(text) ? 'legal_threat' : DAMAGED.test(text) ? 'damaged' : explicitSituation(text) ?? (any(said, AWAY) ? 'away' : undefined);
   const wantsPrepaid = situation !== 'cash_only' && any(text, PREPAID) && !(/\?\s*$/.test(text) && PAYMENT_DOUBT.test(text));
   const no = situation === 'denied_confirmation' || any(text, NO);
 
@@ -482,7 +522,7 @@ export function parseMessage(raw: string): Parsed {
   // "tomorrow. no wait, wednesday": the day after the correction counts
   const fixed = CORRECTION.exec(text)?.[1] ?? '';
   const namesDay = (s: string) => DAY_PATTERNS.some(([, r]) => any(s, r)) || WEEKDAYS.some(([, r]) => r.test(s));
-  const dayText = namesDay(fixed) ? fixed : text;
+  const dayText = (namesDay(fixed) ? fixed : text).replace(NO_THEN_DAY, '');
   // Every day mentioned, longest phrase first ("day after tomorrow" before "tomorrow"); then drop negated ones.
   let notDay: number | undefined;
   for (const re of DAY_NEGATIONS) {
@@ -538,7 +578,9 @@ export function parseMessage(raw: string): Parsed {
   const saysNo = no && !postpone && !unsure && !keepOrder && !conditional && notDay === undefined;
   const wrongNumber = any(text, WRONG_NUMBER);
   const noteMatch = NOTE.map((re) => text.match(re)).find(Boolean);
-  const note = noteMatch ? noteMatch[0].trim().slice(0, 120) : undefined;
+  // "don't give it to my neighbour" must never reach the courier as "give it to my neighbour"
+  const notHanded = noteMatch && NOT_A_HANDOVER.test(text);
+  const note = !noteMatch ? undefined : !notHanded ? noteMatch[0].trim().slice(0, 120) : /\b(?:don'?t|do\s+not|never|not\s+to)\b/i.test(text) && !/\?\s*$/.test(text) ? text.trim().slice(0, 120) : undefined;
   // "haan, aane se pehle call kar dena": the "pehle" belongs to the note, it is not a doubt
   const besideNote = noteMatch ? text.replace(noteMatch[0], ' ') : text;
   const hesitant = any(besideNote, HESITANT);
@@ -630,6 +672,17 @@ export function isValidPincodeFormat(pin: string | undefined): boolean {
   return !!pin && /^[1-9]\d{5}$/.test(pin);
 }
 
+// The metros, by the first three digits. Only used to avoid printing "Mumbai" beside a Bengaluru pincode.
+const METRO: [string, RegExp, RegExp][] = [
+  ['Mumbai', /^(?:mumbai|bombay)$/i, /^400/], ['Bengaluru', /^(?:bengaluru|bangalore)$/i, /^560/], ['Delhi', /^(?:new\s+)?delhi$/i, /^110/],
+  ['Chennai', /^(?:chennai|madras)$/i, /^600/], ['Hyderabad', /^hyderabad$/i, /^500/], ['Kolkata', /^(?:kolkata|calcutta)$/i, /^700/], ['Pune', /^pune$/i, /^411/],
+];
+export function cityFor(pin: string | undefined, city: string): string {
+  const now = METRO.find(([, name]) => name.test(city.trim()));
+  const there = METRO.find(([, , pins]) => pins.test(pin ?? ''));
+  return now && there && now !== there ? there[0] : city;
+}
+
 /** The answer to "which landmark is nearby?": whatever place they name, without "near" around it. */
 export function landmarkAnswer(raw: string): string | undefined {
   const text = clean(normalize(raw).replace(/^(?:it'?s|its|it\s+is|there\s+is|there'?s|we\s+are|ghar|वो|यह)\s+/i, ''));
@@ -649,6 +702,44 @@ function extractLandmark(raw: string): string | undefined {
     if (m) return clean(keepWhole ? m[0] : m[1]);
   }
   return undefined;
+}
+
+// One line of an address, sent on its own: "Lake View Towers", "Hill Road", "gali no 3", "makan no 14".
+const DOOR = /^(?:(?:flat|house|room|door|plot|shop|h|d|makan|makaan|ghar|kamra|veedu)\b\.?|फ्लैट|मकान|घर|कमरा|வீடு|பிளாட்|ஃபிளாட்)\s*(?:(?:no|number|num)\b\.?|नंबर|न\.|எண்)?\s*[-:#]?\s*[a-z]?[-/ ]?\d|^#?\s*(?:[a-z][-/ ]?)?\d{1,4}(?:[-/]\d{1,4})?[a-z]?$/iu;
+const NUMBERED = /^(?:sector|block|phase|floor|gali|lane|street|road|cross|ward|wing|tower|building|सेक्टर|गली|ब्लॉक|தெரு)\s*(?:(?:no|number)\b\.?|नंबर|எண்)?\s*[-:#]?\s*[a-z]?-?\d{1,3}[a-z]?$|^\d{1,2}(?:st|nd|rd|th)\s+(?:floor|cross|main|street|block|phase|lane)$/iu;
+const PLACE_END = /(?:\s(?:roa?d|street|lane|marg|gali|nagar|colony|apartments?|appartments?|apts?|towers?|heights|residency|residences?|enclave|villas?|society|complex|bh?avan|bhawan|niwas|nivas|vihar|puram?|layout|extension|chawl|mohalla|building|house|hostel|pg|plaza|gardens?|estate|east|west|north|south)|\s(?:रोड|मार्ग|गली|नगर|कॉलोनी|अपार्टमेंट|सोसाइटी|भवन|निवास|विहार|मोहल्ला)|\s(?:தெரு|நகர்|சாலை|ரோடு|காலனி|அபார்ட்மெண்ட்|டவர்ஸ்|இல்லம்))$/iu;
+// a sentence that happens to mention a road or a building is not a line of the address
+const SENTENCE = /(?<![\p{L}\p{M}])(?:i|i'?m|am|is|are|was|my|me|we|you|he|she|it|the|this|that|a|on|at|in|to|from|for|and|or|but|not|no|don'?t|why|what|where|when|who|how|please|pls|call|send|deliver|come|came|go|going|want|need|wrong|change|old|new|driver|courier|guy|boy|same|wait|main|mein|mera|meri|mere|hai|hoon|hu|tha|thi|nahi|mat|aap|kyu|kyun|kya|kaha|kahan|kab|bhai|bhejo|aana|aao|karo|galat|purana|है|हूँ|था|नहीं|मेरा|मैं|क्या|गलत|பழைய|தப்பு|இல்ல\S*|என்ன|வேண்டா\S*)(?![\p{L}\p{M}])/iu;
+
+export function addressPiece(raw: string): string | undefined {
+  const s = clean(normalize(raw));
+  if (!s || s.length > 60 || s.split(' ').length > 6 || /[?₹%,]|\d{5,}/.test(s) || extractLandmark(s)) return undefined;
+  if (DOOR.test(s) || NUMBERED.test(s)) return SENTENCE.test(s.replace(/\bno\b\.?/i, '')) ? undefined : s;
+  return PLACE_END.test(s) && !SENTENCE.test(s) ? s : undefined;
+}
+
+const partKind = (s: string): string | undefined =>
+  DOOR.test(s) ? 'door' : (/^(sector|block|phase|floor|wing|ward)\b/i.exec(s)?.[1] ?? /\b(road|street|lane|gali|nagar|colony|sector|floor)$/i.exec(s)?.[1] ?? /^(gali|lane|street|road)\b/i.exec(s)?.[1])?.toLowerCase();
+export const doorOnly = (line: string) => !line.includes(',') && DOOR.test(line) && !/\d\S*\s+\S/.test(line);
+
+/** Add what they just sent to the lines we already have. The same kind of line sent again ("flat 10" after "flat 9") corrects it. */
+export function joinLine(before: string | undefined, sent: string): string {
+  const now = sent.replace(/^(?:sorry|actually|i\s+mean|no|nahi)[\s,]+(?=.*\d)/i, '').trim() || sent;
+  if (!before) return now;
+  const old = before.split(',').map(clean).filter(Boolean);
+  const add = now.split(',').map(clean).filter(Boolean);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  if (add.length > 1) {
+    // several lines at once are the address written out again, unless they only continue it
+    const continues = !add.some((x) => partKind(x) === 'door' || old.some((o) => same(o, x))) && (!add.some(hasDigit) || old.every((o) => partKind(o) === 'door' || !hasDigit(o)));
+    return continues ? [...old, ...add].join(', ') : now;
+  }
+  const one = add[0] ?? now;
+  if (old.some((o) => same(o, one))) return before;
+  const kind = partKind(one);
+  const at = kind ? old.findIndex((o) => partKind(o) === kind) : -1;
+  if (at >= 0) return old.map((o, i) => (i === at ? one : o)).join(', ');
+  return (kind === 'door' ? [one, ...old] : [...old, one]).join(', ');
 }
 
 /** Pull line1 / landmark / pincode out of a free-text address message. Undefined when it isn't one. */

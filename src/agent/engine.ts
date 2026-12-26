@@ -15,7 +15,7 @@ import { dayCheckDue, slotHasPassed, type WriteExecutor } from '../tms/writer.ts
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
-import { doorWordWrong, landmarkAnswer, landmarkOnly, namesAPlace, parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
+import { doorWordWrong, landmarkAnswer, landmarkOnly, namesAPlace, addressPiece, cityFor, namesReceiver, noneSuits, doorOnly, joinLine, parseMessage, SLOTS, isValidPincodeFormat, type Parsed, type Slot } from './nlu.ts';
 import { resolveReattemptDate, validReattemptDates, istToday, addDays } from './dates.ts';
 import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, type TemplateKey, type Tone } from './templates.ts';
 import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
@@ -78,6 +78,10 @@ type Pending = {
   /** Final courier note. Keep it unchanged across deferred writes. */
   bookingNote?: string;
   cashOnly?: boolean;
+  /** none of the days we can book suit them: 'asked' if someone else can receive it, then 'desk' */
+  away?: 'asked' | 'desk';
+  /** days they asked for that we cannot book */
+  outside?: number;
   /** "kal shaam aana, online pay karunga": the slot to confirm once the payment switch is saved */
   next?: { date?: string; slot?: Slot };
   /** the address came with "and I'll pay online": offer the switch once the address is saved */
@@ -121,7 +125,7 @@ const NO_LANDMARK = /(no\s+landmark|landmark\s+(nahi|nahin|nhi)|koi\s+landmark\s
 /** the whole reply is "none", right after we asked for a landmark; on its own the reader can take it for a complaint */
 const NONE = /^(?:sorry[,\s]+)?(?:(?:there(?:'?s| is| are)?|we have|i have|have|got)\s+)?(?:none|nothing|no(?:thing|ne)?\s*(?:nearby|near|here|around|like that)|not? any|koi\s+(?:bhi\s+)?(?:nahi|nahin|nhi)|(?:kuch|kuchh)\s+(?:bhi\s+)?(?:nahi|nahin|nhi)|कोई\s+(?:भी\s+)?नहीं|कुछ\s+(?:भी\s+)?नहीं|(?:edhuvum|ethuvum|onnum|onnume|edhuvume)\s+illa\w*|(?:எதுவும்|ஒன்னும்|ஒன்றும்|எதுவுமே)\s*இல்ல\S*)(?:\s+(?:hai|he|है|nearby|here|around|there))?[\s.!]*$/iu;
 /** a change to a slot that is already booked */
-const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
+const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day', 'away', 'someone_else']);
 const DOOR_WORDS = ['Mango', 'Lotus', 'Apple', 'Tiger', 'River', 'Lemon', 'Rose', 'Star', 'Peach', 'Moon', 'Kite', 'Jasmine'];
 const DOOR_NOTE = /^Say ([A-Za-z]+ \d{2}) before collecting cash\./;
 const DOOR_QUOTE = new RegExp(`\\b(${DOOR_WORDS.join('|')})\\s*(\\d{2})\\b`, 'i');
@@ -416,6 +420,16 @@ export class Agent {
       if (landmark) return { ...p, situation: undefined, yes: false, no: false, refuse: false, address: { landmark } };
       if (!asked.line1 && !hasSchedule(p) && /\d/.test(text) && /,/.test(text) && /[\p{L}\p{M}]{3}/u.test(text) && !/[?₹%]/.test(text)) return { ...p, situation: undefined, address: { line1: text.trim().slice(0, 160) } };
     }
+    // we asked who else could receive it: "my neighbour", "yes my brother", "yes"
+    if (asked.away && t.conv.state !== 'awaiting_confirm' && !p.optOut && !p.situation && !p.refuse && !p.isQuestion && !p.address && text.trim().split(/\s+/).length <= 8 && !noneSuits(text) && (namesReceiver(text) || (asked.away === 'asked' && p.yes && isPlainReply(text))))
+      return { ...p, yes: false, situation: 'someone_else', note: namesReceiver(text) ? (p.note ?? text.replace(/\s+/g, ' ').trim().slice(0, 120)) : 'Someone else will receive it' };
+    // "Lake View Towers", then "Hill Road": each line on its own joins the address, wherever we are in it
+    if (!p.optOut && !p.address?.line1 && !p.address?.pincode && !p.address?.landmark && !hasSchedule(p) && !p.isQuestion && (asked.kind === 'address' || (t.conv.reason_code === 'ADDRESS_ISSUE' && !asked.kind)) && !['resolved', 'closed'].includes(t.conv.state)) {
+      const piece = addressPiece(text);
+      // asked for a landmark, a building or road name is the landmark, unless all we have is a door number
+      const forLandmark = !!asked.line1 && !!asked.pincode && !asked.landmark && !asked.noLandmark && !doorOnly(asked.line1);
+      if (piece && !forLandmark) return { ...p, situation: undefined, wrongNumber: false, yes: false, no: false, refuse: false, note: undefined, address: { line1: piece } };
+    }
     if (!this.reader || p.optOut || isPlainReply(text) || (p.address?.line1 && p.address.pincode)) return p;
     try {
       const started = performance.now();
@@ -522,7 +536,8 @@ export class Agent {
         return this.say(t, p.situation === 'address' ? 'address_review' : 'desk_ack');
       }
       const detail = (c.outcome_detail ?? {}) as { date?: string; slot?: Slot };
-      if (p.statusAsk && c.outcome === 'reattempt' && detail.date && detail.slot) {
+      if (p.situation === 'ask_time' && c.outcome !== 'reattempt' && c.outcome !== 'rto') return this.say(t, 'ask_day_slot');
+      if ((p.statusAsk || p.situation === 'ask_time') && c.outcome === 'reattempt' && detail.date && detail.slot) {
         return this.say(t, 'status_booked', { date: dateLabel(t.lang, detail.date), slot: slotLabel(t.lang, detail.slot) });
       }
       if (c.outcome === 'reattempt' && (detail as Visit).check?.startsWith('asked') && (await this.dayCheckAnswer(t, p, text, detail as Visit))) return;
@@ -533,7 +548,7 @@ export class Agent {
       const wantsChange = (hasSchedule(p) || !!p.address || p.refuse || p.wantsPrepaid || SHIFTS.has(p.situation ?? '') || (c.outcome === 'prepaid' && p.situation === 'cash_only')) && !p.yes;
       if (followUp) {
         t.patch.state = 'awaiting_reply';
-        t.conv = { ...c, state: 'awaiting_reply', pending: null };
+        t.conv = { ...c, state: 'awaiting_reply', pending: c.pending?.note ? { note: c.pending.note } : null };
         return this.route(t, p, text);
       }
       if (p.situation && PEOPLE.has(p.situation) && (await this.handleSituation(t, p, text))) return;
@@ -562,6 +577,11 @@ export class Agent {
     if (p.wrongNumber && !(p.refuse && (c.reason_code === 'CUSTOMER_REFUSED' || this.pending(t).kind === 'rto'))) return this.wrongNumber(t);
     // "call me" alone asks for a call; "call me ... tomorrow evening" is a reschedule and is handled below
     if (p.callMe && !hasSchedule(p) && !p.address && !p.wantsPrepaid && !p.refuse) return this.requestCall(t);
+
+    // we asked who else could receive it, or offered other days, and nothing suits them
+    const tried = this.pending(t);
+    if ((tried.away || tried.outside) && !hasSchedule(p) && !p.address && !p.refuse && !p.wantsPrepaid && p.situation !== 'someone_else' && p.situation !== 'ask_time' && !p.statusAsk
+      && (p.situation === 'away' || p.situation === 'far_date' || (tried.away && (p.no || p.unsure || p.postpone)) || (!p.yes && noneSuits(text)))) return this.cannotReceive(t);
 
     if (p.situation && (await this.handleSituation(t, p, text))) return;
 
@@ -669,7 +689,7 @@ export class Agent {
       if (p.kind === 'reattempt' && p.date && p.slot) return this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, p.date), slot: slotLabel(t.lang, p.slot) });
       if (p.kind === 'prepaid') return this.say(t, 'confirm_prepaid');
       if (p.kind === 'rto') return this.say(t, 'confirm_rto');
-      if (p.kind === 'address' && p.line1) return this.say(t, 'confirm_address', { address: addressLabel(t.lang, { line1: p.line1, landmark: p.landmark, city: t.conv.city, pincode: p.pincode ?? '' }) });
+      if (p.kind === 'address' && p.line1) return this.say(t, 'confirm_address', { address: addressLabel(t.lang, { line1: p.line1, landmark: p.landmark, city: cityFor(p.pincode, t.conv.city), pincode: p.pincode ?? '' }) });
     }
     if (p.kind === 'address' && p.line1) return this.say(t, !p.pincode ? 'ask_pincode' : 'ask_landmark');
     if (p.kind === 'reattempt' && p.date) return this.say(t, 'ask_slot', { date: dateLabel(t.lang, p.date) });
@@ -854,10 +874,31 @@ export class Agent {
         return true;
       case 'far_date':
         if (hasSchedule(p)) return false;
-        t.patch.pending = { kind: 'reattempt', slot: pending.slot, note: pending.note } satisfies Pending;
+        t.patch.pending = { kind: 'reattempt', slot: pending.slot, note: pending.note, outside: pending.outside } satisfies Pending;
         t.patch.state = 'awaiting_reply';
-        this.say(t, 'out_of_window');
+        return (await this.outsideWindow(t), true);
+      case 'away':
+        // an address half given, or a day they did name, comes first
+        if (hasSchedule(p) || p.address || p.notDay !== undefined || p.refuse || pending.kind === 'address') return false;
+        return (await this.cannotReceive(t), true);
+      case 'someone_else': {
+        if (p.address || p.refuse || p.wantsPrepaid) return false;
+        const note = p.note ?? text.replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (hasSchedule(p) || (pending.kind === 'reattempt' && pending.date && pending.slot)) return (await this.collectSchedule(t, { ...p, note }), true);
+        this.say(t, 'other_ok');
+        if (c.ndr.payment_mode === 'COD' && c.outcome !== 'prepaid') this.say(t, 'other_cash', { amount: amount! });
+        if (pending.kind === 'address' || c.reason_code === 'ADDRESS_ISSUE') {
+          t.patch.pending = { ...pending, note };
+          return then();
+        }
+        t.patch.pending = { kind: 'reattempt', slot: pending.slot, note, cashOnly: true, ...(pending.away ? { away: 'desk' } : {}) } satisfies Pending;
+        t.patch.state = 'awaiting_reply';
+        this.say(t, 'ask_day_slot');
         return true;
+      }
+      case 'ask_time':
+        if (hasSchedule(p)) return false;
+        return then();
       case 'time_earlier':
       case 'time_later': {
         if (hasSchedule(p) || !pending.slot) return false;
@@ -872,6 +913,25 @@ export class Agent {
     }
   }
 
+  /** A day we cannot book. Listing the same days twice helps nobody, so the second time we ask who else could receive it. */
+  private async outsideWindow(t: Turn) {
+    const s = this.pending(t);
+    t.patch.pending = { ...s, outside: (s.outside ?? 0) + 1 };
+    return s.away || s.outside ? this.cannotReceive(t) : this.say(t, 'out_of_window');
+  }
+
+  /** They are away for every day we can book: could someone else receive it? If not, a person decides, and we promise nothing. */
+  private async cannotReceive(t: Turn) {
+    const s = this.pending(t);
+    t.patch.state = 'awaiting_reply';
+    t.patch.pending = { kind: 'reattempt', note: s.note, cashOnly: s.cashOnly, outside: s.outside, away: s.away ? 'desk' : 'asked' } satisfies Pending;
+    const last = validReattemptDates(this.now()).at(-1);
+    const vars = { last: last ? dateLabel(t.lang, last) : '' };
+    if (!s.away) return this.say(t, 'away_ask', vars);
+    await this.handoff(t, 'away_too_long');
+    this.say(t, 'away_desk', vars);
+  }
+
   private offsetOf(date: string): number {
     return Math.round((Date.parse(date) - Date.parse(istToday(this.now()))) / 86_400_000);
   }
@@ -881,6 +941,9 @@ export class Agent {
   }
 
   private askAddress(t: Turn) {
+    // "ok" to "what is the pincode?" keeps the lines they already sent
+    const had = this.pending(t);
+    if (had.kind === 'address' && had.line1) return this.collectAddress(t, { ...parseMessage(''), address: undefined }, '');
     t.patch.pending = { kind: 'address' } satisfies Pending;
     t.patch.state = 'awaiting_reply';
     this.say(t, 'ask_address');
@@ -989,7 +1052,8 @@ export class Agent {
     }
     const when = p.dayOffset !== undefined || p.weekday !== undefined ? resolveReattemptDate(this.now(), p) : null;
     const next = when && p.slot ? { date: when.ok ? when.date : when.reason === 'SUNDAY' ? when.suggestion : null, slot: p.slot } : null;
-    t.patch.pending = { kind: 'prepaid', ...(next?.date ? { next: { date: next.date, slot: next.slot } } : {}) } satisfies Pending;
+    const note = this.pending(t).note;
+    t.patch.pending = { kind: 'prepaid', ...(note ? { note } : {}), ...(next?.date ? { next: { date: next.date, slot: next.slot } } : {}) } satisfies Pending;
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_prepaid');
     await this.sayBoth(t);
@@ -1051,8 +1115,8 @@ export class Agent {
 
   private async collectAddress(t: Turn, p: Parsed, text: string) {
     const prev = this.pending(t);
-    const a: Pending = prev.kind === 'address' ? prev : { kind: 'address', misses: prev.misses };
-    if (p.address?.line1) a.line1 = p.address.line1;
+    const a: Pending = prev.kind === 'address' ? prev : { kind: 'address', misses: prev.misses, note: prev.note };
+    if (p.address?.line1) a.line1 = p.address.pincode && a.pincode ? p.address.line1 : joinLine(a.line1, p.address.line1);
     if (p.address?.landmark) a.landmark = p.address.landmark;
     if (p.address?.pincode) a.pincode = p.address.pincode;
     if (NO_LANDMARK.test(text)) a.noLandmark = true;
@@ -1080,7 +1144,7 @@ export class Agent {
 
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_address', {
-      address: addressLabel(t.lang, { line1: a.line1, landmark: a.landmark, city: t.conv.city, pincode: pin }),
+      address: addressLabel(t.lang, { line1: a.line1, landmark: a.landmark, city: cityFor(pin, t.conv.city), pincode: pin }),
     });
     a.both = undefined;
     await this.sayBoth(t);
@@ -1118,7 +1182,7 @@ export class Agent {
         this.say(t, 'sunday', { suggestion: dateLabel(t.lang, r.suggestion) });
       } else {
         Object.assign(s, { dayOffset: undefined, weekday: undefined });
-        return this.say(t, 'out_of_window');
+        return this.outsideWindow(t);
       }
     }
     // 11 PM, "today evening": that slot is over, so offer the next delivery day instead of booking the past
@@ -1128,6 +1192,7 @@ export class Agent {
     }
     if (!s.slot || p.slotAmbiguous) return this.say(t, 'ask_slot', { date: dateLabel(t.lang, s.date) });
 
+    Object.assign(s, { away: undefined, outside: undefined }); // a day is on offer: the next yes or no is about that
     t.patch.state = 'awaiting_confirm';
     this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, s.date), slot: slotLabel(t.lang, s.slot) });
     if (s.note) this.say(t, 'note_line', { note: s.note });
@@ -1151,7 +1216,7 @@ export class Agent {
       case 'address':
         return {
           action: 'address',
-          payload: { line1: pending.line1, city: conv.city, pincode: pending.pincode, ...(pending.landmark ? { landmark: pending.landmark } : {}) },
+          payload: { line1: pending.line1, city: cityFor(pending.pincode, conv.city), pincode: pending.pincode, ...(pending.landmark ? { landmark: pending.landmark } : {}) },
         };
       case 'prepaid':
         return { action: 'payment_mode', payload: { mode: 'prepaid' } };
@@ -1238,17 +1303,20 @@ export class Agent {
       needs_ops: keepAlert ? 1 : 0,
       ops_reason: keepAlert ? t.conv.ops_reason : null,
     });
+    // "give it to my neighbour" was about the visit, which comes next
+    if ((kind === 'address' || kind === 'prepaid') && pending.note) t.patch.pending = { note: pending.note } satisfies Pending;
     await this.event(t.conv, 'OUTCOME_RECORDED', { outcome }, 'agent', t.traceId);
     this.sayDone(t, kind, pending, paymentLink);
     const word = pending.bookingNote?.match(DOOR_NOTE)?.[1];
-    if (kind === 'reattempt' && word) this.say(t, 'door_word', { word });
+    if (kind === 'reattempt' && word) this.say(t, pending.note && (namesReceiver(pending.note) || /^Someone else/.test(pending.note)) ? 'door_word_other' : 'door_word', { word });
     if (kind === 'address' && pending.pay && t.conv.ndr.payment_mode === 'COD' && this.allowed(t, 'payment_mode')) {
       Object.assign(t.patch, { state: 'awaiting_confirm', pending: { kind: 'prepaid', next: pending.next } satisfies Pending });
       return this.say(t, 'confirm_prepaid');
     }
+    if (kind === 'prepaid' && pending.note && !pending.next) this.say(t, 'ask_day_slot');
     if ((kind === 'prepaid' || kind === 'address') && pending.next) {
       const { date, slot } = pending.next;
-      Object.assign(t.patch, { state: date && slot ? 'awaiting_confirm' : 'awaiting_reply', pending: { kind: 'reattempt', date, slot } satisfies Pending });
+      Object.assign(t.patch, { state: date && slot ? 'awaiting_confirm' : 'awaiting_reply', pending: { kind: 'reattempt', date, slot, ...(pending.note ? { note: pending.note } : {}) } satisfies Pending });
       if (date && slot) this.say(t, 'confirm_reattempt', { date: dateLabel(t.lang, date), slot: slotLabel(t.lang, slot) });
       else if (date) this.say(t, 'ask_slot', { date: dateLabel(t.lang, date) });
       else this.say(t, 'ask_day', { slot: slotLabel(t.lang, slot!) });
@@ -1259,7 +1327,9 @@ export class Agent {
     if (kind === 'reattempt') return this.say(t, 'reattempt_done', { date: dateLabel(t.lang, pending.date!), slot: slotLabel(t.lang, pending.slot!) });
     if (kind === 'address') {
       this.say(t, 'address_done');
-      if (!pending.next && !pending.pay) this.say(t, 'also_when');
+      if (pending.next || pending.pay) return;
+      // the address was not why the parcel failed, so the visit itself is still open: ask for the day and time
+      this.say(t, t.conv.reason_code === 'ADDRESS_ISSUE' ? 'also_when' : 'ask_day_slot');
       return;
     }
     if (kind === 'prepaid' && t.conv.source === 'simulation') return this.say(t, 'simulated_prepaid');
@@ -1487,7 +1557,7 @@ export class Agent {
       if (c.state === 'opted_out') throw new PolicyError('Customer opted out. Actions are blocked.');
       const bookingNote = body.action === 'reattempt' ? await this.bookingNote(c, body.payload, `Scheduled by ops (${user})`) : undefined;
       const payload =
-        body.action === 'address' ? { ...body.payload, city: c.city } : body.action === 'reattempt' ? { ...body.payload, note: bookingNote } : body.payload;
+        body.action === 'address' ? { ...body.payload, city: cityFor(body.payload.pincode, c.city) } : body.action === 'reattempt' ? { ...body.payload, note: bookingNote } : body.payload;
       const r = await this.writer.execute(
         this.shipmentFor(c),
         { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, actor: 'ops' },
