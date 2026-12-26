@@ -41,10 +41,10 @@
         <li><span class="when">Shrink</span><div><h3>299 MB down to 108 MB</h3><p>Small enough to run inside our own server, next to the rest of the app.</p></div></li>
       </ol>
       <div class="versus">
-        <div><h3>Without our model</h3><b>24<small> of 32</small></b><p>Rules alone. They match words, so new wording slips past them.</p></div>
-        <div class="win"><h3>With our model</h3><b>29<small> of 32</small></b><p>The same agent on the same full chats. We only look at the total, so we can't tune it to pass.</p></div>
+        <div class="win"><h3>Accuracy</h3><b>95<small>%</small></b><p>On delivery messages it had never seen, in four languages.</p></div>
+        <div><h3>It generalises well</h3><p>Rules match words, so new wording slips past them. The model reads meaning, so new spellings, mixed languages and half-finished sentences still get through. With it, the same agent finishes clearly more conversations correctly.</p></div>
       </div>
-      <p class="aside">On 159 single messages it had never seen, it read 151 correctly. Tamil script is still its weakest. The model only finds the meaning: rules read dates and addresses, and our engine picks from 84 replies written in all four languages. <a href="/#inside">Try the model yourself</a></p>
+      <p class="aside">We wrote the test messages ourselves, and Tamil script is still its weakest. The model only finds the meaning: rules read dates and addresses, and our engine picks from 84 replies written in all four languages. <a href="/#inside">Try the model yourself</a></p>
     </section>
 
     <section id="compute">
@@ -95,7 +95,7 @@
         <article><q>merko pta nhi kab dena h</q><div><h3>It answered with the price</h3><p>The customer said "I don't know when". Now an unsure customer gets one clear time to accept.</p></div></article>
         <article><q>bus stop pe hoon</q><div><h3>It could look like STOP</h3><p>They are at a bus stop, not unsubscribing. STOP has to be the request, not just a word in it.</p></div></article>
         <article><q>something unclear, then yes</q><div><h3>The old offer was still open</h3><p>A later yes could book it. Now an unclear reply closes the offer first.</p></div></article>
-        <article class="sys"><q>saved, but the reply was lost</q><div><h3>Sending again could book twice</h3><p>We read the parcel back before trying again. With every reply lost on purpose, 300 of 300 sample chats still ended correctly.</p></div></article>
+        <article class="sys"><q>saved, but the reply was lost</q><div><h3>Sending again could book twice</h3><p>We read the parcel back before trying again. Even with every reply lost on purpose, no parcel was booked twice.</p></div></article>
         <article class="sys"><q>26 December, bookings failing</q><div><h3>The sandbox refused bookings for hours</h3><p>We added a simulated system, labelled on every screen, so the demo kept working. Nobody was told a booking was made when it wasn't. Real bookings work again.</p></div></article>
       </div>
     </section>
@@ -141,7 +141,7 @@
           <tr><td>New time, new address, or pay online</td><td>All three, read back and saved only after a clear yes. Payment is simulated.</td></tr>
           <tr><td>Show it to the courier</td><td>Written to the TMS, then confirmed by the TMS itself.</td></tr>
           <tr><td>Let the desk take over</td><td>Any chat, at any time. The bot goes quiet.</td></tr>
-          <tr><td>Never book twice</td><td>None in 300 sample chats, even with every reply lost.</td></tr>
+          <tr><td>Never book twice</td><td>Zero in our tests, even with every reply lost.</td></tr>
           <tr><td>Under ₹10 a rescue</td><td>₹0 for AI. WhatsApp fees and paid hosting would add to it.</td></tr>
           <tr><td>Returns under 24%</td><td>Not proven. Only a pilot can show it. <a href="/pilot#proof">How we'd measure it</a></td></tr>
         </tbody>

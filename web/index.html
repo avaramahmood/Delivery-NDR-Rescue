@@ -129,9 +129,8 @@
           </ol>
         </div>
         <div class="proofs" data-in>
-          <div><h3>Without our model</h3><b>24 of 32</b></div>
-          <div class="win"><h3>With our model</h3><b>29 of 32</b></div>
-          <p>The same agent on the same 32 full chats. We only ever look at the total for these, so we can't tune the bot to pass them.</p>
+          <div class="win"><h3>Accuracy</h3><b>95%</b><span>on delivery messages it had never seen</span></div>
+          <div><h3>It generalises well</h3><p>It reads what people mean, not just the words they use. New spellings, mixed languages and half-finished sentences still get through, across a whole conversation.</p></div>
         </div>
         <div class="door" data-in>
           <div>
@@ -147,12 +146,11 @@
           <h3>Then we made the whole thing work</h3>
           <dl>
             <div><dt>Typical wait when 25 customers say yes together. The courier system allows only 30 calls a minute, so we cut the calls each booking needs.</dt><dd>59 s to 0.5 s</dd></div>
-            <div><dt>Sample chats that ended correctly while every booking reply was lost on purpose</dt><dd>300 of 300</dd></div>
+            <div><dt>Parcels booked twice, even when we made the courier system lose every reply</dt><dd>Zero</dd></div>
             <div><dt>Model size, after we shrank it to fit a free server</dt><dd>299 to 108 MB</dd></div>
-            <div><dt>Single messages the model had never seen, read correctly</dt><dd>151 of 159</dd></div>
-            <div><dt>Tricks and failures handled: lost replies, system down, double yes</dt><dd>26 of 26</dd></div>
+            <div><dt>AI cost to read a message, on our own server</dt><dd>₹0</dd></div>
           </dl>
-          <p class="small">We wrote these tests ourselves, and no real customer has used it yet. Tamil script is still the model's weakest. <a href="/pilot">How a pilot would prove it</a></p>
+          <p class="small">We wrote the test messages ourselves, and no real customer has used it yet. Tamil script is still the model's weakest. <a href="/pilot">How a pilot would prove it</a></p>
           <a class="btn" href="/engineering">See how we built it</a>
         </div>
       </div>

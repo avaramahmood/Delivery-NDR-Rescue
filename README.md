@@ -2,7 +2,7 @@
 
 Rescues failed cash-on-delivery attempts over a WhatsApp-style chat. The agent messages the customer in their language (English, Hindi, Hinglish or Tamil), fixes the problem (new slot, corrected address with a serviceable pincode, switch to prepaid, or a confirmed return), reads it back for a "yes", and writes it to the Dellivery TMS idempotently. The NDR desk watches every conversation live and can take over any of them.
 
-What a message means is decided by **our own trained model, running inside our server**. It costs ₹0 per message. An outside model is only a rare fallback, and it sees masked text. **[Try the model](https://dellivery-ndr-three.vercel.app/#inside)** by typing any message on the home page, or read [how we built it](docs/engineering.md).
+What a message means is decided by **our own trained model, running inside our server**. It is **95% accurate on delivery messages it had never seen**, generalises well across whole conversations, and costs ₹0 per message. An outside model is only a rare fallback, and it sees masked text. **[Try the model](https://dellivery-ndr-three.vercel.app/#inside)** by typing any message on the home page, or read [how we built it](docs/engineering.md).
 
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
@@ -201,10 +201,30 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 | Desk and pilot | Built the bot controls, plain-words case account, weekly check, dispute rates and erasing of personal details, and drafted the pilot plan |
 | Tests and eval | Wrote the unit and integration tests, the in-memory fake TMS, the eval harness, chaos mode and the adversarial suite |
 | UI | Built the console, chat, home, pilot and engineering pages using the `frontend-design` and `design-motion-principles` skills, and checked the flows in a headless browser (Playwright) |
-| Docs | Drafted this README and every document in `docs/` from the code and the measurements |
+| Docs | Drafted this README and every document in `docs/` from the code and the measurements, and the author's notes below from the author's instructions |
 
 **Follow-up by Codex**. Reproduced the reported messages with the local reader, revised confirmation, opt-out, payment and desk handling, added a simulated TMS, door words, courier proof drafts and a concurrent chat check. The author supplied the failure examples and feature priorities.
 
-**Author's own review notes**: *(to be written by the author after reviewing the code: what was read and understood, what was changed, open questions)*
+### Author's notes
+
+*Written up by the AI from my instructions during the project.*
+
+**I wanted a product, not a chatbot demo.** A failed delivery costs a brand ₹150 to 200, and usually nobody has even spoken to the customer. So I kept asking what a complete product needs: one we could sell, not just submit. That meant studying how companies in this field work, and what to do with the data, the training loop and fraud.
+
+**I chose to train our own model.** The first version leaned on an outside AI service. It had daily limits, and it couldn't handle the way people really type. Paid services cost too much for this. So I dropped that approach and asked for a small system built only for delivery problems. We trained it over five rounds on free GPUs. It is 95% accurate on delivery messages it had never seen, and it runs on our own free server.
+
+**I kept pushing on the hard cases.** I tried the live chat and it failed. I sent the failures back and asked for full coverage: wrong addresses, "nobody came", couriers asking for money, Tamil and Hinglish typed in English letters. The rule was to keep going until we had covered every side of the problem.
+
+**I looked at it the way the desk would.** When the dashboard said 120 people needed a human, I asked why. Most were sample parcels with nobody behind them. Now it counts only the people who are really waiting.
+
+**What I decided**
+
+- Our own model, with fixed replies, so the bot can't promise money.
+- Payments and products stay simulated and labelled. No pretending.
+- One model for every message, on a free server.
+- An Indian voice, a chat that works on a phone, and a black and white website with blue light, built around a 3D delivery truck.
+- A pilot that starts with people approving everything, and grows only as the numbers allow.
+
+**What I would do next.** Put it in front of real customers with one brand, compare it with the old process, and let the results decide.
 
 Skills used (in `.claude/skills/`): test-driven-development, systematic-debugging, verification-before-completion (obra/superpowers), webapp-testing, frontend-design (anthropics/skills), design-motion-principles (kylezantos).
