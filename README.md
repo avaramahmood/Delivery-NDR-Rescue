@@ -215,22 +215,22 @@ Skills used (in `.claude/skills/`): test-driven-development, systematic-debuggin
 
 ### Author's notes
 
-*Written up by the AI from my instructions during the project.*
+**I wanted to build something a delivery operations team could actually use.** A failed delivery is more than a missed knock. It can mean another courier trip, a frustrated customer and, eventually, a returned order that costs the brand ₹150–200. Yet the reason behind the failure can be as simple as a wrong address, unavailable cash or a customer who was home but never received a visit.
 
-**I wanted a product, not a chatbot demo.** A failed delivery costs a brand ₹150 to 200, and usually nobody has even spoken to the customer. So I kept asking what a complete product needs: one we could sell, not just submit. That meant studying how companies in this field work, and what to do with the data, the training loop and fraud.
+So I built Dellivery around a simple question: **What would it take to turn a failed delivery into a successful one?**
 
-**I chose to train our own model.** The first version leaned on an outside AI service. It had daily limits, and it couldn't handle the way people really type. Paid services cost too much for this. So I dropped that approach and asked for a small system built only for delivery problems. We trained it over five rounds on free GPUs. It is 95% accurate on delivery messages it had never seen, and it runs on our own free server.
+**The customer’s side of the story matters.** If someone says, “I was home, nobody came,” the system can arrange another attempt and prepare a proof request for the operations desk. These complaints can also be tracked by city, giving the team a way to spot patterns that may deserve investigation.
 
-**I kept pushing on the hard cases.** I tried the live chat and it failed. I sent the failures back and asked for full coverage: wrong addresses, "nobody came", couriers asking for money, Tamil and Hinglish typed in English letters. The rule was to keep going until we had covered every side of the problem.
+**Trust matters at the doorstep, too.** For cash orders, the customer receives a door word that the courier must say before collecting money. It’s a simple way to help customers identify the expected courier and flag suspicious encounters.
 
-**I looked at it the way the desk would.** When the dashboard said 120 people needed a human, I asked why. Most were sample parcels with nobody behind them. Now it counts only the people who are really waiting.
+**I chose to train a model for the problem itself.** Our 108 MB model recognises 49 delivery-related meanings across English, Hindi, Hinglish and Tamil, including messages written in English letters. It runs on our own server and achieved 95% accuracy on our held-out test messages. The product has not yet been tested with real customers, and Tamil script remains an area for improvement.
 
-**What I decided or signed off**
+**Understanding a message and making a promise are different things.** The model identifies what the customer means, while the system selects from 90 pre-written replies. That gives the team control over what the product says and prevents it from inventing a refund or a delivery date.
 
-- Our own model, with fixed replies, so the bot can't promise money.
-- Payments and products stay simulated and labelled. No pretending.
-- One model for every message, on a free server.
-- An Indian voice, a chat that works on a phone, and a black and white website with blue light, built around a 3D delivery truck.
-- A pilot that starts with people approving everything, and grows only as the numbers allow.
+**I also wanted the system to be dependable when things go wrong.** If a courier system saves a booking but its response gets lost, Dellivery checks the shipment before trying again. In our simulated tests, even when every booking response was lost, no parcel was booked twice.
 
-**What I would do next.** Put it in front of real customers with one brand, compare it with the old process, and let the results decide.
+And when an operations team needs an answer, **“What happened” brings the story together**: what the customer said, how the system understood it, who confirmed the action and what was booked. A wrong booking should be something a team can investigate, not guess at.
+
+The product is currently a **demo using simulated orders and payments**. The next step is a pilot with one brand: start with people approving actions, compare the results with the existing process, and use real outcomes to decide where automation earns its place.
+
+**The goal is simple: recover more deliveries, give customers a voice, and give operations teams a clearer picture of what happened.**
