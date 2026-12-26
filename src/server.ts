@@ -1,6 +1,7 @@
 // HTTP surface:
 //   /api/eval/*   automated-test hooks (env-gated, exact contract from the brief)
 //   /api/chat/*   the WhatsApp-style customer channel (capability URL: the conversation id)
+//   /api/read      "try the model" box: what our reader makes of one message, nothing stored
 //   /api/ops/*    ops console API (RBAC: viewer < agent < admin)
 //   /api/cron/tick  background work for the free-tier host (reminders, write retries, NDR poll)
 //   /api/tms/webhook  ndr.created events (re-verified against the TMS, never trusted)

@@ -37,7 +37,7 @@ Used only when the reader is missing or unsure.
 
 **What it is for.** Deciding the *intent* of a customer message when the hand-written rules can't place it (16 intents: reschedule, postpone, unsure, address, prepaid, refuse, discount, abuse, opt_out, off_topic, question, confirm_yes, confirm_no, wrong_number, callback, status). It never extracts dates, pincodes or addresses, never overrides the STOP / abuse / discount rules, and anything it decides still goes through read-back and an explicit "yes" before a TMS write. Predictions below the confidence gate go to the LLM fallback, then to a human.
 
-**Why this and not a transformer.** A fine-tuned multilingual transformer (MuRIL, IndicBERT) would understand meaning better, but is 200 MB+, needs a GPU to train well, and doesn't fit the free 512 MB instance alongside the app. Character n-grams handle the actual hard part here: Hinglish SMS spelling ("pta nhi" vs "pata nahi"), typos, and three scripts without a tokenizer.
+**Why this and not a transformer.** *(Written on day one. We later trained and shrank one that does fit: the reader described above. This model stayed as the backup.)* A fine-tuned multilingual transformer (MuRIL, IndicBERT) would understand meaning better, but is 200 MB+, needs a GPU to train well, and doesn't fit the free 512 MB instance alongside the app. Character n-grams handle the actual hard part here: Hinglish SMS spelling ("pta nhi" vs "pata nahi"), typos, and three scripts without a tokenizer.
 
 ## Data
 

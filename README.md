@@ -9,6 +9,14 @@ What a message means is decided by **our own trained model, running inside our s
 - **Backend** (same API, also serves the UI): https://dellivery-ndr-api-erl1.onrender.com/healthz
 - Docs: [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [engineering story](docs/engineering.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
 
+## See it in five minutes
+
+1. **[Type a message into our model](https://dellivery-ndr-three.vercel.app/#inside)**, in English, Hindi, Hinglish or Tamil, and see what it understood.
+2. **[Start a chat](https://dellivery-ndr-three.vercel.app)** as the customer. Say "not today", then pick a day, then say yes. It is booked in the TMS sandbox. If the sandbox is down, the page offers a labelled simulation.
+3. **[Open the console](https://dellivery-ndr-three.vercel.app/ops)** with a login below, find your chat, and open "What happened" for the whole case in plain words.
+4. Open "Bot controls" to see how a brand is paused or put on approval.
+5. Read [how we built it](https://dellivery-ndr-three.vercel.app/engineering) and the [pilot plan](https://dellivery-ndr-three.vercel.app/pilot).
+
 ## Test logins (ops console)
 
 | Role | Name | Password | Can |
@@ -139,6 +147,10 @@ All settings are env vars, validated at startup (`src/config.ts`); see [.env.exa
 | `LLM_PROVIDERS`, `GROQ_*`, `OPENROUTER_*` | LLM fallback chain; empty = rules only |
 | `READER_DIR`, `READER=off` | Where our model lives (default `models/reader`), or switch it off |
 | `TWILIO_*` | Phone calls to customers who don't reply |
+| `DESK_ALERT_WEBHOOK` | Slack or Google Chat link for desk alerts; empty = off |
+| `BRAND_MODE_RESET_MIN`, `SAMPLE_FEED` | Shared-demo behaviour. For a real pilot set `0` and `false` |
+| `RETENTION_DAYS` | Days before finished cases lose their personal details; `0` = off |
+| `AUTO_CONTACT_PER_TICK` | New chats started each minute (3) |
 | `PUBLIC_URL` | Registers the TMS webhook at startup |
 
 ### Deployment
@@ -155,15 +167,20 @@ src/
   index.ts            wiring and background tick
   server.ts           HTTP routes, RBAC, rate limits
   config.ts schemas.ts store.ts brands.ts auth.ts metrics.ts obs.ts poller.ts
+  control.ts          who decides for each brand: bot, visits only, approval, paused
+  story.ts review.ts  one case in plain words; the weekly random check
+  alerts.ts           desk alerts to Slack or Google Chat
   tms/                client, rate limiter, idempotent write executor
   agent/              engine, rules, our reader, language, dates, templates, desk replies, KB, LLM fallback
   safety/             PII masking, promise guard
-web/                  landing, customer chat, ops console (static, vanilla JS)
+  voice/              call inside the chat page, phone call adapter, tidying what was heard
+web/                  home, chat, ops console, pilot plan, engineering pages (static, vanilla JS)
 config/               brands.json (G2), policies.json (grounded KB answers)
 scripts/              eval harness, harder chats, model download, secret scanner
-kaggle/               training script, examples and tests for our reader
+kaggle/               training and shrinking scripts, examples and tests for our reader
+model/                older small backup model and its data
 test/                 node:test suites + in-memory fake TMS
-docs/                 discovery note, handoff plan, eval results
+docs/                 discovery note, engineering story, pilot plan, handoff plan, model card, eval results
 pack/                 pilot pack from Dellivery (brief, transcript, NDRs, sample conversations)
 ```
 
@@ -171,7 +188,7 @@ pack/                 pilot pack from Dellivery (brief, transcript, NDRs, sample
 
 Built with Claude Code (Claude Opus) doing most of the implementation, directed by the author. This log records who did what; it does not claim more human review than took place.
 
-**Decided by the author**: the deployment stack (Vercel frontend, Render free backend, Turso database, cron-job.org keep-alive), the LLM provider (free Groq tier, OpenRouter as optional backup), account and credential setup in GitHub, Render, Vercel, Turso and Groq, which design and motion skills to bring in, and the instruction to build test-first and complete the full brief.
+**Decided by the author**: the deployment stack (Vercel frontend, Render free backend, Turso database, cron-job.org keep-alive), building our own model instead of paying an AI service for every message, how far to train it, keeping payments and products simulated, the look of the website, the LLM provider for the rare fallback (free Groq tier, OpenRouter as optional backup), account and credential setup in GitHub, Render, Vercel, Turso and Groq, which design and motion skills to bring in, and the instruction to build test-first and complete the full brief.
 
 **Done by the AI (Claude Code), with the author's approval at each step**:
 
@@ -180,9 +197,11 @@ Built with Claude Code (Claude Opus) doing most of the implementation, directed 
 | Discovery | Read the brief, transcript and datasets; probed the live sandbox and found behaviour the docs don't mention: writes without a key apply twice, a reused key with a different body silently returns the old result, a reschedule is accepted after RTO, ≈13% random 500s, many valid pincodes are unserviceable, every sandbox NDR shares one phone number |
 | Architecture | Proposed and implemented rules-first understanding with an LLM fallback, intent-derived idempotency keys with read-back verification, and a single instance co-located with the database |
 | Code | Wrote every module test-first (failing test, then implementation), and found and fixed its own bugs along the way: a race between concurrent duplicate writes, a Tamil suffix bug in the NLU, invented slot hours in templates, an opt-out phrasing gap surfaced by the eval |
+| Message reader | Wrote the training examples and training code, ran five rounds on free Kaggle GPUs, shrank the model to 108 MB, and measured it by language. The training examples and the tests were both written by the AI; no native speaker has reviewed them |
+| Desk and pilot | Built the bot controls, plain-words case account, weekly check, dispute rates and erasing of personal details, and drafted the pilot plan |
 | Tests and eval | Wrote the unit and integration tests, the in-memory fake TMS, the eval harness, chaos mode and the adversarial suite |
-| UI | Built the console, chat and landing page using the `frontend-design` and `design-motion-principles` skills, and checked the flows in a headless browser (Playwright) |
-| Docs | Drafted this README, the architecture doc, the discovery note and the handoff plan from the code |
+| UI | Built the console, chat, home, pilot and engineering pages using the `frontend-design` and `design-motion-principles` skills, and checked the flows in a headless browser (Playwright) |
+| Docs | Drafted this README and every document in `docs/` from the code and the measurements |
 
 **Follow-up by Codex**. Reproduced the reported messages with the local reader, revised confirmation, opt-out, payment and desk handling, added a simulated TMS, door words, courier proof drafts and a concurrent chat check. The author supplied the failure examples and feature priorities.
 

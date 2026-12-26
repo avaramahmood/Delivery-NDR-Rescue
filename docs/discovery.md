@@ -37,7 +37,7 @@ The 2,000 open NDRs: not reachable 38%, address issue 23%, asked for later 14%, 
 - **Chat**: one conversation per NDR, on a WhatsApp-style web page, in English, Hindi, Hinglish and Tamil.
 - **Outcomes**: new slot (today to 3 days ahead, never Sunday), corrected address with a checked pincode, switch to prepaid, or return. Each is read back and written only after a clear yes.
 - **Hand-over**: one reminder, then a voice call if the chat is open, then the desk. "Already received", "already paid", damaged items and legal threats go straight to a person and book nothing.
-- **Desk console**: live list, filters, takeover, ready replies in the customer's language, timeline, live TMS record, metrics. The desk can correct the bot's reading of a message, and corrections become training data.
+- **Desk console**: live list, filters, takeover, ready replies in the customer's language, timeline, live TMS record, metrics. The desk can correct the bot's reading of a message, and corrections become training data. A brand can be put on approval or paused.
 
 ## Not in scope, and why
 

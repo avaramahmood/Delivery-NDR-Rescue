@@ -89,6 +89,8 @@ queued ──contact──▶ awaiting_reply ◀──────────�
 
 any state ── STOP ──▶ opted_out (TMS opt-out; never messaged again)
 any state ── abuse ──▶ closed (polite, ops contact, no write)
+"yes" while the brand is on approval ──▶ handed_off (needs_approval) ── desk approves ──▶ WriteExecutor
+new parcel while the brand is paused ──▶ stays queued; a customer who writes is handed to a person
 waiting ── 1 reminder, then silence ──▶ handed_off (needs_ops)
 unclear twice / pincode rejected 3x ──▶ handed_off
 new address + a day or "pay online" ──▶ address saved first, then the next step gets its own "yes"
@@ -104,7 +106,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | `events` | `id`, `conversation_id`, `awb`, `type`, `actor`, `detail` JSON, `trace_id` | The per-shipment timeline: NDR received, contacted, confirmed, write sent / ok / unconfirmed / verified / blocked, takeover, reminders, safety events, KB and LLM decisions |
 | `writes` | `key` (Idempotency-Key, PK), `awb`, `ndr_id`, `action`, `payload`, `status` (pending / succeeded / rejected / unconfirmed), `attempts`, `verified_by` (response / readback) | The write ledger: what makes double booking impossible from our side |
 | `opt_outs` | `scope_key` (`awb:<tenant>:<awb>` and `phone:<hash>`) | Checked before any first contact |
-| `kv` | `k`, `v` | Poll cursor |
+| `kv` | `k`, `v` | Poll cursor, each brand's bot setting |
 
 ## Key trade-offs
 
@@ -149,10 +151,10 @@ The failure that would *not* raise an error, how we would notice, and what guard
 
 ## Security and access
 
-- Ops console roles: **viewer** (read and metrics), **agent** (take over, message, record outcomes, create test NDRs), **admin** (also override an existing booking, trigger a poll). HMAC-signed bearer tokens, 12-hour expiry; an empty password disables that role.
+- Ops console roles: **viewer** (read and metrics), **agent** (take over, message, record outcomes, create test NDRs), **admin** (also override an existing booking, erase personal details, trigger a poll). HMAC-signed bearer tokens, 12-hour expiry; an empty password disables that role.
 - Speech is turned into text by the customer's browser, usually with its maker's online service, or on the device where the browser supports it. The page says this before the call is answered, and keys and typing always work instead. Legal should approve this before a real pilot.
 - The customer chat URL is a capability (unguessable UUID); it never exposes the phone number, the TMS key or the address.
-- Per-IP rate limits on public endpoints (chat and eval: 600/min, login and demo start: 20/min).
+- Per-IP rate limits on public endpoints (chat and eval: 600/min, login and demo start: 20/min; the "try the model" box: 40/min, nothing stored).
 - Failed logins are also slowed down globally, because a caller's address can be faked.
 - Courier-system keys are encrypted in the database; phone-call webhooks must carry a valid signature; security headers and a content policy on every page.
 - Exports carry no names or phone numbers, and cells that Excel would run as formulas are neutralised.
