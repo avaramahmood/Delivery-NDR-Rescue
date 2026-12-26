@@ -11,7 +11,7 @@ import type { Conversation, ConvSource, Store } from '../store.ts';
 import type { Ndr, Outcome, WriteAction } from '../schemas.ts';
 import type { ShipmentApi, TmsApi } from '../tms/client.ts';
 import { simulation } from '../tms/simulation.ts';
-import { slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
+import { dayCheckDue, slotHasPassed, type WriteExecutor } from '../tms/writer.ts';
 import type { WriteRow } from '../store.ts';
 import { BrandRegistry } from '../brands.ts';
 import { detectLanguage, type Lang } from './lang.ts';
@@ -120,6 +120,11 @@ const SHIFTS = new Set(['time_earlier', 'time_later', 'not_that_day']);
 const DOOR_WORDS = ['Mango', 'Lotus', 'Apple', 'Tiger', 'River', 'Lemon', 'Rose', 'Star', 'Peach', 'Moon', 'Kite', 'Jasmine'];
 const DOOR_NOTE = /^Say ([A-Za-z]+ \d{2}) before collecting cash\./;
 const DOOR_QUOTE = new RegExp(`\\b(${DOOR_WORDS.join('|')})\\s*(\\d{2})\\b`, 'i');
+// The one check before a booked visit. Kept beside the booking it asks about, so a new outcome starts clean.
+type Visit = { date?: string; slot?: Slot; check?: 'asked' | 'asked_twice' | 'ready' | 'not_ready' };
+const DAY_CHECKS_PER_TICK = 20; // each one reads the TMS first, and it allows 30 calls a minute
+const READY = /\b(?:ready|all\s+(?:good|set)|(?:at|am)\s+home|rakh[ae]\s+h(?:ai|ain)|(?:will|'ll) be (?:at )?(?:home|there|available|around)|ghar\s+(?:par|pe|pr)\s+(?:hi\s+)?(?:h(?:oo?n|ain?|u|unga|ungi|oga|onge)|rah\w+|milunga|milungi))\b|घर\s+(?:पर|पे)\s+(?:ही\s+)?(?:हूँ|हूं|है|रह|मिल|हो)|(?:तैयार|रेडी)|வீட்டுல\S*\s+(?:தான்\s+)?இரு|வீட்டில்\S*\s+(?:தான்\s+)?இரு|தயார்|ரெடி/i;
+const NOT_READY = /\b(?:not|no|nope|only|stuck|(?:at|in)\s+(?:work|office|the\s+office|a\s+meeting)|locked|ta+la|isn'?t|won'?t|can'?t|cannot|nobody|no\s?one|nahi|nahin|nhi|later|late|after|before|instead|baad|illa|illai|mudiyathu|mudiyadhu|busy|out\s+of|bahar|baahar)\b|नहीं|बाहर|இல்லை|இல்ல|முடியாது|மாட்ட|வெளியூர்|வெளியே/i;
 const DOOR_ISSUES = new Set(['courier_lost', 'personal_upi', 'door_word_mismatch', 'delivery_disputed']);
 /** still worth acting on after the case is resolved */
 const PEOPLE = new Set(['already_received', 'already_paid', 'payment_trouble', 'damaged', 'legal_threat', 'bereaved', 'other_parcel', 'which_order', 'change_language', 'otp_issue', 'part_payment', 'open_box', 'needs_change']);
@@ -501,6 +506,7 @@ export class Agent {
       if (p.statusAsk && c.outcome === 'reattempt' && detail.date && detail.slot) {
         return this.say(t, 'status_booked', { date: dateLabel(t.lang, detail.date), slot: slotLabel(t.lang, detail.slot) });
       }
+      if (c.outcome === 'reattempt' && (detail as Visit).check?.startsWith('asked') && (await this.dayCheckAnswer(t, p, text, detail as Visit))) return;
       // A different kind of request is still open: a slot after an address fix or a payment switch, and the reverse.
       const followUp =
         (hasSchedule(p) && (c.outcome === 'address_update' || c.outcome === 'prepaid') && !p.refuse) ||
@@ -517,6 +523,7 @@ export class Agent {
         await this.event(c, 'CHANGE_REQUESTED_AFTER_RESOLUTION', null, 'customer', t.traceId);
         return this.say(t, 'change_after_done');
       }
+      if (detail.date && detail.slot && (detail as Visit).check?.startsWith('asked')) return this.say(t, 'status_booked', { date: dateLabel(t.lang, detail.date), slot: slotLabel(t.lang, detail.slot) });
       // "make it wednesday" went to the desk; a later "yes" is about that change, not the old booking
       return this.say(t, c.needs_ops && c.ops_reason === 'change_after_resolution' ? 'change_waiting' : 'already_done');
     }
@@ -649,6 +656,33 @@ export class Agent {
     if (p.kind === 'reattempt' && p.date) return this.say(t, 'ask_slot', { date: dateLabel(t.lang, p.date) });
     if (p.kind === 'reattempt' && p.slot) return this.say(t, 'ask_day', { slot: slotLabel(t.lang, p.slot) });
     this.say(t, this.nextQuestionKey(t.conv));
+  }
+
+  /** The answer to the check before a visit. "Yes" keeps the booking; anything that puts it in doubt goes to a person at once. */
+  private async dayCheckAnswer(t: Turn, p: Parsed, text: string, visit: Visit): Promise<boolean> {
+    const c = t.conv;
+    // paying online, returning the parcel, a new address and the desk's topics keep their own path, each with its own yes
+    if (p.wantsPrepaid || p.refuse || p.address || (p.situation && p.situation !== 'courier_disputed' && PEOPLE.has(p.situation)) || !visit.date || !visit.slot) return false;
+    if (slotHasPassed({ date: visit.date, slot: visit.slot }, this.now())) return false;
+    const said = text.replace(/\bno\s+(?:problem|issues?|worries)\b/gi, ' ');
+    // "yes, evening is fine" repeats the booking; any other day or time asks to move it
+    const sameVisit = p.slot === visit.slot && p.weekday === undefined && p.dayOfMonth === undefined && (p.dayOffset === undefined || addDays(istToday(this.now()), p.dayOffset) === visit.date);
+    const moves = (hasSchedule(p) && !sameVisit) || SHIFTS.has(p.situation ?? '');
+    if ((p.isQuestion || p.statusAsk) && !p.yes && !moves) return false;
+    const no = NOT_READY.test(said) || moves;
+    const ready = !no && (p.yes || READY.test(said));
+    const doubt = !ready && (no || p.no || p.situation === 'no_money' || p.situation === 'courier_disputed');
+    // never answer "stuck at work" with "it's booked": ask once more, then a person reads it
+    if (!ready && !doubt && visit.check === 'asked') {
+      t.patch.outcome_detail = { ...c.outcome_detail, check: 'asked_twice' };
+      this.say(t, 'day_check_again', { date: dateLabel(t.lang, visit.date), slot: slotLabel(t.lang, visit.slot) });
+      return true;
+    }
+    t.patch.outcome_detail = { ...c.outcome_detail, check: ready ? 'ready' : 'not_ready' };
+    await this.event(c, ready ? 'DAY_CHECK_READY' : 'DAY_CHECK_NOT_READY', null, 'customer', t.traceId);
+    if (!ready) await this.needsPerson(t, 'not_ready_for_visit');
+    this.say(t, ready ? 'day_check_yes' : 'day_check_no', { date: dateLabel(t.lang, visit.date), slot: slotLabel(t.lang, visit.slot) });
+    return true;
   }
 
   private async needsPerson(t: Turn, reason: string) {
@@ -1221,6 +1255,10 @@ export class Agent {
     const c = await this.store.getConversation(id);
     if (!c) throw new NotFoundError('conversation not found');
     if (c.source !== 'demo' && c.source !== 'simulation') throw new PolicyError('Only demo chats can skip the wait.');
+    if (c.state === 'resolved') {
+      await this.askBeforeVisit(id, true);
+      return;
+    }
     if (!WAITING.includes(c.state) || c.mode === 'human' || c.reminder_count > 1) return;
     const wait = c.reminder_count === 0 ? this.config.reminderAfterMs : this.config.handoffAfterMs;
     await this.store.updateConversation(id, { last_agent_at: new Date(this.now().getTime() - wait - 1000).toISOString(), last_customer_at: null });
@@ -1266,6 +1304,42 @@ export class Agent {
       });
     }
     return { reminded, called, handedOff };
+  }
+
+  /** On the day of a booked visit, ask once if someone will be home and the cash is ready. Silence changes nothing. */
+  async sweepDayChecks(): Promise<{ asked: number }> {
+    let asked = 0;
+    let tried = 0;
+    for (const c of await this.store.conversationsInStates(['resolved'])) {
+      const visit = (c.outcome_detail ?? {}) as Visit;
+      if (c.source !== 'poller' && c.source !== 'webhook') continue; // test chats use the button instead
+      if (c.outcome !== 'reattempt' || visit.check || !visit.date || !visit.slot || !dayCheckDue(visit.date, visit.slot, this.now())) continue;
+      if (++tried > DAY_CHECKS_PER_TICK) break;
+      if (await this.askBeforeVisit(c.id).catch(() => false)) asked++;
+    }
+    return { asked };
+  }
+
+  private askBeforeVisit(id: string, demo = false): Promise<boolean> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      const visit = (c?.outcome_detail ?? {}) as Visit;
+      if (!c || c.state !== 'resolved' || c.outcome !== 'reattempt' || visit.check || !visit.date || !visit.slot) return false;
+      if (c.mode === 'human' || (c.needs_ops && c.ops_reason !== 'courier_disputed')) return false; // a person already has it
+      if ((await this.control.modeFor(c)) === 'paused') return false;
+      const justBooked = c.resolved_at && this.now().getTime() - new Date(c.resolved_at).getTime() < 3 * 3_600_000;
+      if (justBooked && !demo) return false; // they said yes to this visit a moment ago
+      // the parcel may have been delivered, returned or moved since: ask only about a visit the TMS still has
+      const s = await this.shipmentFor(c).getShipment(c.awb);
+      if (s.next_attempt?.date !== visit.date || s.next_attempt?.slot !== visit.slot || s.rto) return false;
+      const vars = this.baseVars(c);
+      const cash = s.payment_mode === 'COD' && vars.amount;
+      if (demo) await this.event(c, 'DEMO_WAIT_SKIPPED', null, 'customer');
+      await this.store.addMessage(id, 'agent', render(c.language, cash ? 'day_check_cod' : 'day_check', { ...vars, date: dateLabel(c.language, visit.date), slot: slotLabel(c.language, visit.slot) }, this.brands.get(c.brand).tone));
+      await this.store.updateConversation(id, { outcome_detail: { ...c.outcome_detail, check: 'asked' }, last_agent_at: this.iso() });
+      await this.event(c, 'DAY_CHECK_SENT', { cash: !!cash }, 'agent');
+      return true;
+    });
   }
 
   /** Test chats people walked away from leave the desk's queue. Nothing is deleted, and writing in the chat still works. */

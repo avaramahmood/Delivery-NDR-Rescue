@@ -11,7 +11,7 @@ The easy way was to send every message to a large AI service and let it write th
 3. **Repeat:** five rounds, each aimed at what the last one got wrong.
 4. **Shrink:** 299 MB to 108 MB.
 
-**One system for every message:** the model finds the meaning, rules read the facts (day, address, pincode, STOP), and the engine picks one of 84 replies written in four languages. Nothing is booked without a yes. The model never writes text and never calls the TMS.
+**One system for every message:** the model finds the meaning, rules read the facts (day, address, pincode, STOP), and the engine picks one of 90 replies written in four languages. Nothing is booked without a yes. The model never writes text and never calls the TMS.
 
 | Same agent, same chats | Without the model | With it |
 |---|---|---|
@@ -83,6 +83,7 @@ Most were found by trying it ourselves. No real customer has used it.
 | "Okay, but Monday instead of tomorrow" booked tomorrow | It saw "okay" and the old day | A yes that names another day is not a yes |
 | "The pin is 500081 not 500085" was saved as the address | Any message with digits looked like an address | A correction changes the pincode and nothing else |
 | A landmark sent before the pincode was lost | We expected one order of answers | Address parts are accepted in any order |
+| "Stuck at work" could have been answered "your delivery is booked" | Our word list for the check before a visit got only 16 of 26 new answers right | If it isn't clearly yes or no, ask once more, then a person reads it. In 24 more new answers, no "no" was taken as a yes |
 | The desk showed 120 people waiting | 93 were sample parcels with nobody behind them; others were test chats that had gone quiet | The console opens on live chats and counts only customers who wrote. Those who went quiet are a separate call list |
 | One parcel opened two chats | The webhook and the test hook both opened it | One parcel, one chat; the older one closes |
 | A booking was saved but its reply was lost | The TMS does this at times | Same key per intent, a ledger, and a read-back before any retry. 300 of 300 with every reply lost |

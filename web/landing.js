@@ -33,7 +33,7 @@ function onScroll() {
   document.body.classList.toggle('night', p > 0.5 && p < 1.5); // the lights drop further for the failed delivery
   // the route fills as the sheet scrolls in; the 3D rests once the desk section covers it
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
-  route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
+  route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 5 - 0.01));
   truck?.setVisible(pin ? pin.bottom > 0 : deskTop > 120); // 120: a link to the model section stops just under the menu, and the truck must rest while people type there
   // the last two sections cover the 3D scenes, so they are found by where they are on screen
   const now = ['desk', 'inside'].find((id) => $('#' + id).getBoundingClientRect().top < h / 2) ?? scenes[Math.round(p)]?.id;

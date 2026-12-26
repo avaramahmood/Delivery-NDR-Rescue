@@ -7,7 +7,7 @@ The short version for the client is on the website: `/pilot`. The control for ea
 | Stage | Setting | What happens | Move on when |
 |---|---|---|---|
 | Week 0 | A person approves everything | One brand. The desk approves or declines what each customer chose | The desk agrees with 95 of the last 100 |
-| Week 1 | Bot books visits, a person approves the rest | Address, payment and returns still wait. Starting numbers are recorded | No double bookings, no broken promises |
+| Week 1 | Bot books visits, a person approves the rest | Address, payment and returns still wait. Starting numbers are recorded, including how many visits the check before the trip stops | No double bookings, no broken promises |
 | Weeks 2-3 | Bot works by itself | The desk handles cases that need a person and checks 20 random messages a week | Fewer cases reach the desk each week |
 | Week 4 | Compare | Parcels the bot handled against parcels handled the old way | **Stop** if deliveries are no better |
 

@@ -181,6 +181,7 @@ export function createApp(d: AppDeps) {
           id: c.id, brand: c.brand, reason: c.reason_code, language: c.language, state: c.state, mode: c.mode,
           customer: c.customer_name.split(/\s+/)[0], item: (c.ndr as { items?: { name: string }[] }).items?.[0]?.name ?? null,
           ...(c.pending?.cashOnly ? { cashOnly: true } : {}),
+          ...(c.state === 'resolved' && c.outcome === 'reattempt' && !c.needs_ops ? { visit: (c.outcome_detail as { check?: string } | null)?.check ?? 'booked' } : {}),
           ...(c.source === 'demo' || c.source === 'simulation' ? { demo: true, simulated: c.source === 'simulation', reminded: c.reminder_count, replied: !!c.first_reply_at } : {}),
         },
         messages: messages.map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
@@ -723,6 +724,11 @@ export function createTick(d: AppDeps) {
         out.reminders = await d.agent.sweepReminders();
       } catch (e) {
         out.reminders = { error: (e as Error).message };
+      }
+      try {
+        out.dayChecks = await d.agent.sweepDayChecks();
+      } catch (e) {
+        out.dayChecks = { error: (e as Error).message };
       }
       try {
         if (d.config.sampleFeed) out.testsEnded = await d.agent.endOldTests();

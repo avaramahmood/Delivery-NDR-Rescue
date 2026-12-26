@@ -180,9 +180,11 @@
       if (c.state === 'awaiting_confirm') set = QUICK.confirm;
       else if (c.state === 'awaiting_reply' && c.reason === 'COD_NOT_READY' && !c.cashOnly) set = QUICK.cod;
       else if (c.state === 'awaiting_reply' && c.reason !== 'ADDRESS_ISSUE') set = QUICK.schedule;
+      else if (c.visit?.startsWith('asked')) set = QUICK.confirm;
       const lang = c.language in PLACEHOLDER ? c.language : 'en';
       for (const label of set?.[lang] ?? []) chips.append(el('button', { class: 'chip', type: 'button', text: label, onclick: () => submit(label) }));
       if (c.demo && !c.replied && c.state === 'awaiting_reply' && c.reminded < 2) chips.append(el('button', { class: 'chip', type: 'button', text: c.reminded ? 'Still no reply' : "Don't reply", title: 'Demo: skip the waiting time and see what the agent does when a customer stays silent', onclick: skipWait }));
+      if (c.demo && c.visit === 'booked') chips.append(el('button', { class: 'chip', type: 'button', text: 'Skip to delivery day', title: 'Demo: see the message sent before the courier comes', onclick: skipWait }));
       if (['awaiting_reply', 'awaiting_confirm'].includes(c.state)) chips.append(el('button', { class: 'chip stop', type: 'button', text: 'STOP', onclick: () => submit('STOP') }));
     }
 

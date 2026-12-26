@@ -198,6 +198,36 @@ export const T = {
     hi: 'और डिलीवरी {date}, {slot} में होगी। एक "हाँ" से दोनों पक्के हो जाएँगे।',
     ta: 'மேலும் {date}, {slot} டெலிவரி செய்வோம். ஒரு "ஆம்" இரண்டையும் உறுதிசெய்யும்.',
   },
+  day_check: {
+    en: 'Your {brand} delivery is on {date}, {slot}. Will someone be home to take it? Reply YES, or NO if it no longer works.',
+    hinglish: 'Aapki {brand} delivery {date}, {slot} ko hai. Kya ghar par koi hoga? HAAN likhein, ya ab nahi ho payega toh NAHI likhein.',
+    hi: 'आपकी {brand} डिलीवरी {date}, {slot} को है। क्या घर पर कोई होगा? "हाँ" लिखिए, या अब संभव न हो तो "नहीं" लिखिए।',
+    ta: 'உங்கள் {brand} டெலிவரி {date}, {slot} அன்று வருகிறது. வீட்டில் யாராவது இருப்பார்களா? "ஆம்" என்று பதிலளியுங்கள், முடியாவிட்டால் "இல்லை" என்று அனுப்புங்கள்.',
+  },
+  day_check_cod: {
+    en: 'Your {brand} delivery is on {date}, {slot}. Will someone be home, with ₹{amount} ready? Reply YES, or NO if it no longer works. No cash? Type "pay online".',
+    hinglish: 'Aapki {brand} delivery {date}, {slot} ko hai. Kya ghar par koi hoga, aur ₹{amount} cash ready hai? HAAN likhein, ya ab nahi ho payega toh NAHI likhein. Cash nahi hai? "pay online" likhein.',
+    hi: 'आपकी {brand} डिलीवरी {date}, {slot} को है। क्या घर पर कोई होगा, और ₹{amount} नकद तैयार हैं? "हाँ" लिखिए, या अब संभव न हो तो "नहीं" लिखिए। नकद नहीं है? "ऑनलाइन भुगतान" लिखिए।',
+    ta: 'உங்கள் {brand} டெலிவரி {date}, {slot} அன்று வருகிறது. வீட்டில் யாராவது இருப்பார்களா, ₹{amount} பணம் தயாராக இருக்குமா? "ஆம்" என்று பதிலளியுங்கள், முடியாவிட்டால் "இல்லை" என்று அனுப்புங்கள். பணம் இல்லையா? "ஆன்லைனில் செலுத்துகிறேன்" என்று அனுப்புங்கள்.',
+  },
+  day_check_again: {
+    en: 'Just to be sure: can the courier come on {date}, {slot}? Please reply YES or NO.',
+    hinglish: 'Bas pakka karne ke liye: kya courier {date}, {slot} ko aa sakta hai? HAAN ya NAHI likhein.',
+    hi: 'बस पक्का करने के लिए: क्या कूरियर {date}, {slot} को आ सकता है? "हाँ" या "नहीं" लिखिए।',
+    ta: 'உறுதிப்படுத்த: கூரியர் {date}, {slot} வரலாமா? "ஆம்" அல்லது "இல்லை" என்று பதிலளியுங்கள்.',
+  },
+  day_check_yes: {
+    en: 'Thank you 👍 The visit stays as booked: {date}, {slot}.',
+    hinglish: 'Dhanyavaad 👍 Delivery wahi rahegi: {date}, {slot}.',
+    hi: 'धन्यवाद 👍 डिलीवरी वही रहेगी: {date}, {slot}।',
+    ta: 'நன்றி 👍 டெலிவரி அப்படியே இருக்கும்: {date}, {slot}.',
+  },
+  day_check_no: {
+    en: "Thanks for telling us in time. I've asked our delivery team to help you here in the chat. Until they do, the visit on {date}, {slot} is still booked.",
+    hinglish: 'Pehle batane ke liye dhanyavaad. Maine delivery team se isi chat mein madad karne ko kaha hai. Tab tak {date}, {slot} ki delivery book hi hai.',
+    hi: 'पहले बताने के लिए धन्यवाद। मैंने डिलीवरी टीम से इसी चैट में आपकी मदद करने को कहा है। तब तक {date}, {slot} की डिलीवरी बुक ही है।',
+    ta: 'முன்கூட்டியே சொன்னதற்கு நன்றி. இந்த உரையாடலில் உதவுமாறு எங்கள் டெலிவரி குழுவிடம் கேட்டுள்ளேன். அதுவரை {date}, {slot} டெலிவரி பதிவிலேயே இருக்கும்.',
+  },
   address_done: {
     en: 'Done ✅ Your address is updated and the courier will use it on the next delivery attempt. Thank you!',
     hinglish: 'Ho gaya ✅ Aapka address update ho gaya hai, courier agli delivery mein isi ka use karega. Dhanyavaad!',

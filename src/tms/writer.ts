@@ -13,6 +13,17 @@ import { istToday } from '../agent/dates.ts';
 /** Hour (IST) after which a slot is certainly over. Our assumption: the brief names slots but not hours. */
 const SLOT_OVER_AT: Record<string, number> = { morning: 13, afternoon: 17, evening: 22 };
 
+/** Hour (IST) to ask "will someone be home?". Late enough to be true, early enough to stop a wasted trip. Same assumption. */
+const DAY_CHECK_FROM: Record<string, number> = { morning: 8, afternoon: 11, evening: 15 };
+
+/** The three hours in which the check before a visit may go out. A late check helps nobody, so it is skipped. */
+export function dayCheckDue(date: string, slot: string, now: Date): boolean {
+  const from = DAY_CHECK_FROM[slot];
+  if (from === undefined || date !== istToday(now)) return false;
+  const hour = new Date(now.getTime() + 330 * 60_000).getUTCHours();
+  return hour >= from && hour < from + 3;
+}
+
 export function slotHasPassed(payload: Record<string, unknown>, now: Date): boolean {
   const today = istToday(now);
   const date = String(payload.date);

@@ -92,6 +92,7 @@ any state ── abuse ──▶ closed (polite, ops contact, no write)
 "yes" while the brand is on approval ──▶ handed_off (needs_approval) ── desk approves ──▶ WriteExecutor
 new parcel while the brand is paused ──▶ stays queued; a customer who writes is handed to a person
 waiting ── 1 reminder, then silence ──▶ handed_off (needs_ops)
+resolved (visit) ── day of the visit ──▶ "someone home, cash ready?" ── no, or unclear twice ──▶ needs_ops (visit stays booked)
 unclear twice / pincode rejected 3x ──▶ handed_off
 new address + a day or "pay online" ──▶ address saved first, then the next step gets its own "yes"
 ops takeover: mode = human, bot silent, desk messages and acts through the same writer
@@ -121,6 +122,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Hosting | One instance (Render) + Turso | Serverless functions | The rate limiter and per-conversation locks are in memory. One process makes "30 req/min per key" exact. Scaling out would need the limiter in Redis |
 | Region | Virginia, next to Turso | Singapore, nearer to customers | ~15 DB queries per message: 5 ms vs ~230 ms each. TMS calls are few |
 | Retrieval | BM25 + char-trigram, local | Embedding vector search | No PII leaves for embeddings, works offline, handles Hinglish spelling drift; 5 policy entries don't need dense retrieval |
+| Customer says no to the check before a visit | A person decides, and the visit stays booked until then | Cancel or move it automatically | The TMS has no call to cancel a visit, and a second booking gets the courier penalised. The bot must not say a visit is cancelled when it isn't |
 | New address and a day in one message | Read both back together; one yes saves the address, then the visit | A separate yes for each | Customers stop after the first yes and the visit is never booked. The address is still saved first, so no visit goes to the old one. If the TMS is slow, or a brand is on approval, the visit gets its own yes |
 | Opt-out scope | Per shipment (configurable to per phone) | Per phone | The sandbox gives every NDR the same phone number; per phone would silence unrelated tests. Production should use `phone` |
 | Contact window | NDRs < 6 h old get messaged | Message every open NDR | The brief targets contact within 30 minutes; stale NDRs go to the desk |

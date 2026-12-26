@@ -44,6 +44,15 @@ export function tellStory(c: Conversation, messages: Message[], allEvents: Event
       case 'REMINDER_SENT':
         add(e.created_at, 'No answer, so we sent one reminder');
         break;
+      case 'DAY_CHECK_SENT':
+        add(e.created_at, d.cash ? 'Before the visit, we asked if someone is home and the cash is ready' : 'Before the visit, we asked if someone is home');
+        break;
+      case 'DAY_CHECK_READY':
+        add(e.created_at, 'The customer is ready for the visit', { tone: 'good', quote: before(e.created_at, 'customer')?.text });
+        break;
+      case 'DAY_CHECK_NOT_READY':
+        add(e.created_at, 'The customer is not ready for the visit', { tone: 'warn', quote: before(e.created_at, 'customer')?.text });
+        break;
       case 'VOICE_CALL_PLACED':
         add(e.created_at, d.trigger === 'no_reply' ? 'Still no answer, so we called' : 'The desk called the customer');
         break;

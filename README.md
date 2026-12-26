@@ -12,7 +12,7 @@ What a message means is decided by **our own trained model, running inside our s
 ## See it in five minutes
 
 1. **[Type a message into our model](https://dellivery-ndr-three.vercel.app/#inside)**, in English, Hindi, Hinglish or Tamil, and see what it understood.
-2. **[Start a chat](https://dellivery-ndr-three.vercel.app)** as the customer. Say "not today", then pick a day, then say yes. It is booked in the TMS sandbox. If the sandbox is down, the page offers a labelled simulation.
+2. **[Start a chat](https://dellivery-ndr-three.vercel.app)** as the customer. Say "not today", then pick a day, then say yes. It is booked in the TMS sandbox. If the sandbox is down, the page offers a labelled simulation. Then tap **"Skip to delivery day"**: the agent asks if someone is home and the cash is ready, while the trip can still be stopped.
 3. **[Open the console](https://dellivery-ndr-three.vercel.app/ops)** with a login below, find your chat, and open "What happened" for the whole case in plain words.
 4. Open "Bot controls" to see how a brand is paused or put on approval.
 5. Read [how we built it](https://dellivery-ndr-three.vercel.app/engineering) and the [pilot plan](https://dellivery-ndr-three.vercel.app/pilot).
@@ -63,6 +63,7 @@ Both hooks also work on the Render URL directly.
 | Bonus | The same call to a real phone | Built and tested in code, **not live**: needs a paid calling account | `src/voice/twilio.ts`; set `TWILIO_*` to switch on |
 | Bonus | Voice messages in the chat: speak a reply, hear any message | Done | Mic, speaker and "Listen" in the chat, `web/voice.js`. Uses the browser's own voices and speech recognition: works best in Chrome, Edge and Safari; Firefox can read aloud but not listen; a device without a Tamil or Hindi voice says so. Spoken pincodes are joined in `src/voice/spoken.ts` |
 | Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
+| Extra | Check before the visit: "Will someone be home, with ₹499 ready?" About two hours before the slot, once. Yes keeps the booking, no goes to the desk before the trip, "pay online" switches the order | Done | `sweepDayChecks` in `src/agent/engine.ts`, `test/daycheck.test.ts`. In a demo chat, tap "Skip to delivery day" after booking |
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
 | Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
 | Extra | Pilot report: results against the 4-week targets, rescued by reason, disputes by city | Done | Console, "Pilot report". No verdict under 30 chats, and on this demo the reply rate and time to resolve say "Needs a real pilot" |
@@ -82,7 +83,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 259 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 269 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
