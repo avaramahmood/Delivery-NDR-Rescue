@@ -366,6 +366,18 @@ export const T = {
     hi: 'मैं Dellivery का स्वचालित सहायक हूँ। किसी व्यक्ति से बात करने के लिए “agent please” लिखें।',
     ta: 'நான் Dellivery-யின் தானியங்கி உதவியாளர். எங்கள் குழுவில் ஒருவருடன் பேச “agent please” என அனுப்புங்கள்.',
   },
+  approval_wait: {
+    en: "Thank you. Our delivery team is checking this. You'll get the confirmation here in the chat.",
+    hinglish: 'Shukriya. Hamari delivery team ise check kar rahi hai. Confirmation isi chat mein milega.',
+    hi: 'धन्यवाद। हमारी डिलीवरी टीम इसे जाँच रही है। पुष्टि इसी चैट में मिलेगी।',
+    ta: 'நன்றி. எங்கள் டெலிவரி குழு இதைச் சரிபார்க்கிறது. உறுதிப்படுத்தல் இந்த உரையாடலிலேயே வரும்.',
+  },
+  approval_declined: {
+    en: "Our team couldn't confirm that. Please tell me another day or time, or the correct details.",
+    hinglish: 'Hamari team ise confirm nahi kar payi. Koi aur din ya time, ya sahi details batayein.',
+    hi: 'हमारी टीम इसकी पुष्टि नहीं कर पाई। कृपया कोई और दिन या समय, या सही विवरण बताइए।',
+    ta: 'எங்கள் குழுவால் இதை உறுதிப்படுத்த முடியவில்லை. வேறு நாள் அல்லது நேரம், அல்லது சரியான விவரங்களைச் சொல்லுங்கள்.',
+  },
   desk_ack: {
     en: "I've asked our delivery team to help you here in the chat.",
     hinglish: 'Maine delivery team se isi chat mein aapki madad karne ko kaha hai.',

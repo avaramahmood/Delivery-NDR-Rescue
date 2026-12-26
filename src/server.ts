@@ -23,6 +23,9 @@ import { computeMetrics } from './metrics.ts';
 import { Observability, log } from './obs.ts';
 import { BrandRegistry } from './brands.ts';
 import { maskPii } from './safety/pii.ts';
+import { tellStory } from './story.ts';
+import { weeklyReview, trainingRows, weekOf } from './review.ts';
+import { BRAND_MODES } from './control.ts';
 import { suggestedReplies } from './agent/suggest.ts';
 import { z } from 'zod';
 
@@ -325,6 +328,65 @@ export function createApp(d: AppDeps) {
     }),
   );
 
+  // The case in plain words, for someone who has to explain it
+  app.get(
+    '/api/ops/conversations/:id/story',
+    authed('viewer'),
+    asyncH(async (req, res) => {
+      const c = await d.store.getConversation(String(req.params.id));
+      if (!c) throw new NotFoundError('conversation not found');
+      const [messages, events, writes] = await Promise.all([d.store.listMessages(c.id), d.store.listEvents({ conversationId: c.id }), d.store.writesForNdr(c.awb, c.ndr_id)]);
+      res.json(tellStory(c, messages, events, writes));
+    }),
+  );
+
+  // Approval mode: let the customer's choice through, or send it back
+  app.post(
+    '/api/ops/conversations/:id/decision',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const { approve } = z.object({ approve: z.boolean() }).parse(req.body);
+      res.json({ conversation: publicConversation(await d.agent.decide(String(req.params.id), approve, req.session!.user)) });
+    }),
+  );
+
+  app.post(
+    '/api/ops/conversations/:id/erase',
+    authed('admin'),
+    asyncH(async (req, res) => {
+      await d.agent.erase(String(req.params.id), req.session!.user);
+      res.json({ ok: true });
+    }),
+  );
+
+  // Who decides for each brand: the bot, the bot with approval, or people only
+  app.get(
+    '/api/ops/brand-modes',
+    authed('viewer'),
+    asyncH(async (_req, res) => {
+      const brands = await d.store.brandCounts();
+      res.json({ resetMin: (d.config.agent.brandModeResetMs ?? 0) / 60_000, brands: await Promise.all(brands.map(async (b) => ({ ...b, ...(await d.agent.control.get(b.brand)) }))) });
+    }),
+  );
+  app.post(
+    '/api/ops/brand-modes',
+    authed('agent'),
+    asyncH(async (req, res) => {
+      const body = z.object({ brand: z.string().min(1).max(80), mode: z.enum(BRAND_MODES) }).parse(req.body);
+      if (!(await d.store.brandCounts()).some((b) => b.brand === body.brand)) throw new NotFoundError('no such brand');
+      res.json(await d.agent.control.set(body.brand, body.mode, req.session!.user));
+    }),
+  );
+
+  // Weekly check of 20 random readings
+  app.get(
+    '/api/ops/review',
+    authed('agent'),
+    asyncH(async (_req, res) => {
+      res.json(await weeklyReview(d.store, d.now?.() ?? new Date()));
+    }),
+  );
+
   app.get(
     '/api/ops/conversations/:id/tms',
     authed('viewer'),
@@ -396,14 +458,15 @@ export function createApp(d: AppDeps) {
     authed('agent'),
     asyncH(async (req, res) => {
       const body = z.object({ event_id: z.number().int().positive(), intent: z.string().regex(/^[a-z_]{2,40}$/) }).parse(req.body);
+      const now = d.now?.() ?? new Date();
       const c = await d.store.getConversation(String(req.params.id));
       const e = await d.store.getEvent(body.event_id);
       if (!c || !e || e.conversation_id !== c.id || e.type !== 'READER_READ') throw new NotFoundError('reading not found');
       // the message this reading belongs to is the last customer message saved before it
       const msg = (await d.store.listMessages(c.id)).filter((m) => m.sender === 'customer' && m.created_at <= e.created_at).at(-1);
       await d.store.addEvent({
-        conversation_id: c.id, awb: c.awb, type: 'READER_CORRECTED', actor: 'ops', trace_id: req.traceId,
-        detail: { reading: e.id, was: e.detail?.intent, intent: body.intent, lang: c.language, text: maskPii(msg?.text ?? '', { name: c.customer_name }), user: req.session!.user },
+        conversation_id: c.id, awb: c.awb, type: body.intent === e.detail?.intent ? 'READER_CHECKED' : 'READER_CORRECTED', actor: 'ops', trace_id: req.traceId,
+        detail: { week: weekOf(now), reading: e.id, was: e.detail?.intent, intent: body.intent, lang: c.language, text: maskPii(msg?.text ?? '', { name: c.customer_name }), user: req.session!.user },
       });
       res.json({ ok: true });
     }),
@@ -413,8 +476,8 @@ export function createApp(d: AppDeps) {
     '/api/ops/corrections.jsonl',
     authed('admin'),
     asyncH(async (_req, res) => {
-      const rows = await d.store.eventsOfType('READER_CORRECTED');
-      res.type('application/x-ndjson').send(rows.map((e) => JSON.stringify({ text: e.detail?.text, label: e.detail?.intent, was: e.detail?.was, lang: e.detail?.lang })).join('\n'));
+      const rows = await trainingRows(d.store);
+      res.type('application/x-ndjson').send(rows.map((r) => JSON.stringify(r)).join('\n'));
     }),
   );
 
@@ -639,6 +702,16 @@ export function createTick(d: AppDeps) {
         out.reminders = await d.agent.sweepReminders();
       } catch (e) {
         out.reminders = { error: (e as Error).message };
+      }
+      try {
+        if (d.config.retentionDays > 0) {
+          const before = new Date((d.now?.() ?? new Date()).getTime() - d.config.retentionDays * 86_400_000);
+          const ids = await d.store.erasable(before, 25);
+          for (const id of ids) await d.agent.erase(id, 'automatic clean-up');
+          out.erased = ids.length;
+        }
+      } catch (e) {
+        out.erased = { error: (e as Error).message };
       }
       try {
         // each write must be retried with the TMS key of the tenant it belongs to

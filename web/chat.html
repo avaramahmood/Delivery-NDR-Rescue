@@ -78,6 +78,7 @@
     .call:not(.ringing) { grid-template-rows: minmax(0, 1fr) auto; padding-top: calc(20px + env(safe-area-inset-top)); gap: 12px; } .call:not(.ringing) .tiny { display: none; } .call:not(.ringing) .call-info { max-height: 100%; min-height: 0; overflow-y: auto; align-content: center; } .call:not(.ringing) .call-foot { width: min(440px, 100%); }
     @media (max-height: 760px) { .call:not(.ringing) .call-ring { width: 56px; height: 56px; font-size: 24px; } .call:not(.ringing) .said { font-size: 17px; } }
     @media (max-width: 559px) { .call:not(.ringing) .call-ring { width: 64px; height: 64px; font-size: 27px; } .call:not(.ringing) h2 { font-size: 21px; } .call:not(.ringing) .said { font-size: 17px; max-height: none; } }
+    .home { margin-left: auto; padding: 11px 8px; font-size: 14px; font-weight: 600; } .home:not([hidden]) + .speaker { margin-left: 0; }
     .hint { margin: 0; padding: 8px 16px 0; font-size: 14px; color: var(--ink-2); } .hint:empty { display: none; }
     .call-main { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; } .call-main button { min-height: 54px; padding: 0 28px; border-radius: 999px; background: #202227; } .call-main .yes { background: var(--blue); } .call-main .bye { background: #d92d20; } .call button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
     @media (prefers-reduced-motion: reduce) { .call.listening .call-ring { animation: none; } .call.ringing .call-ring { animation: none; box-shadow: 0 0 0 8px var(--blue); } }
@@ -88,6 +89,7 @@
     <header class="top">
       <div class="avatar" aria-hidden="true">D</div>
       <div class="who"><strong id="title">Dellivery</strong><span id="status">Delivery updates</span><div id="simulation" hidden style="font-size:13px;font-weight:700;color:#925000">Simulated TMS · No real booking or payment</div></div>
+      <a class="home" id="home" href="/" hidden>Home</a>
       <button class="speaker" id="speaker" type="button" aria-pressed="false" aria-label="Read replies aloud" title="Read replies aloud" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
       </button>
@@ -126,6 +128,7 @@
     const WAITING = { en: 'Still checking. No need to resend.', hinglish: 'Check kar rahe hain. Dobara na bhejein.', hi: 'जाँच जारी है। दोबारा न भेजें।', ta: 'சரிபார்க்கிறோம். மீண்டும் அனுப்ப வேண்டாம்.' };
     const PLAY = { en: 'Listen', hinglish: 'Sunein', hi: 'सुनिए', ta: 'கேட்கவும்' };
     const LISTENING = { en: 'Listening… tap the mic when you finish.', hinglish: 'Sun rahe hain… bol kar mic dabayein.', hi: 'सुन रहे हैं… बोलकर माइक दबाइए।', ta: 'கேட்கிறது… பேசி முடித்ததும் மைக்கை அழுத்துங்கள்.' };
+    const MIC_NOTE = { en: 'Your browser may use an online service to turn speech into text.', hinglish: 'Aapka browser awaaz ko text mein badalne ke liye online service use kar sakta hai.', hi: 'आपका ब्राउज़र आवाज़ को लिखावट में बदलने के लिए ऑनलाइन सेवा का इस्तेमाल कर सकता है।', ta: 'பேச்சை எழுத்தாக மாற்ற உங்கள் உலாவி ஆன்லைன் சேவையைப் பயன்படுத்தக்கூடும்.' };
     const PROBLEM = {
       blocked: { en: 'The microphone is blocked. Allow it in your browser, or type your reply.', hinglish: 'Microphone band hai. Browser mein allow karein, ya type karein.', hi: 'माइक्रोफ़ोन बंद है। ब्राउज़र में अनुमति दीजिए, या लिखकर भेजिए।', ta: 'மைக்ரோஃபோன் தடுக்கப்பட்டுள்ளது. உலாவியில் அனுமதியுங்கள், அல்லது தட்டச்சு செய்யுங்கள்.' },
       silence: { en: "I didn't hear anything. Tap the mic and try again.", hinglish: 'Kuch sunai nahi diya. Mic dabakar phir bolein.', hi: 'कुछ सुनाई नहीं दिया। माइक दबाकर फिर बोलिए।', ta: 'எதுவும் கேட்கவில்லை. மைக்கை அழுத்தி மீண்டும் பேசுங்கள்.' },
@@ -196,6 +199,7 @@
       conv = data.conversation;
       document.getElementById('title').textContent = `Dellivery for ${conv.brand}`;
       document.getElementById('simulation').hidden = !conv.simulated;
+      document.getElementById('home').hidden = !conv.demo; // a real customer has no use for our website
       document.documentElement.lang = conv.language === 'hinglish' ? 'hi-Latn' : conv.language;
       input.placeholder = PLACEHOLDER[conv.language] ?? PLACEHOLDER.en;
       send.textContent = SEND[conv.language] ?? SEND.en;
@@ -437,7 +441,7 @@
         const typed = input.value;
         mic.classList.add('listening');
         mic.setAttribute('aria-pressed', 'true');
-        hint(L(LISTENING), true);
+        hint(`${L(LISTENING)} ${L(MIC_NOTE)}`, true);
         const r = await listen(conv?.language ?? 'en', (words) => { input.value = words; });
         mic.classList.remove('listening');
         mic.setAttribute('aria-pressed', 'false');

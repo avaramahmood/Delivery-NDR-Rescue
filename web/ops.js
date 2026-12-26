@@ -31,6 +31,7 @@ const OPS_REASON = {
   personal_upi: 'A personal UPI payment was requested. Verify the courier and payment channel.',
   door_word_mismatch: 'The courier could not give the correct door word. Verify the courier before collection.',
   delivery_disputed: 'The customer disputes a completed delivery. Request proof of handover.',
+  brand_paused: 'The bot is paused for this brand, so a person needs to answer.',
   no_reply: 'No reply after the reminder.',
   stalled: 'The customer stopped replying mid-conversation.',
   abusive: 'The customer was abusive; the bot closed politely. Review before any follow-up.',
@@ -96,6 +97,12 @@ const EVENT_LABEL = {
   READER_CORRECTED: 'Desk corrected the reading',
   COURIER_DISPUTED: "Customer disputes the courier's reason",
   FLAGGED_FOR_DESK: 'Flagged for the desk',
+  APPROVAL_ASKED: 'Waiting for a person to approve',
+  APPROVAL_WITHDRAWN: 'Customer wrote again, approval request taken back',
+  APPROVED: 'Desk approved',
+  APPROVAL_DECLINED: 'Desk declined',
+  READER_CHECKED: 'Desk checked the reading: right',
+  PERSONAL_DETAILS_ERASED: 'Personal details erased',
 };
 
 // what our reader can decide a message means, in the desk's words
@@ -110,6 +117,8 @@ const MEANING = {
   status: 'Asks where it is', which_order: 'Asks which order', question: 'Asks a question', otp_issue: 'Asks about an OTP', callback: 'Wants a call or a person',
   change_language: 'Wants another language', repeat: 'Asks to repeat', greeting: 'Says hello', off_topic: 'Off topic', abuse: 'Abusive', legal_threat: 'Threatens legal action',
   opt_out: 'Wants messages to stop', wrong_number: 'Wrong person',
+  cash_only: 'Will only pay cash', payment_trouble: 'Payment is not going through', personal_upi: 'Asked to pay a personal UPI', courier_lost: "Courier can't find the place",
+  delivery_disputed: 'Says it was never delivered', door_word_mismatch: 'Courier gave the wrong door word',
 };
 
 const S = {
@@ -167,6 +176,9 @@ function boot() {
   $('me').textContent = `${S.me.user}, ${{ viewer: 'ops head (view only)', agent: 'desk agent', admin: 'admin' }[S.me.role]}`;
   $('new-ndr').hidden = !can('agent');
   $('corrections').hidden = !can('admin');
+  $('review').hidden = !can('agent');
+  loadModes().catch(() => {});
+  setInterval(() => { if (!document.hidden) loadModes().catch(() => {}); }, 30_000);
   for (const [v, t] of Object.entries(REASONS)) {
     $('f-reason').append(el('option', { value: v, text: t }));
     $('n-reason').append(el('option', { value: v, text: t }));
@@ -217,7 +229,7 @@ async function loadMetrics() {
     ['Rescued', m.rescued, `${m.rescuedPct}% of contacted`],
     ['Median time to resolve', fmtMin(m.medianTimeToResolveMin), `90th percentile ${fmtMin(m.p90TimeToResolveMin)}`],
     ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
-    ['Courier disputed', m.courierDisputed, m.disputesByCity?.length ? m.disputesByCity.map((x) => `${x.city} ${x.disputed} of ${x.contacted}`).join(', ') : `${m.courierDisputedPct}% of contacted`],
+    ['Courier disputed', m.courierDisputed, m.disputesByCity.some((x) => x.unusual) ? `Look at ${m.disputesByCity.filter((x) => x.unusual).map((x) => x.city).join(', ')}` : m.courierDisputed ? 'no city stands out yet' : 'none so far'],
     ['Need a human', m.needsOps, m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : 'nobody waiting'],
   ];
   // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
@@ -321,10 +333,12 @@ function buildDetailShell() {
       el('div', { class: 'controls', id: 'd-controls' }),
       el('div', { class: 'tabs', role: 'tablist' }, [
         tabButton('chat', 'Conversation'),
+        tabButton('story', 'What happened'),
         tabButton('timeline', 'Timeline'),
         tabButton('tms', 'TMS record'),
       ]),
       el('section', { id: 'p-chat', role: 'tabpanel' }, [el('div', { class: 'convo', id: 'd-convo' }), el('div', { id: 'd-composer' }), el('div', { id: 'd-outcome' })]),
+      el('section', { id: 'p-story', role: 'tabpanel', hidden: true }),
       el('section', { id: 'p-timeline', role: 'tabpanel', hidden: true }),
       el('section', { id: 'p-tms', role: 'tabpanel', hidden: true }),
     ]),
@@ -338,13 +352,14 @@ function tabButton(key, label) {
 
 function showTab(key) {
   S.tab = key;
-  for (const k of ['chat', 'timeline', 'tms']) {
+  for (const k of ['chat', 'story', 'timeline', 'tms']) {
     const t = $(`t-${k}`);
     const p = $(`p-${k}`);
     if (t) t.setAttribute('aria-selected', String(k === key));
     if (p) p.hidden = k !== key;
   }
   if (key === 'tms') loadTms();
+  if (key === 'story') loadStory();
 }
 
 async function loadDetail() {
@@ -375,7 +390,7 @@ async function loadDetail() {
       ]),
     );
     $('d-track').replaceChildren(renderTrack(c));
-    $('d-why').replaceChildren(c.needs_ops ? el('div', { class: 'why', text: OPS_REASON[c.ops_reason] ?? 'This conversation needs a person.' }) : '');
+    $('d-why').replaceChildren(c.ops_reason === 'needs_approval' && c.pending ? approvalBox(c) : c.needs_ops ? el('div', { class: 'why', text: OPS_REASON[c.ops_reason] ?? 'This conversation needs a person.' }) : '');
     const dispute = d.events.findLast(e => e.type === 'COURIER_DISPUTED' && e.conversation_id === c.id);
     const request = dispute?.detail?.proof_request;
     if (request) {
@@ -399,6 +414,7 @@ async function loadDetail() {
     renderControls(c);
     renderOutcome(c);
     renderTimeline(d.events, d.writes);
+    if (S.tab === 'story') loadStory();
   }
 
   // chat: append only the new messages, so nothing jumps while the desk is reading
@@ -485,6 +501,17 @@ function renderControls(c) {
         },
       }),
     );
+  }
+  if (can('admin') && ['resolved', 'closed', 'opted_out', 'handed_off'].includes(c.state) && !c.pending?.approval && c.customer_name !== 'Erased') {
+    // two presses, because nothing can bring the details back
+    const b = el('button', { class: 'btn btn-quiet', type: 'button', text: 'Erase personal details', onclick: () => {
+      if (b.dataset.sure) return act('/erase', {}, 'Personal details erased').then(() => S.selected === c.id && select(c.id, { keepUrl: true })); // redraw: the chat view only adds new messages
+      b.dataset.sure = '1';
+      b.className = 'btn btn-danger';
+      b.textContent = 'Erase name, address and chat for good?';
+      setTimeout(() => { delete b.dataset.sure; b.className = 'btn btn-quiet'; b.textContent = 'Erase personal details'; }, 6000);
+    } });
+    box.append(b);
   }
   box.append(el('a', { class: 'btn btn-quiet', href: `/chat?c=${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: "Open the customer's view" }));
 }
@@ -602,6 +629,41 @@ async function act(suffix, body, okMessage) {
   }
   S.sig.detail = null;
   refresh();
+}
+
+/** Approval mode: what the customer agreed to, and the two answers. */
+function approvalBox(c) {
+  const p = c.pending;
+  const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const what = { reattempt: () => `Visit on ${day(p.date)}, ${p.slot}`, address: () => `New address: ${[p.line1, p.landmark, c.city, p.pincode].filter(Boolean).join(', ')}`, prepaid: () => 'Switch to paying online', rto: () => 'Return the parcel to the seller' }[p.kind]?.() ?? p.kind;
+  return el('section', { class: 'approve' }, [
+    el('div', {}, [el('strong', { text: what }), el('p', { text: p.approval?.stale ? 'The customer wrote again after saying yes. Read the chat, then decline this or record the outcome yourself.' : 'The customer said yes. Nothing is booked until you approve it.' })]),
+    can('agent') ? el('div', { class: 'approve-actions' }, [
+      p.approval?.stale ? null : el('button', { class: 'btn btn-ink', type: 'button', text: 'Approve and send', onclick: () => act('/decision', { approve: true }, 'Approved') }),
+      el('button', { class: 'btn', type: 'button', text: 'Decline and ask again', onclick: () => act('/decision', { approve: false }, 'Declined. The customer was asked for another choice.') }),
+    ]) : null,
+  ]);
+}
+
+/** The case in order, in plain words, for someone who has to explain it. */
+async function loadStory() {
+  const box = $('p-story'), id = S.selected;
+  if (!box || !id) return;
+  if (!box.childElementCount) box.replaceChildren(el('p', { class: 'muted', text: 'Reading the case…' }));
+  try {
+    const s = await call(`/api/ops/conversations/${encodeURIComponent(id)}/story`);
+    if (id !== S.selected) return;
+    const state = (c) => (c.ok === true ? ['good', 'Yes'] : c.ok === false ? ['bad', 'Problem'] : ['open', 'Note']);
+    const plain = [s.summary, '', ...s.checks.map((c) => `${state(c)[1]}: ${c.text}`), '', ...s.steps.map((x) => `${clock(x.at)}  ${x.title}${x.text ? `. ${x.text}` : ''}${x.quote ? `\n       "${x.quote}"` : ''}`)].join('\n');
+    box.replaceChildren(el('div', { class: 'story' }, [
+      el('p', { class: 'story-sum', text: s.summary }),
+      el('ul', { class: 'checks' }, s.checks.map((c) => el('li', { class: state(c)[0] }, [el('b', { text: state(c)[1] }), el('span', { text: c.text })]))),
+      el('div', {}, [el('button', { class: 'btn', type: 'button', text: 'Copy this account', onclick: () => navigator.clipboard.writeText(plain).then(() => toast('Copied. It contains the customer’s messages, so share it only inside the company.'), () => toast("Couldn't copy. Select the text instead.", 'error')) })]),
+      el('ol', { class: 'steps' }, s.steps.map((x) => el('li', { class: x.tone ?? '' }, [el('time', { text: clock(x.at) }), el('div', {}, [el('strong', { text: x.title }), x.text ? el('p', { text: x.text }) : null, x.quote ? el('q', { text: x.quote }) : null])]))),
+    ]));
+  } catch (err) {
+    box.replaceChildren(el('p', { class: 'muted', text: `Couldn't load the account: ${err.message}` }));
+  }
 }
 
 function renderTimeline(events, writes) {
@@ -758,7 +820,8 @@ $('report').addEventListener('click', async () => {
       el('h3', { class: 'section-title', text: 'Rescued, by what went wrong' }),
       table(['Reason', 'Contacted', 'Rescued', 'Share'], m.rescueByReason.map((r) => [REASONS[r.reason] ?? r.reason, r.contacted, r.rescued, `${r.rescuedPct}%`])),
       el('h3', { class: 'section-title', text: 'Disputed visits, by city' }),
-      m.disputesByCity.length ? table(['City', 'Contacted', 'Disputed'], m.disputesByCity.map((r) => [r.city, r.contacted, r.disputed])) : el('p', { class: 'small', text: 'None so far.' }),
+      m.disputesByCity.length ? table(['City', 'Replied', 'Disputed', 'Rate', 'Verdict'], m.disputesByCity.map((r) => [r.city, r.replied, r.disputed, r.enough ? `${r.pct}%` : 'Not shown yet', el('td', { class: r.unusual ? 'off' : '', text: r.unusual ? 'Unusually high: ask for visit proof' : r.enough ? 'In line with the rest' : 'Not enough replies' })])) : el('p', { class: 'small', text: 'None so far.' }),
+      el('p', { class: 'small', text: 'A rate needs at least 100 replies from a city. A dispute is a reason to ask for proof, not proof that a courier lied.' }),
       el('p', { class: 'small', text: 'The return rate itself (31% today, target under 24%) needs delivery results from the TMS, so it is not shown here.' }),
     );
   } catch (err) {
@@ -766,6 +829,69 @@ $('report').addEventListener('click', async () => {
   }
 });
 $('report-close').addEventListener('click', () => $('dlg-report').close());
+
+// ------------------------------------------------------------------ bot controls and the weekly check
+
+const MODE = { live: 'Bot works by itself', visits: 'Bot books visits, a person approves the rest', approve: 'A person approves everything', paused: 'Paused: people answer' };
+async function loadModes() {
+  const m = await call('/api/ops/brand-modes');
+  const held = m.brands.filter((b) => b.mode !== 'live');
+  $('held').hidden = !held.length;
+  $('held').textContent = held.map((b) => `${b.brand}: ${{ paused: 'bot paused', approve: 'every update needs approval', visits: 'address, payment and returns need approval' }[b.mode]}`).join('. ');
+  return m;
+}
+async function renderModes() {
+  const body = $('controls-body');
+  try {
+    const m = await loadModes();
+    body.replaceChildren(
+      ...m.brands.map((b) => {
+        const pick = el('select', { class: 'select', 'aria-label': `Who decides for ${b.brand}`, disabled: !can('agent') }, Object.entries(MODE).map(([value, text]) => el('option', { value, text, selected: value === b.mode })));
+        pick.addEventListener('change', async () => {
+          try {
+            await call('/api/ops/brand-modes', { method: 'POST', body: { brand: b.brand, mode: pick.value } });
+            toast(`${b.brand}: ${MODE[pick.value]}`);
+          } catch (err) { toast(err.message, 'error'); }
+          renderModes();
+        });
+        return el('div', { class: 'brand-row' }, [el('strong', { text: b.brand }), pick, el('span', { class: 'small muted', text: b.mode === 'live' ? `${b.open} open of ${b.cases} cases` : `Set by ${b.by} at ${clock(b.at)}${b.until ? `, back to normal at ${clock(b.until)}` : ''}` })]);
+      }),
+      el('p', { class: 'small', text: `Updates the customer already confirmed still go through. STOP always works. Automated tests are not affected.${m.resetMin ? ` This is a shared demo, so a setting ends by itself after ${m.resetMin} minutes.` : ''}` }),
+    );
+  } catch (err) { body.textContent = `Couldn't load the controls: ${err.message}`; }
+}
+$('controls').addEventListener('click', () => { $('dlg-controls').showModal(); renderModes(); });
+$('held').addEventListener('click', () => $('controls').click());
+
+async function renderReview() {
+  const body = $('review-body');
+  try {
+    const r = await call('/api/ops/review');
+    if (!r.items.length) return body.replaceChildren(el('p', { text: 'No messages to check from the last 7 days. Start a test chat and they will appear here.' }));
+    const judge = async (i, intent) => {
+      try {
+        await call(`/api/ops/conversations/${encodeURIComponent(i.conversation_id)}/corrections`, { method: 'POST', body: { event_id: i.id, intent } });
+        await renderReview();
+      } catch (err) { toast(err.message, 'error'); }
+    };
+    body.replaceChildren(
+      el('p', { style: 'margin:0;color:var(--ink);font-weight:600', role: 'status', text: r.checked ? `${r.right} of ${r.checked} checked were right. ${r.items.length - r.checked} left.` : `${r.items.length} to check.` }),
+      ...r.items.map((i) => {
+        const wrong = el('select', { class: 'select', 'aria-label': 'What it really means' }, [el('option', { value: '', text: 'Wrong, it means…' }), ...Object.entries(MEANING).filter(([k]) => k !== i.intent).sort((x, y) => x[1].localeCompare(y[1])).map(([value, text]) => el('option', { value, text }))]);
+        wrong.addEventListener('change', () => wrong.value && judge(i, wrong.value));
+        return el('div', { class: 'rv' }, [
+          el('p', { text: i.text }),
+          el('p', { class: 'small muted', text: `${LANGS[i.language] ?? i.language}. Read as: ${MEANING[i.intent] ?? i.intent.replaceAll('_', ' ')}, ${Math.round(i.confidence * 100)}% sure` }),
+          i.verdict ? el('p', { class: 'small', style: `color:var(--${i.verdict === 'right' ? 'green' : 'vermilion'});font-weight:600`, text: i.verdict === 'right' ? 'Right' : `Wrong: ${MEANING[i.correct] ?? i.correct}` })
+            : el('div', { class: 'rv-act' }, [el('button', { class: 'btn', type: 'button', text: 'Right', onclick: () => judge(i, i.intent) }), wrong]),
+        ]);
+      }),
+      el('p', { class: 'small', text: 'Names and numbers are masked, but a street name can remain, so treat this list as private. One message in five is kept aside for testing and never used for training. Messages read by fixed rules alone, such as STOP, are not in this list.' }),
+    );
+  } catch (err) { body.textContent = `Couldn't load the check: ${err.message}`; }
+}
+$('review').addEventListener('click', () => { $('dlg-review').showModal(); renderReview(); });
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
 
 $('health-close').addEventListener('click', () => $('dlg-health').close());
 

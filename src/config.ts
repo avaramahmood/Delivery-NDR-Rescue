@@ -41,6 +41,9 @@ const EnvSchema = z.object({
 
   REMINDER_AFTER_MIN: int(15),
   HANDOFF_AFTER_MIN: int(30),
+  /** the public demo is shared: a pause or approval setting ends by itself. 0 = stays until changed */
+  BRAND_MODE_RESET_MIN: z.coerce.number().min(0).default(60),
+  RETENTION_DAYS: z.coerce.number().min(0).default(0),
   OPT_OUT_SCOPE: z.enum(['shipment', 'phone']).optional().default('shipment'),
   OPS_CONTACT: str('1800-202-0505'),
   DESK_ALERT_WEBHOOK: str(),
@@ -89,7 +92,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       handoffAfterMs: e.HANDOFF_AFTER_MIN * 60_000,
       optOutScope: e.OPT_OUT_SCOPE,
       opsContact: e.OPS_CONTACT,
+      brandModeResetMs: e.BRAND_MODE_RESET_MIN * 60_000,
     },
+    /** days after which finished cases lose their personal details; 0 = never */
+    retentionDays: e.RETENTION_DAYS,
     poll: { enabled: e.POLL_ENABLED, intervalSec: e.POLL_INTERVAL_SEC, autoContactPerTick: e.AUTO_CONTACT_PER_TICK },
     llm: {
       providers: e.LLM_PROVIDERS.split(',').map((s) => s.trim()).filter(Boolean),

@@ -35,7 +35,8 @@ function onScroll() {
   const r = Math.min(1, Math.max(0, (h * 0.92 - routeTop) / (h * 0.5)));
   route.style.setProperty('--s', r); [...route.children].forEach((li, i) => li.classList.toggle('past', r >= i / 4 - 0.01));
   truck?.setVisible(pin ? pin.bottom > 0 : deskTop > 0);
-  const now = scenes[Math.round(p)]?.id;
+  // the last two sections cover the 3D scenes, so they are found by where they are on screen
+  const now = ['desk', 'inside'].find((id) => $('#' + id).getBoundingClientRect().top < h / 2) ?? scenes[Math.round(p)]?.id;
   $$('.nav a.link').forEach((a) => (a.hash === '#' + now ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }
 addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });

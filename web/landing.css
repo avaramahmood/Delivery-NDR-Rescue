@@ -73,7 +73,7 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
   .stage { position: sticky; inset: 0 auto auto; z-index: 2; height: 40svh; min-height: 230px; overflow: hidden; box-shadow: 0 2px 0 var(--blue), 0 6px 34px rgba(31,91,255,.26); }
   html { scroll-padding-top: 40svh; }
   .nav { height: 60px; } .nav.solid { background: none; backdrop-filter: none; } .past .nav.solid { background: rgba(8,9,11,.84); backdrop-filter: blur(18px); }
-  .nav a.link { display: none; } .nav .btn { min-height: 44px; } .brand { padding: 8px 0; }
+  .nav a.link:not(.keep) { display: none; } .nav { gap: 16px; } .nav a.link.keep { padding: 12px 0; opacity: .9; } .nav .btn { min-height: 44px; } .brand { padding: 8px 0; }
   .scene, .scene.tall, .scene.fixes { display: block; min-height: 0; padding: 0; }
   .scene > div, .scene.fixes > div { max-width: none; min-height: 66svh; padding: 30px max(16px, calc(50vw - 280px)) 56px; background: #0b0c0e; border-top: 1px solid rgba(255,255,255,.09); }
   #top > div { min-height: 60svh; padding-top: 24px; border-top: 0; } #languages > div, #fixes > div { background: #121317; }
@@ -96,3 +96,5 @@ footer { margin-top: 72px; display: flex; flex-wrap: wrap; gap: 8px 28px; justif
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .js [data-in] { opacity: 1; transform: none; } }
 .simulate { padding: 4px; font: inherit; font-size: 14px; font-weight: 600; color: inherit; background: transparent; border: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .simulate:disabled { opacity: .6; cursor: wait; }
+
+.pair-btn { display: flex; flex-wrap: wrap; gap: 0 12px; } .desk .btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); } .desk .btn.ghost:hover { background: rgba(255,255,255,.1); } .tested .small { color: #8f929b; margin-top: 14px; }

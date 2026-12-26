@@ -21,6 +21,7 @@ import { render, opening, dateLabel, slotLabel, addressLabel, relativeDayLabel, 
 import { maskPhone, shortHash, looksLikeAddress } from '../safety/pii.ts';
 import { promiseViolation } from '../safety/guard.ts';
 import type { PolicyKb } from './kb.ts';
+import { BrandControl } from '../control.ts';
 import { tidySpeech } from '../voice/spoken.ts';
 import type { DeskAlert } from '../alerts.ts';
 import type { IntentClassifier } from './llm.ts';
@@ -34,6 +35,8 @@ export type AgentConfig = {
   handoffAfterMs: number;
   optOutScope: 'shipment' | 'phone';
   opsContact: string;
+  /** a brand's pause or approval setting ends by itself after this long; 0 or absent = never */
+  brandModeResetMs?: number;
 };
 
 export type AgentDeps = {
@@ -74,6 +77,8 @@ type Pending = {
   next?: { date?: string; slot?: Slot };
   /** the address came with "and I'll pay online": offer the switch once the address is saved */
   pay?: boolean;
+  /** the customer said yes and a person must now approve it */
+  approval?: { stale?: boolean; hadReason?: string | null };
 };
 
 /** Places a voice call, by phone (Twilio) or inside the open chat page. Returns false when calling isn't possible. */
@@ -144,6 +149,7 @@ export class Agent {
   private readonly voice: VoiceDialer | null;
   intentModel: IntentModel | null;
   readonly reader: Pick<Reader, 'read'> | null;
+  readonly control: BrandControl;
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly pincodeCache = new Map<string, 'ok' | 'invalid' | 'unserviceable'>();
 
@@ -164,6 +170,7 @@ export class Agent {
     this.intentModel = deps.intentModel ?? null;
     this.reader = deps.reader ?? null;
     this.alert = deps.alert ?? null;
+    this.control = new BrandControl(this.store, this.now, this.config.brandModeResetMs);
   }
 
   /** Serialise everything that touches one conversation (duplicate deliveries, ops actions, reminders). */
@@ -262,6 +269,8 @@ export class Agent {
       const conv = await this.store.getConversation(id);
       if (!conv) throw new NotFoundError('conversation not found');
       if (conv.state !== 'queued') return [];
+      // someone who opened a demo chat is waiting for it; everyone else stays queued until the brand is back
+      if (conv.source !== 'demo' && conv.source !== 'simulation' && (await this.control.modeFor(conv)) === 'paused') return [];
       const keys = this.optOutKeys(conv);
       const suppressed =
         (await this.store.isOptedOut(keys.shipment)) || (this.config.optOutScope === 'phone' && (await this.store.isOptedOut(keys.phone)));
@@ -316,14 +325,50 @@ export class Agent {
     const lang = this.replyLang(conv.brand, spoken && heard === 'hi' && conv.language === 'hinglish' ? 'hinglish' : heard);
     base.language = lang;
     conv = await this.store.updateConversation(id, base);
-    if (conv.mode === 'human' && !parseMessage(text).optOut) {
+    const optOut = parseMessage(text).optOut;
+    const people = conv.mode === 'human' ? 'takeover' : (await this.control.modeFor(conv)) === 'paused' ? 'paused' : null;
+    const waiting = conv.pending as Pending | null;
+    // the bot isn't reading this message, so it may change what is waiting for approval: a person has to read it first
+    if (people && waiting?.approval && !optOut) conv = await this.store.updateConversation(id, { pending: { ...waiting, approval: { ...waiting.approval, stale: true } } });
+    if (people === 'takeover' && !optOut) {
       await this.event(conv, 'CUSTOMER_MESSAGE_DURING_TAKEOVER', null, 'customer', traceId);
       return [];
     }
+    if (people === 'paused' && !optOut) return this.toPeople(conv, lang, traceId);
 
     const turn: Turn = { asked: !!conv.needs_ops, conv, lang, tone: this.brands.get(conv.brand).tone, out: [], patch: {}, traceId };
-    await this.route(turn, await this.understand(turn, text), text);
+    const parsed = await this.understand(turn, text);
+    if (waiting?.approval && !parsed.optOut && !(await this.reopen(turn, parsed, text))) return this.flush(turn);
+    await this.route(turn, parsed, text);
     return this.flush(turn);
+  }
+
+  /** The brand is paused: a person answers. The customer is told once, and STOP still works. */
+  private async toPeople(conv: Conversation, lang: Lang, traceId?: string): Promise<string[]> {
+    const t: Turn = { asked: !!conv.needs_ops, conv, lang, tone: this.brands.get(conv.brand).tone, out: [], patch: {}, traceId };
+    this.say(t, 'desk_ack');
+    if ((await this.store.listMessages(conv.id)).some((m) => m.sender === 'agent' && m.text === t.out[0])) t.out = [];
+    if (!conv.needs_ops) {
+      Object.assign(t.patch, { needs_ops: 1, ops_reason: 'brand_paused' });
+      await this.event(conv, 'FLAGGED_FOR_DESK', { reason: 'brand_paused' }, 'agent', traceId);
+    }
+    return this.flush(t);
+  }
+
+  /** A message while a booking waits for approval. "Ok, thanks" changes nothing; anything else takes the request back. */
+  private async reopen(t: Turn, p: Parsed, text: string): Promise<boolean> {
+    const { approval, ...pending } = this.pending(t);
+    const news = this.bringsNewInfo(pending, p) || p.no || p.refuse || p.situation || p.isQuestion || p.callMe || p.wrongNumber || p.abusive || p.discountAsk || p.wantsPrepaid || p.postpone || p.unsure || !!p.address || hasSchedule(p);
+    if (!news && (p.yes || p.statusAsk || isPlainReply(text) || /^\W*(ok\w*|thanks?|thank you|shukriya|dhanyavaad|nandri|धन्यवाद|शुक्रिया|நன்றி)[\s.!]*$/iu.test(text))) {
+      this.say(t, 'approval_wait');
+      return false;
+    }
+    const back = { state: 'awaiting_confirm' as const, pending, needs_ops: approval?.hadReason ? 1 : 0, ops_reason: approval?.hadReason ?? null };
+    Object.assign(t.patch, back);
+    t.conv = { ...t.conv, ...back };
+    t.asked = !!back.needs_ops;
+    await this.event(t.conv, 'APPROVAL_WITHDRAWN', null, 'customer', t.traceId);
+    return true;
   }
 
   /** Rules read the facts (day, time, pincode, STOP); our trained reader says what the message is about. */
@@ -1033,12 +1078,25 @@ export class Agent {
 
   private async commit(t: Turn, pending: Pending) {
     const c = t.conv;
+    await this.event(c, 'CUSTOMER_CONFIRMED', { kind: pending.kind }, 'customer', t.traceId);
+    const mode = await this.control.modeFor(c);
+    if (mode !== 'approve' && !(mode === 'visits' && pending.kind !== 'reattempt')) return this.write(t, pending, 'agent');
+    Object.assign(t.patch, {
+      state: 'handed_off', needs_ops: 1, ops_reason: 'needs_approval',
+      pending: { ...pending, approval: { hadReason: c.needs_ops ? c.ops_reason : null } } satisfies Pending,
+    });
+    await this.event(c, 'APPROVAL_ASKED', { kind: pending.kind }, 'agent', t.traceId);
+    this.say(t, 'approval_wait');
+  }
+
+  /** The only way from a customer's yes to the TMS. */
+  private async write(t: Turn, pending: Pending, actor: 'agent' | 'ops') {
+    const c = t.conv;
     if (pending.kind === 'reattempt') pending.bookingNote = await this.bookingNote(c, pending, 'Rescheduled by customer via NDR chat');
     const { action, payload } = this.payloadFor(c, pending);
-    await this.event(c, 'CUSTOMER_CONFIRMED', { kind: pending.kind }, 'customer', t.traceId);
     const r = await this.writer.execute(
       this.shipmentFor(c),
-      { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId, actor: 'agent' },
+      { conversationId: c.id, awb: c.awb, ndrId: c.ndr_id, traceId: t.traceId, actor },
       action,
       payload as never,
     );
@@ -1141,6 +1199,7 @@ export class Agent {
       await this.withLock(candidate.id, async () => {
         const c = await this.store.getConversation(candidate.id);
         if (!c || !WAITING.includes(c.state) || c.mode === 'human' || !c.last_agent_at) return;
+        if ((await this.control.modeFor(c)) === 'paused') return;
         if (c.last_customer_at && c.last_customer_at > c.last_agent_at) return; // waiting on us, not on them
         const idle = nowMs - new Date(c.last_agent_at).getTime();
         if (c.reminder_count === 0 && idle >= this.config.reminderAfterMs) {
@@ -1221,6 +1280,37 @@ export class Agent {
       if (!c) throw new NotFoundError('conversation not found');
       await this.event(c, 'HUMAN_RELEASED', { user }, 'ops');
       return this.store.updateConversation(id, { mode: 'bot', assigned_to: null });
+    });
+  }
+
+  /** Approval mode: a person lets the customer's confirmed choice through, or sends it back. */
+  decide(id: string, approve: boolean, user: string): Promise<Conversation> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      const { approval, ...pending } = (c.pending ?? {}) as Pending;
+      if (!approval || c.state !== 'handed_off') throw new PolicyError('Nothing is waiting for approval here any more.');
+      if (approve && approval.stale) throw new PolicyError('The customer wrote again after saying yes. Read the chat, then record the outcome yourself or decline.');
+      if (approve && pending.kind === 'reattempt' && slotHasPassed({ date: pending.date, slot: pending.slot }, this.now())) throw new PolicyError('That slot has already passed. Decline it so the customer can choose another.');
+      const back = { needs_ops: approval.hadReason ? 1 : 0, ops_reason: approval.hadReason ?? null, pending: approve ? pending : null };
+      const t: Turn = { conv: { ...c, ...back, state: 'awaiting_confirm' }, lang: c.language, tone: this.brands.get(c.brand).tone, out: [], patch: { ...back, state: 'awaiting_reply' } };
+      await this.event(c, approve ? 'APPROVED' : 'APPROVAL_DECLINED', { kind: pending.kind, user }, 'ops');
+      if (approve) await this.write(t, pending, 'ops');
+      else this.say(t, 'approval_declined');
+      await this.flush(t);
+      return (await this.store.getConversation(id))!;
+    });
+  }
+
+  /** Remove a finished case's personal details for good. */
+  erase(id: string, user: string): Promise<void> {
+    return this.withLock(id, async () => {
+      const c = await this.store.getConversation(id);
+      if (!c) throw new NotFoundError('conversation not found');
+      if (!['resolved', 'closed', 'opted_out', 'handed_off'].includes(c.state) || (c.pending as Pending | null)?.approval) throw new PolicyError('This case is still open. Finish it before erasing the details.');
+      if ((await this.store.writesForNdr(c.awb, c.ndr_id)).some((w) => w.status === 'pending' || w.status === 'unconfirmed')) throw new PolicyError('A TMS update is still being confirmed. Try again once it has finished.');
+      await this.store.erasePersonal(c);
+      await this.event(c, 'PERSONAL_DETAILS_ERASED', { user }, 'ops');
     });
   }
 

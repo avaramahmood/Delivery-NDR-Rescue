@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pilot plan, Dellivery NDR Rescue</title>
+  <meta name="description" content="How the NDR Rescue pilot goes live: what each team asked for, what was left out, four stages with a rule for moving on, and how we would know it works.">
+  <meta name="theme-color" content="#08090b">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0c0e'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='21' fill='white'%3Ed%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/landing.css">
+  <link rel="stylesheet" href="/pilot.css">
+</head>
+<body class="plan">
+  <a class="skip" href="#asked">Skip to the plan</a>
+  <header class="nav solid">
+    <a class="brand" href="/">dellivery</a>
+    <a class="link" href="/">Home</a>
+    <a class="link" href="/#inside">How it works</a>
+    <a class="link keep" href="/pilot" aria-current="page">Pilot plan</a>
+    <a class="btn" href="/ops">Ops console</a>
+  </header>
+
+  <main>
+    <section class="open">
+      <h1>Earn the desk's trust. Then take the load.</h1>
+      <p class="lede">The bot starts with a person approving every booking. It gets more freedom only when the numbers allow it, and one switch takes that freedom back.</p>
+      <nav class="jump" aria-label="On this page"><a href="#asked">What we were told</a><a href="#weeks">Week by week</a><a href="#proof">How we'd know</a><a href="#left-out">What we left out</a><a href="#data">The data</a></nav>
+    </section>
+
+    <section id="asked">
+      <h2>Five people, five different worries.</h2>
+      <p class="lede">Each one changed what was built.</p>
+      <div class="asks">
+        <div class="ask-head" aria-hidden="true"><span>Who</span><span>What worries them</span><span>So we built</span></div>
+        <div><b>Ops head</b><p>Brands leaving over returns, and a rescue that costs more than ₹10</p><p>A pilot report against agreed targets, and our own model, so reading a message costs ₹0</p></div>
+        <div><b>Transport system team</b><p>Another double booking. Couriers were penalised for one last quarter</p><p>One key per booking, and we read the shipment back before trying again</p></div>
+        <div><b>NDR desk</b><p>A bot whose promises they have to walk back</p><p>Fixed replies that can't promise money, and any chat can be taken over</p></div>
+        <div><b>Legal</b><p>Phone numbers and addresses reaching an outside AI company</p><p>Our own server reads the messages. A rare fallback sees masked text only, and STOP is kept for good</p></div>
+        <div><b>The customer</b><p>Spam, scams and being argued with</p><p>One reminder and one call at most, their own language, and a door word to check the courier</p></div>
+      </div>
+      <div class="found">
+        <h3>Three things nobody mentioned</h3>
+        <p>We found these by testing the transport system ourselves. The booking code guards against all three.</p>
+        <ul>
+          <li>A booking sent without a key is saved twice.</li>
+          <li>A key used again with a different date quietly returns the old booking.</li>
+          <li>A new visit is accepted even after the return is confirmed.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="weeks">
+      <h2>Four stages. Each has to be earned.</h2>
+      <ol class="weeks">
+        <li><span class="when">Week 0</span><div><h3>A person approves everything</h3><p>One brand. The bot talks to customers, and the desk approves or declines what each customer chose.</p></div><p class="gate"><b>Move on when</b>the desk agrees with 95 of the last 100</p></li>
+        <li><span class="when">Week 1</span><div><h3>New visits go through by themselves</h3><p>Address changes, online payment and returns still wait for a person. We record the starting numbers.</p></div><p class="gate"><b>Move on when</b>there are no double bookings and no broken promises</p></li>
+        <li><span class="when">Weeks 2 to 3</span><div><h3>The bot handles every outcome</h3><p>The desk works only on cases that need a person, and checks 20 random messages a week.</p></div><p class="gate"><b>Move on when</b>fewer cases reach the desk each week</p></li>
+        <li><span class="when">Week 4</span><div><h3>Compare, then decide</h3><p>Parcels the bot handled against parcels handled the old way, by what was really delivered.</p></div><p class="gate"><b>Stop if</b>deliveries are no better than the old way</p></li>
+      </ol>
+      <div class="switch">
+        <div><h3>One switch, for one brand</h3><p>If something looks wrong, the desk pauses that brand and people answer. Customers are told a person will help, STOP still works, and other brands carry on. All four settings work in the console today.</p><a class="btn" href="/ops">Open the console</a></div>
+        <dl aria-label="Bot controls"><div><dt>Live</dt><dd>Bot works by itself</dd></div><div class="mid"><dt>Visits</dt><dd>Bot books visits, a person approves the rest</dd></div><div class="mid"><dt>Approve</dt><dd>A person approves everything</dd></div><div class="off"><dt>Paused</dt><dd>People answer</dd></div></dl>
+      </div>
+    </section>
+
+    <section id="proof">
+      <h2>A booking is not a delivery.</h2>
+      <p class="lede">So the result that counts comes from the transport system, not from the chat. Some failed deliveries keep going the old way, picked at random, or nobody can say what the bot changed.</p>
+      <table class="goals">
+        <thead><tr><th scope="col">Measure</th><th scope="col">Today</th><th scope="col">4-week goal</th></tr></thead>
+        <tbody>
+          <tr><td>Parcels returned, pilot brands</td><td>31%</td><td>Under 24%</td></tr>
+          <tr><td>Customers who answer</td><td>About 35%, by phone</td><td>Over 60%</td></tr>
+          <tr><td>Time to fix a failed delivery</td><td>Hours to days</td><td>Under 2 hours</td></tr>
+          <tr><td>New visits that end in a delivery</td><td>Not known</td><td>Over 70%</td></tr>
+          <tr><td>Double bookings, promises, messages after STOP</td><td>Not tracked</td><td>Zero</td></tr>
+        </tbody>
+      </table>
+      <p class="aside">To show returns really fell from 31% to 24%, each group needs about 640 parcels. A smaller fall, to 28%, needs about 3,600. These are goals, not a forecast: no real customer has used this yet.</p>
+    </section>
+
+    <section id="left-out">
+      <h2>What we left out, on purpose.</h2>
+      <dl class="left">
+        <div><dt>Real WhatsApp</dt><dd>Approval takes weeks. The chat runs on the web, and WhatsApp can replace it without changing the agent.</dd></div>
+        <div><dt>Calls to a real phone</dt><dd>Built, but switched off. It needs a calling account, and Legal has to agree, because a spoken address reaches another company.</dd></div>
+        <div><dt>Replies written by AI</dt><dd>They sound warmer, and can promise a refund. Fixed replies can't.</dd></div>
+        <div><dt>Discounts to save an order</dt><dd>That is the brand's money, so it is the brand's decision.</dd></div>
+        <div><dt>Predicting returns</dt><dd>It needs real delivery results. The sample data has none, so a prediction today would be a guess.</dd></div>
+      </dl>
+    </section>
+
+    <section id="data">
+      <h2>Every correction makes it better.</h2>
+      <div class="cols">
+        <div><h3>Learning</h3><p>Each week the desk checks 20 random messages, including ones the bot was sure about. One in five is kept aside for testing. A new model goes live only if it is no worse in any language.</p></div>
+        <div><h3>Visits that never happened</h3><p>When a customer says nobody came, we ask the courier for proof. A city is called unusual only after 100 replies, because small numbers mislead. A complaint starts a check. It doesn't prove a lie.</p></div>
+        <div><h3>Privacy</h3><p>An admin can erase one customer's details. Automatic clean-up is built and stays off until Legal picks the number of days. Bookings and STOP requests are kept.</p></div>
+      </div>
+      <div class="end"><p>See it from the customer's side, then from the desk.</p><a class="btn" href="/">Start a chat</a><a class="btn ghost" href="/ops">Open the console</a></div>
+      <footer><span>Demo orders only, and no real money moves.</span><span><a href="https://github.com/avaramahmood/Delivery-NDR-Rescue/blob/main/docs/discovery.md">Discovery note</a> &nbsp; <a href="https://github.com/avaramahmood/Delivery-NDR-Rescue/blob/main/docs/pilot-plan.md">Full pilot plan</a></span></footer>
+    </section>
+  </main>
+</body>
+</html>

@@ -21,12 +21,48 @@ function quantile(sorted: number[], q: number): number | null {
   return round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
 }
 
+/** below this many replies a dispute rate says more about luck than about couriers (simulated in docs/pilot-plan.md) */
+export const ENOUGH_REPLIES = 100;
+
+/** Chance of seeing at least k disputes out of n if this place were no different from the rest. */
+export function chanceOf(k: number, n: number, p: number): number {
+  if (k <= 0) return 1;
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  let log = n * Math.log1p(-p);
+  let below = 0;
+  for (let i = 0; i < k; i++) {
+    below += Math.exp(log);
+    log += Math.log((n - i) / (i + 1)) + Math.log(p / (1 - p));
+  }
+  return Math.max(0, 1 - below);
+}
+
 const countBy = (xs: Conversation[], key: (c: Conversation) => string | null) =>
   xs.reduce<Record<string, number>>((acc, c) => {
     const k = key(c) ?? 'none';
     acc[k] = (acc[k] ?? 0) + 1;
     return acc;
   }, {});
+
+/** Only people who replied can dispute a visit, so the rate is out of replies. A place is called unusual only with enough replies. */
+export function disputeRates(contacted: Conversation[], disputes: { has(id: string): boolean }) {
+  const cities = Object.entries(Object.groupBy(contacted.filter((c) => c.first_reply_at || disputes.has(c.id)), (c) => c.city || 'Unknown'))
+    .map(([city, cs]) => ({ city, replied: cs!.length, disputed: cs!.filter((c) => disputes.has(c.id)).length }));
+  const total = cities.reduce((s, x) => ({ replied: s.replied + x.replied, disputed: s.disputed + x.disputed }), { replied: 0, disputed: 0 });
+  const compared = cities.filter((x) => x.replied >= ENOUGH_REPLIES).length;
+  return cities
+    .filter((x) => x.disputed > 0)
+    .map((x) => {
+      const enough = x.replied >= ENOUGH_REPLIES;
+      const others = total.replied - x.replied;
+      // the more places we compare, the stricter each comparison has to be
+      const unusual = enough && others >= ENOUGH_REPLIES && chanceOf(x.disputed, x.replied, (total.disputed - x.disputed) / others) < 0.05 / compared;
+      return { ...x, pct: round((x.disputed / x.replied) * 100), enough, unusual };
+    })
+    .sort((a, b) => Number(b.unusual) - Number(a.unusual) || Number(b.enough) - Number(a.enough) || (a.enough ? b.pct - a.pct : b.disputed - a.disputed))
+    .slice(0, 8);
+}
 
 export async function computeMetrics(store: Store, filter: { source?: string } = {}) {
   const convs = (await store.allConversations()).filter((c) => filter.source ? c.source === filter.source : c.source !== 'simulation');
@@ -57,9 +93,7 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
     courierDisputed: disputes.size,
     courierDisputedPct: contacted.length ? round((disputes.size / contacted.length) * 100) : 0,
     /** where customers say the visit never happened: the feed names no hub, so city is the closest we can group by */
-    disputesByCity: Object.entries(Object.groupBy(contacted, (c) => c.city || 'Unknown'))
-      .map(([city, cs]) => ({ city, contacted: cs!.length, disputed: cs!.filter((c) => disputes.has(c.id)).length }))
-      .filter((x) => x.disputed > 0).sort((a, b) => b.disputed - a.disputed).slice(0, 8),
+    disputesByCity: disputeRates(contacted, disputes),
     longestWaitMin: waiting.length ? round(Math.max(...waiting)) : null,
     readerCorrections: (await store.eventsOfType('READER_CORRECTED')).filter(e => e.conversation_id && ids.has(e.conversation_id)).length,
     rescueByReason: reasons.sort((a, b) => b.contacted - a.contacted),

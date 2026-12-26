@@ -72,9 +72,10 @@ export class Poller {
   }
 
   async contactFresh(): Promise<number> {
+    // paused brands are left out of the query, or their waiting cases would use up every turn
     if (this.o.autoContactPerTick <= 0) return 0;
     const cutoff = this.now().getTime() - this.o.contactWindowHours * 3_600_000;
-    const ids = await this.o.store.freshQueued(this.tenantId, new Date(cutoff), this.o.autoContactPerTick);
+    const ids = await this.o.store.freshQueued(this.tenantId, new Date(cutoff), this.o.autoContactPerTick, await this.o.agent.control.paused());
     for (const id of ids) await this.o.agent.contact(id);
     return ids.length;
   }

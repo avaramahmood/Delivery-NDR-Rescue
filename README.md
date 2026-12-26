@@ -7,7 +7,7 @@ What a message means is decided by **our own trained model, running inside our s
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
 - **Backend** (same API, also serves the UI): https://dellivery-ndr-api-erl1.onrender.com/healthz
-- Docs: [discovery note](docs/discovery.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
+- Docs: [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
 
 ## Test logins (ops console)
 
@@ -15,7 +15,7 @@ What a message means is decided by **our own trained model, running inside our s
 |---|---|---|---|
 | Desk agent | any name | `agent-seuWWmzh` | read, take over chats, message customers, record outcomes, create test NDRs |
 | Ops head (viewer) | any name | `viewer-6y3uw_X4` | read conversations, timelines and metrics |
-| Admin | any name | `admin-8CkucX0d` | agent + override an existing booking, trigger a poll |
+| Admin | any name | `admin-8CkucX0d` | agent + override an existing booking, erase personal details, trigger a poll |
 
 These are pilot test credentials for the sandbox. They are set by env vars and are rotated by changing them in Render.
 
@@ -58,7 +58,12 @@ Both hooks also work on the Render URL directly.
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
 | Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
 | Extra | Pilot report: results against the 4-week targets, rescued by reason, disputes by city | Done | Console, "Pilot report". No verdict under 30 chats |
-| Extra | Disputed visits by city | Done | `src/metrics.ts`, "Courier disputed" in the console |
+| Extra | Disputed visits by city | Done | `src/metrics.ts`, Pilot report. Shown as a rate out of replies, with no verdict under 100 replies |
+| Extra | "What happened": one case explained in order, with checks (yes before write, one visit, confirmed by the TMS) | Done | Console tab, `src/story.ts` |
+| Extra | Bot controls per brand: works by itself, books visits only, approval for everything, paused | Done | Console, `src/control.ts`. Eval hooks always see the normal bot. On the shared demo a setting ends after 60 minutes (`BRAND_MODE_RESET_MIN`) |
+| Extra | Weekly check: 20 random readings judged by the desk; one in five kept aside for testing | Done | Console, `src/review.ts` |
+| Extra | Erase one case's personal details (admin); automatic clean-up | Erase works; clean-up is built and **off until `RETENTION_DAYS` is set** | `Store.erasePersonal` |
+| Extra | Pilot plan: rollout stages, comparison group, data and privacy | Done | [docs/pilot-plan.md](docs/pilot-plan.md), `/pilot` |
 | Extra | 148 new full chats in five ways of writing | 134 right on the first try with the round 4 reader, 148 after fixing the rules and moving to round 5 | `test/chats/unseen.txt`; `node scripts/chats.ts unseen`. Read since, so now a regression set |
 | Extra | Labelled simulated TMS | Done | A separate sample shipment can be booked while the sandbox is unavailable. |
 | Extra | Grounded policy answers with abstention, LLM fallback with masking, RBAC, observability panel, public demo | Done | `src/agent/kb.ts`, `llm.ts`, `src/auth.ts`, `src/obs.ts` |
@@ -67,7 +72,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 214 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 229 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |

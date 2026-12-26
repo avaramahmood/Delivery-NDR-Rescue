@@ -23,8 +23,9 @@ Rule of thumb for the next customer: anything in `config/`, the TMS section of `
 |---|---|
 | Health panel shows many 429s | Another client shares the TMS key, or more than one instance is running. Lower `TMS_RATE_LIMIT_PER_MIN` or confirm a single instance |
 | "waiting for confirmation" count grows in the health panel | TMS writes are timing out. They retry each tick (read-back first). If they stay, check TMS status with Karan; conversations sit in "Updating TMS" and the customer has been told |
-| A customer complains about a wrong booking | Open the shipment in the console, Timeline tab: the confirmation message the customer replied "yes" to, the write key, and whether it was confirmed by response or read-back. An admin can override with "Override an existing booking" |
+| A customer complains about a wrong booking | Open the shipment in the console, "What happened" tab (every raw event is in Timeline): the confirmation message the customer replied "yes" to, the write key, and whether it was confirmed by response or read-back. An admin can override with "Override an existing booking" |
 | Need-a-human count spikes | Filter "Only chats that need a human"; the reason is shown on each conversation |
+| Something looks wrong with one brand | Bot controls, set the brand to Paused. People answer, STOP still works, other brands carry on. Updates already confirmed by the customer still finish |
 | Outside LLM down | Nothing to do: it is only a fallback. Our own reader and the rules carry on |
 | "Message reader: off" in the health panel | The model didn't download at build. Redeploy; until then the rules answer |
 | Teach the reader from desk corrections | Export corrections, add them to `kaggle/gaps.txt`, run `kaggle/train_reader.py` on a free Kaggle GPU, test with `kaggle/tests/run_reader.py`, publish a new release and update `config/reader-model.json` |
@@ -46,7 +47,7 @@ Every miss gets added to `scripts/eval.ts` as a case before the fix, so the harn
 
 ## Explaining a wrong reschedule to the ops head (how the system answers it)
 
-The console's Timeline tab for that shipment shows, in order: the slot the bot read back in the customer's language, the customer's "yes", the write with its idempotency key, and how it was confirmed. That separates the three possible causes:
+The console's "What happened" tab for that shipment shows, in order and in plain words: the slot the bot read back in the customer's language, the customer's "yes", the write with its idempotency key, and how it was confirmed. That separates the three possible causes:
 
 - **The customer confirmed the wrong slot** (e.g. said "kal" late at night meaning the next morning): the read-back is there, and the fix is a clearer read-back (the date is always shown with weekday and date, never only "tomorrow").
 - **We misunderstood and the customer said yes anyway**: an NLU gap. It goes into the eval set with the correct gold, the rule gets fixed, the harness re-runs across all 300 samples.

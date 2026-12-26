@@ -61,6 +61,7 @@ flowchart LR
 | NLU | `src/agent/nlu.ts`, `lang.ts`, `dates.ts` | Local rules for intents, slots, dates (IST, no Sundays), addresses and pincodes in four languages |
 | Reader | `src/agent/reader.ts`, `understand.ts` | Our own MuRIL student (8 layers, 4-bit, 108 MB). `understand.ts` joins it with the rules: it decides only when ≥ 80% sure (≥ 55% if the rules found nothing), facts always come from rules, and a yes needs both to agree. Downloaded at build time and checksum-verified; if it's missing the rules carry on |
 | Voice | `src/voice/web.ts`, `twilio.ts` | One call to a customer who ignored the reminder: inside the open chat page, or by phone when a Twilio account is set. Same agent, same confirm-before-write `web/voice.js` speaks and listens with the browser's own services, in the chat and the call; `spoken.ts` tidies what was heard |
+| Control and learning | `src/control.ts`, `story.ts`, `review.ts` | Who decides for each brand (stored in `kv`, checked before every write); one case told in plain words; the weekly random check |
 | Desk alerts | `src/alerts.ts` | One line to Slack or Google Chat when a customer needs a person: reason, brand, city, AWB. No customer details. Off until `DESK_ALERT_WEBHOOK` is set |
 | Desk replies | `src/agent/suggest.ts` | Ready replies in the customer's language, from the same fixed templates |
 | Templates | `src/agent/templates.ts` | Every customer-facing sentence in four languages and scripts; brand tone |
@@ -136,6 +137,8 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |
 | Desk alerts | The webhook link dies and nobody notices | Failures are logged and never block a chat; the console list stays the source of truth |
 | Voice | A device reads Tamil with an English voice, or the microphone hears nothing | No matching voice means no speech and a clear note; silence, a blocked microphone and no connection each show what to do next |
+| Approval | The customer changes their mind while a booking waits | Any new request takes the approval back; if a person was answering, approving is refused until they act on the chat |
+| Brand control | A pause everyone forgot | A yellow bar in the console names the brand; each setting shows who made it, when, and when it ends |
 | Policy KB | Confident match to the wrong entry | Margin rule between top two entries; answers are fixed and true, so the worst case is irrelevant rather than false |
 | LLM fallback | Provider degrades (slow, confidently wrong) | 4 s timeout, schema check, confidence ≥ 0.6, provider fallback; every call logged on the timeline with provider and latency |
 | PII masking | A new PII shape passes unmasked | Every 3+ digit run masked; address-like messages never sent to the LLM |

@@ -302,11 +302,11 @@ export class Store {
   }
 
   /** Ids of cases not contacted yet whose failed attempt is recent, newest first. The database filters, not this process. */
-  async freshQueued(tenantId: string, since: Date, limit: number): Promise<string[]> {
+  async freshQueued(tenantId: string, since: Date, limit: number, skipBrands: string[] = []): Promise<string[]> {
     const rows = await this.rows(
       `SELECT id FROM conversations WHERE state = 'queued' AND tenant_id = ? AND julianday(json_extract(ndr, '$.attempted_at')) >= julianday(?)
-       ORDER BY julianday(json_extract(ndr, '$.attempted_at')) DESC LIMIT ?`,
-      [tenantId, since.toISOString(), limit],
+       ${skipBrands.length ? `AND brand NOT IN (${skipBrands.map(() => '?').join(',')})` : ''} ORDER BY julianday(json_extract(ndr, '$.attempted_at')) DESC LIMIT ?`,
+      [tenantId, since.toISOString(), ...skipBrands, limit],
     );
     return rows.map((r) => String(r.id));
   }
@@ -432,6 +432,52 @@ export class Store {
 
   async getKv(k: string): Promise<string | undefined> {
     return (await this.one<{ v: string }>('SELECT v FROM kv WHERE k = ?', [k]))?.v;
+  }
+
+  kvStartingWith(prefix: string): Promise<{ k: string; v: string }[]> {
+    return this.many<{ k: string; v: string }>('SELECT k, v FROM kv WHERE substr(k, 1, ?) = ?', [prefix.length, prefix]);
+  }
+
+  async brandCounts(): Promise<{ brand: string; cases: number; open: number }[]> {
+    const rows = await this.rows(`SELECT brand, COUNT(*) AS n, SUM(state IN ('queued','awaiting_reply','awaiting_confirm','resolving')) AS open FROM conversations WHERE source <> 'eval' GROUP BY brand ORDER BY brand`);
+    return rows.map((r) => ({ brand: String(r.brand), cases: Number(r.n), open: Number(r.open) }));
+  }
+
+  // ------------------------------------------------------------ erasing personal details
+
+  /** Finished cases nobody has touched since the given time and that still hold personal details. */
+  async erasable(before: Date, limit: number): Promise<string[]> {
+    const rows = await this.rows(
+      `SELECT c.id FROM conversations c WHERE c.state IN ('resolved','closed','opted_out','handed_off') AND c.needs_ops = 0 AND c.updated_at < ? AND c.customer_name <> 'Erased'
+       AND NOT EXISTS (SELECT 1 FROM writes w WHERE w.conversation_id = c.id AND w.status IN ('pending','unconfirmed')) ORDER BY c.updated_at LIMIT ?`,
+      [before.toISOString(), limit],
+    );
+    return rows.map((r) => String(r.id));
+  }
+
+  /**
+   * Removes the name, address, chat text and phone fingerprint of one case, in one step.
+   * Kept: the AWB, dates, reason, outcome and booking keys (disputes, results, no double booking) and any STOP request.
+   */
+  async erasePersonal(c: Conversation): Promise<void> {
+    const ndr = c.ndr as Record<string, any>;
+    const kept = { ...ndr, customer: { name: 'Erased', phone: '', preferred_language: ndr.customer?.preferred_language ?? null }, address: { line1: 'Erased', city: c.city, pincode: '' }, courier_remark: '' };
+    const { line1: _l, landmark: _m, pincode: _p, note: _n, payment_link: _pay, ...detail } = (c.outcome_detail ?? {}) as Record<string, unknown>;
+    // events and writes carry addresses, notes and copies of the shipment: only named, harmless fields stay
+    const SAFE = "'action','code','via','outcome','reason','key','kind','intent','confidence','used','was','lang','user','reading','attempt_no','source','language','channel','slot','date','mode'";
+    const safeJson = (col: string) => `(SELECT json_group_object(key, value) FROM json_each(${col}) WHERE key IN (${SAFE}) AND type NOT IN ('object','array'))`;
+    await this.client.batch(
+      [
+        { sql: `UPDATE messages SET text = '[erased]' WHERE conversation_id = ?`, args: [c.id] },
+        { sql: `UPDATE events SET detail = ${safeJson('detail')} WHERE conversation_id = ? AND detail IS NOT NULL`, args: [c.id] },
+        { sql: `UPDATE writes SET payload = ${safeJson('payload')}, response = NULL, error_message = NULL WHERE conversation_id = ?`, args: [c.id] },
+        {
+          sql: `UPDATE conversations SET customer_name = 'Erased', phone_masked = '', phone_hash = '', pending = NULL, ndr = ?, outcome_detail = ? WHERE id = ?`,
+          args: [JSON.stringify(kept), c.outcome_detail ? JSON.stringify(detail) : null, c.id],
+        },
+      ],
+      'write',
+    );
   }
 
   async setKv(k: string, v: string): Promise<void> {
