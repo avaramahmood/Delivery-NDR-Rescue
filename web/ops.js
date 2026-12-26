@@ -217,14 +217,14 @@ async function loadMetrics() {
     ['Rescued', m.rescued, `${m.rescuedPct}% of contacted`],
     ['Median time to resolve', fmtMin(m.medianTimeToResolveMin), `90th percentile ${fmtMin(m.p90TimeToResolveMin)}`],
     ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
-    ['Courier disputed', m.courierDisputed, `${m.courierDisputedPct}% of contacted`],
+    ['Courier disputed', m.courierDisputed, m.disputesByCity?.length ? m.disputesByCity.map((x) => `${x.city} ${x.disputed} of ${x.contacted}`).join(', ') : `${m.courierDisputedPct}% of contacted`],
     ['Need a human', m.needsOps, m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : 'nobody waiting'],
   ];
   // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
   $('metrics').replaceChildren(
     ...cells.map(([k, v, s], i) => {
       const tone = i === cells.length - 1 ? (m.needsOps > 0 ? ' alert' : ' calm') : '';
-      return el('div', { class: `plate${tone}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s })]);
+      return el('div', { class: `plate${tone}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s, title: s })]);
     }),
   );
   document.title = m.needsOps > 0 ? `(${m.needsOps}) NDR desk` : 'NDR desk';

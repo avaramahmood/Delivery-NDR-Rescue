@@ -19,7 +19,7 @@ function onScroll() {
   queued = false;
   const y = scrollY, h = innerHeight, max = document.documentElement.scrollHeight - h;
   // read every position first, write afterwards, so scrolling never forces an extra layout
-  const at = scenes.map((s) => [s.offsetTop, s.offsetHeight]), routeTop = route.getBoundingClientRect().top, deskTop = $('#desk').getBoundingClientRect().top;
+  const at = scenes.map((s) => [s.offsetTop, s.offsetHeight]), routeTop = route.getBoundingClientRect().top, deskTop = $('#inside').getBoundingClientRect().top;
   $('.meter').style.setProperty('--p', max > 0 ? y / max : 0);
   $('.nav').classList.toggle('solid', y > 30);
   // progress runs 0,1,2... as each section's centre passes the middle of the screen

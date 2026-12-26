@@ -43,6 +43,7 @@ const EnvSchema = z.object({
   HANDOFF_AFTER_MIN: int(30),
   OPT_OUT_SCOPE: z.enum(['shipment', 'phone']).optional().default('shipment'),
   OPS_CONTACT: str('1800-202-0505'),
+  DESK_ALERT_WEBHOOK: str(),
   POLL_ENABLED: bool,
   POLL_INTERVAL_SEC: int(60),
   AUTO_CONTACT_PER_TICK: int(3),

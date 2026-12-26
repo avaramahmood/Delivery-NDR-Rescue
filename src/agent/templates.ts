@@ -84,6 +84,30 @@ export const T = {
     hi: 'आपका डोर वर्ड “{word}” है। पहले कूरियर से बुलवाएँ। ख़ुद न बताएँ। अगर वे न बताएँ या ग़लत बताएँ तो पैसे न दें और हमें यहाँ लिखें।',
     ta: 'உங்கள் சரிபார்ப்புச் சொல் “{word}”. கூரியரை முதலில் சொல்லச் சொல்லுங்கள். நீங்களே சொல்ல வேண்டாம். சொல்லாவிட்டால் அல்லது தவறாகச் சொன்னால் பணம் கொடுக்காமல் இங்கே தெரிவிக்கவும்.',
   },
+  also_when: {
+    en: 'If you want to choose the day too, just type it, for example "tomorrow evening".',
+    hinglish: 'Din bhi chunna ho toh bas likh dein, jaise "kal shaam".',
+    hi: 'दिन भी चुनना हो तो बस लिख दीजिए, जैसे "कल शाम"।',
+    ta: 'நாளையும் தேர்வு செய்ய விரும்பினால் எழுதுங்கள், உதாரணம்: "நாளை மாலை".',
+  },
+  part_payment: {
+    en: 'The full amount has to be paid one way: ₹{amount} in cash at the door, or ₹{amount} online. I can\'t split it.',
+    hinglish: 'Poora payment ek hi tarike se hota hai: ₹{amount} cash delivery par, ya ₹{amount} online. Aadha-aadha nahi ho sakta.',
+    hi: 'पूरा भुगतान एक ही तरीके से होता है: डिलीवरी पर ₹{amount} नकद, या ₹{amount} ऑनलाइन। आधा-आधा नहीं हो सकता।',
+    ta: 'முழுத் தொகையையும் ஒரே முறையில் செலுத்த வேண்டும்: டெலிவரியின்போது ₹{amount} பணமாக, அல்லது ₹{amount} ஆன்லைனில். பாதிப் பாதியாகச் செலுத்த முடியாது.',
+  },
+  open_box: {
+    en: "I can't promise the parcel can be opened before you pay; that depends on {brand}. I've asked our team to reply to you here.",
+    hinglish: 'Payment se pehle parcel kholne ka vaada main nahi kar sakta, ye {brand} par depend karta hai. Maine team se yahan jawab dene ko kaha hai.',
+    hi: 'भुगतान से पहले पार्सल खोलने का वादा मैं नहीं कर सकता, यह {brand} पर निर्भर है। मैंने टीम से यहीं जवाब देने को कहा है।',
+    ta: 'பணம் செலுத்தும் முன் பார்சலைத் திறக்கலாம் என்று என்னால் உறுதியளிக்க முடியாது; அது {brand}-ஐப் பொறுத்தது. இங்கே பதிலளிக்க எங்கள் குழுவிடம் கேட்டுள்ளேன்.',
+  },
+  needs_change: {
+    en: "I'll tell the courier you need change, but I can't promise they'll have it. The amount is ₹{amount}, so exact cash is safest.",
+    hinglish: 'Main courier ko bata dunga ki aapko chhutta chahiye, par pakka nahi keh sakta ki unke paas hoga. Amount ₹{amount} hai, ho sake toh utna hi cash rakhein.',
+    hi: 'मैं कूरियर को बता दूँगा कि आपको छुट्टे चाहिए, पर पक्का नहीं कह सकता कि उनके पास होंगे। राशि ₹{amount} है, हो सके तो उतना ही नकद रखें।',
+    ta: 'உங்களுக்குச் சில்லறை தேவை என்று கூரியரிடம் தெரிவிக்கிறேன், ஆனால் அவரிடம் இருக்கும் என்று உறுதியளிக்க முடியாது. தொகை ₹{amount}; சரியான பணத்தை வைத்திருப்பது நல்லது.',
+  },
   door_word_ok: {
     en: 'Yes, your door word is “{word}”. If the courier said it first, you can pay ₹{amount} in cash. If you had to tell them, do not pay and write to us here.',
     hinglish: 'Haan, aapka door word “{word}” hai. Agar courier ne pehle khud bola hai toh ₹{amount} cash de sakte hain. Agar aapko batana pada toh paise na dein aur yahan likhein.',

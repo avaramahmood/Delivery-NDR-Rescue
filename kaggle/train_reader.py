@@ -3,6 +3,10 @@
 # generated phrases, and MASSIVE (Apache-2.0) as "not about this delivery".
 import subprocess, sys
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'onnx', 'onnxruntime'], check=True)
+gpu = subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'], capture_output=True, text=True).stdout
+if 'P100' in gpu:  # Kaggle's own PyTorch no longer runs on a P100, so install one that does before importing it
+    subprocess.run([sys.executable, '-m', 'pip', 'uninstall', '-q', '-y', 'torchvision', 'torchaudio'], check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'torch==2.7.1', '--index-url', 'https://download.pytorch.org/whl/cu126', '--extra-index-url', 'https://pypi.org/simple'], check=True)
 import json, random, re, gzip, urllib.request, collections, os, glob, time
 import numpy as np, torch, torch.nn as nn
 from transformers import AutoTokenizer, AutoModel, get_linear_schedule_with_warmup
@@ -10,6 +14,7 @@ from transformers import AutoTokenizer, AutoModel, get_linear_schedule_with_warm
 SEED = 7
 random.seed(SEED); np.random.seed(SEED); torch.manual_seed(SEED)
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+if dev == 'cuda': (torch.ones(8, 8, device=dev) @ torch.ones(8, 8, device=dev)).sum().item()  # stop now, not after the downloads, if this GPU can't run
 print('device', dev, torch.cuda.get_device_name(0) if dev == 'cuda' else '')
 find = lambda n: sorted(glob.glob(f'/kaggle/input/**/{n}', recursive=True) + glob.glob(n))[0]
 KEEP = (0, 2, 3, 5, 6, 8, 9, 11)  # layers of the full model that start the small one
@@ -85,7 +90,7 @@ FORM = {'en': ['{d} {t}', 'come {d} {t}', '{t} {d} please', 'can you deliver {d}
 AREA = ['MG Road', 'Gandhi Nagar', 'Sector 14', 'Anna Nagar', 'Lake View Colony', 'Station Road', 'Civil Lines', 'T Nagar', 'HSR Layout', 'Karol Bagh', 'Shastri Nagar']
 MARK = ['SBI ATM', 'the temple', 'City Mall', 'Govt school', 'Apollo Pharmacy', 'petrol pump', 'park', 'metro station']
 SLOT, PAT, plabel = {}, [], None
-for line in [*open([f for f in glob.glob('/kaggle/input/**/patterns.txt', recursive=True)][0], encoding='utf8'), *open(find('gap_patterns.txt'), encoding='utf8')]:
+for line in [*open(find('patterns.txt'), encoding='utf8'), *open(find('gap_patterns.txt'), encoding='utf8')]:
     line = line.strip()
     if line.startswith('@'): n, g, r = re.match(r'@(\w+) (\w+): (.*)', line).groups(); SLOT[n, g] = [q.strip() for q in r.split('|')]
     elif line.startswith('#'): plabel = line[1:].strip()

@@ -193,12 +193,16 @@ const NO = [
 const SLOT_PATTERNS: Record<Slot, RegExp[]> = {
   morning: [/\b(morning|subah|subha|savere|kaalai\w*|kalaila|before\s+(lunch|noon))\b/i, /(सुबह|सवेरे)/, /காலை/],
   afternoon: [/\b(afternoon|(?<!before\s)noon|dopahar|dopehar|lunch\s*time|after\s+lunch|mathiyam|madhiyam)\b/i, /दोपहर/, /(மதியம்|பிற்பகல்)/],
-  evening: [/\b(evening|night|tonight|shaam|sham|raat|maalai\w*|saayangaalam|sayangalam)\b/i, /(शाम|रात)/, /(மாலை|சாயங்காலம்|இரவு)/],
+  evening: [/\b(evening|night|tonight|shaam|sham|raat|maalai\w*|sa+ya?nga+lam\w*|sa+yan(?:dh?|th?)i?ram\w*)\b/i, /(शाम|रात)/, /(மாலை|சாயங்கால|சாயந்த|சாயந்தி|இரவு)/],
 };
 
 const DAY_PATTERNS: [number, RegExp[]][] = [
   // longest phrases first: "day after tomorrow" contains "tomorrow", நாளை மறுநாள் contains நாளை
-  [2, [/\b(day\s+after\s+tomorrow|overmorrow|parso|parson|parsoon)\b/i, /परसों/, /(நாளை\s*மறுநாள்|மறுநாள்)/]],
+  [2, [/\b(day\s+after\s+tomorrow|overmorrow|parso|parson|parsoon)\b/i, /परसों/, /(நாளை\s*மறுநாள்|மறுநாள்)/,
+    /\b(?:in|after)\s+(?:2|two)\s+days\b|\b(?:2|two)\s+days\s+(?:later|from\s+(?:now|today))\b|\b(?:2|do)\s+din\s+(?:ke\s+)?baad\b|\b(?:2|rendu|irandu)\s+na+l\s+(?:kazh?i(?:chu|ththu|thu)|apparam)\b/i,
+    /(?:2|दो)\s+दिन\s+(?:के\s+)?बाद/, /(?:2|ரெண்டு|இரண்டு)\s*நாள்?\s*(?:கழி|அப்புறம்)\S*/]],
+  [3, [/\b(?:in|after)\s+(?:3|three)\s+days\b|\b(?:3|three)\s+days\s+(?:later|from\s+(?:now|today))\b|\b(?:3|teen)\s+din\s+(?:ke\s+)?baad\b|\b(?:3|moonu|mu+nu)\s+na+l\s+(?:kazh?i(?:chu|ththu|thu)|apparam)\b/i,
+    /(?:3|तीन)\s+दिन\s+(?:के\s+)?बाद/, /(?:3|மூணு|மூன்று)\s*நாள்?\s*(?:கழி|அப்புறம்)\S*/]],
   [1, [/\b(tomorrow|tmrw|tmr|kal|naalaiku|nalaiku|naalai|nalai)\b/i, hiWord('कल'), /நாளை/]],
   [0, [/\b(today|tonight|this\s+(morning|afternoon|evening)|aaj|innaiku|innaikku|inniku)\b/i, hiWord('आज'), /(இன்று|இன்னைக்கு|இன்றைக்கு)/]],
 ];
@@ -300,7 +304,14 @@ export function doorWordWrong(raw: string): boolean {
   ].some((re) => re.test(text));
 }
 
+const PART_PAYMENT = /\b(?:half|aadha|adha|aadhe|paathi|pathi|part(?:ial)?)\b[^.?!]*\b(?:cash|online|upi|pay|payment|paise|paisa|kaasu|panam|amount)\b|आध[ाे][^।?!]*(?:कैश|नकद|ऑनलाइन|पैसे|पेमेंट|भुगतान)|பாதி[^.?!]*(?:கேஷ்|காசு|பணம்|ஆன்லைன்)/i;
+const OPEN_FIRST = /\b(?:open|check|see|try|inspect)\b[^.?!]*\b(?:before|first|then)\b[^.?!]*(?:\bpay\w*|\btak\w*|\?|$)|\bopen\s*box\b|\b(?:khol|kholke|dekh|dekhke)\w*\b[^.?!]*\b(?:pehle|phir|fir|sakt\w*|baad)\b|(?:खोल|देख)\S*[^।?!]*(?:पहले|सकत|फिर|बाद)|(?:திறந்து|தொறந்து|பிரிச்சு|பிரித்து)\s*(?:பா|பார்)|\b(?:thorandhu|pirichu)\s+pa\w*/i;
+const NEEDS_CHANGE = /\b(?:change|chhutt?a|khull?a|chutta|chillarai|chillara)\b[^.!]*\b(?:for|have|get|bring|hai|hoga|milega|laana|lana|rakhna|iruk\w*|venum|\d{3,4})\b|\b(?:500|2000|200)\b[^.!]*\b(?:change|chhutt?a|khull?a|chutta|chillarai)\b|(?:छुट्ट|खुल्ल)[ाे]|சில்லறை\s*(?:இருக்|வேணும்|கிடை|எடு|கொண்டு)/i;
+
 function explicitSituation(text: string): string | undefined {
+  if (PART_PAYMENT.test(text)) return 'part_payment';
+  if (OPEN_FIRST.test(text) && !parseAddress(text)) return 'open_box';
+  if (NEEDS_CHANGE.test(text) && !/\b(?:no|not|dont|don'?t|nahi|nhi|illa)\b|नहीं|இல்ல/i.test(text)) return 'needs_change';
   const asks = ASKS.find(([, re]) => re.test(text));
   if (asks) return 'ask_' + asks[0];
   if (/\b(?:want|send|deliver|bring)\b[^.]*\b(?:at|to)\s+(?:my\s+|the\s+)?(?:office|work\s*place|shop)\b(?:\s+instead)?[\s.!]*$/i.test(text) && /\b(?:not\s+(?:at\s+)?(?:my\s+)?home|instead)\b/i.test(text)) return 'address';
@@ -515,6 +526,8 @@ const LANDMARK_SUFFIX: [RegExp, boolean][] = [
   [/^(.+?)\s+(?:ke\s+paas|ke\s+pass|के\s+पास|அருகில்|அருகே|பக்கத்தில்|பக்கத்துல|பக்கத்துல இருக்கு|கிட்ட|pa[kt]+[ae]th?u?la|kitta|near)$/i, false],
   [/^(.+?\s+(?:ke\s+saamne|ke\s+peeche|के\s+सामने|के\s+पीछे|எதிரில்|எதிர்ல|ethir(?:e|la|il)))$/i, true],
 ];
+/** "the address is right": they are not sending a new one */
+const ADDRESS_IS_RIGHT = /(?:पता|एड्रेस)\s+(?:तो\s+)?(?:बिल्कुल\s+)?(?:सही|ठीक)\s+(?:है|ही)|(?:முகவரி|அட்ரஸ்)\s*(?:எல்லாம்\s*)?(?:சரி(?!யான|\s*இல்ல|யில்ல))/;
 
 const hasDigit = (s: string) => /\d/.test(s);
 const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s,.;:-]+|[\s,.;:।-]+$/g, '').trim();
@@ -531,7 +544,18 @@ export function isValidPincodeFormat(pin: string | undefined): boolean {
   return !!pin && /^[1-9]\d{5}$/.test(pin);
 }
 
-function extractLandmark(seg: string): string | undefined {
+/** The answer to "which landmark is nearby?": whatever place they name, without "near" around it. */
+export function landmarkAnswer(raw: string): string | undefined {
+  const text = clean(normalize(raw).replace(/^(?:it'?s|its|it\s+is|there\s+is|there'?s|we\s+are|ghar|वो|यह)\s+/i, ''));
+  if (text.length < 3 || text.length > 90 || !/\p{L}{2}/u.test(text)) return undefined;
+  return extractLandmark(text) || text;
+}
+export const namesAPlace = (raw: string) =>
+  !!extractLandmark(clean(normalize(raw))) ||
+  /\b(?:temple|mandir|masjid|mosque|church|school|college|hospital|clinic|bank|atm|park|mall|market|shop|store|dukaa?n|station|stop|stand|pump|gate|chowk|circle|signal|tower|theatre|hotel|kovil|kadai|palli|pallikoodam|aaspathiri)\b|मंदिर|मस्जिद|स्कूल|अस्पताल|बैंक|पार्क|दुकान|चौक|स्टेशन|பள்ளி|ஸ்கூல்|கோவில்|கோயில்|கடை|பேங்க்|வங்கி|ஆஸ்பத்திரி|மருத்துவமனை|பார்க்|ஸ்டாண்ட்|ஸ்டேஷன்|மசூதி|சர்ச்/i.test(normalize(raw));
+
+function extractLandmark(raw: string): string | undefined {
+  const seg = raw.replace(/\s+(?:iruk+u|iruk+ku|hai|है|இருக்கு|இருக்கிறது)$/i, '');
   for (const [re, keepWhole] of [...LANDMARK_PREFIX, ...LANDMARK_SUFFIX]) {
     const m = seg.match(re);
     if (m) return clean(keepWhole ? m[0] : m[1]);
@@ -543,6 +567,7 @@ function extractLandmark(seg: string): string | undefined {
 export function parseAddress(raw: string): AddressParse | undefined {
   const text = normalize(raw);
   const pin = findPincode(text);
+  if (!pin && !hasDigit(text) && ADDRESS_IS_RIGHT.test(text)) return undefined;
   const hasCue = any(text, ADDRESS_CUE);
   if (!pin && !hasCue) return undefined;
 

@@ -21,6 +21,7 @@
     <a class="link" href="#languages">Languages</a>
     <a class="link" href="#once">Booked once</a>
     <a class="link" href="#fixes">What it fixes</a>
+    <a class="link" href="#inside">How it works</a>
     <a class="link" href="#desk">For the desk</a>
     <a class="btn" href="/ops">Ops console</a>
   </header>
@@ -33,7 +34,7 @@
     <section class="scene" id="top">
       <div>
         <h1 data-in>Failed at the door. Fixed on chat.</h1>
-        <p class="lede" data-in>Pick what went wrong and be the customer. The agent replies in your language and books the fix.</p>
+        <p class="lede" data-in>Pick what went wrong and be the customer. The agent replies in English, Hindi, Hinglish or Tamil and books the fix. Orders, names and amounts here are demo data.</p>
         <form class="ask" id="demo-form" data-in>
           <div class="two">
             <div class="field"><label for="reason">What went wrong</label><select class="select" id="reason"></select></div>
@@ -61,7 +62,7 @@
     <section class="scene tall" id="languages">
       <div>
         <h2 data-in>Answers the way they type.</h2>
-        <p class="lede" data-in>Every booking is read back. Nothing is saved until the customer says yes.</p>
+        <p class="lede" data-in>Hindi and Tamil work in their own script or in English letters. Every booking is read back, and nothing is saved until the customer says yes.</p>
         <div class="langs" role="tablist" aria-label="Conversation language" data-in>
           <button role="tab" type="button" data-lang="hinglish" aria-controls="talk">Hinglish</button><button role="tab" type="button" data-lang="hi" aria-controls="talk">हिन्दी</button><button role="tab" type="button" data-lang="ta" aria-controls="talk">தமிழ்</button><button role="tab" type="button" data-lang="en" aria-controls="talk">English</button>
         </div>
@@ -97,6 +98,7 @@
               <tr><td>Address not found</td><td><q>Flat 402, Sai Residency, near the temple, 400069</q></td><td>Corrected address, for the next attempt</td><td><button class="btn" type="button" data-reason="ADDRESS_ISSUE" aria-label="Try this chat: Address not found">Try this chat</button></td></tr>
               <tr><td>Cash not ready</td><td><q>I will pay online</q></td><td>Order switched from cash to prepaid</td><td><button class="btn" type="button" data-reason="COD_NOT_READY" aria-label="Try this chat: Cash not ready">Try this chat</button></td></tr>
               <tr><td>Asked to come later</td><td><q>திங்கள் காலை</q></td><td>Monday morning</td><td><button class="btn" type="button" data-reason="FUTURE_DELIVERY_REQUESTED" aria-label="Try this chat: Asked to come later">Try this chat</button></td></tr>
+              <tr><td>Customer says nobody came</td><td><q>main ghar pe tha, koi nahi aaya</q></td><td>A new visit, and a proof request for the desk to send the courier</td><td><button class="btn" type="button" data-reason="CUSTOMER_NOT_REACHABLE" aria-label="Try this chat: Customer says nobody came">Try this chat</button></td></tr>
               <tr><td>Refused at the door</td><td><q>नहीं चाहिए, वापस ले जाओ</q></td><td>Return started, once they confirm</td><td><button class="btn" type="button" data-reason="CUSTOMER_REFUSED" aria-label="Try this chat: Refused at the door">Try this chat</button></td></tr>
             </tbody>
           </table>
@@ -105,12 +107,40 @@
       </div>
     </section>
 
+    <section id="inside">
+      <div class="desk inside">
+        <div class="desk-top">
+          <h2 data-in>Trained for one job.</h2>
+          <p class="lede" data-in>A small model trained for this project works out what the customer means. Written rules read days, addresses and STOP. Neither can book anything until the customer confirms.</p>
+        </div>
+        <div class="door" data-in>
+          <div>
+            <h3>The courier says the word first</h3>
+            <p>Cash orders get a door word when a new visit is booked. The customer sees it in the chat and the courier sees it in the delivery note. Wrong word, or no word? Don't pay, and tell us here.</p>
+          </div>
+          <div class="pair">
+            <p class="said"><span>Customer's chat</span>Your door word is “Lemon 62”. Ask the courier to say it first.</p>
+            <p class="note"><span>Courier's note</span>Say Lemon 62 before collecting cash.</p>
+          </div>
+        </div>
+        <div class="tested" data-in>
+          <h3>How it did in testing</h3>
+          <dl>
+            <div><dt>Full chats in five ways of writing, scored on the first try</dt><dd>134 of 148</dd></div>
+            <div><dt>Single messages the model never trained on</dt><dd>150 of 159</dd></div>
+            <div><dt>Tricks and failures: lost replies, system down, double yes</dt><dd>26 of 26</dd></div>
+          </dl>
+          <p class="small">We wrote these tests ourselves. A pilot with real customers comes next.</p>
+        </div>
+      </div>
+    </section>
+
     <section id="desk">
       <div class="desk">
         <div class="desk-top">
           <h2 data-in>Every chat, one screen.</h2>
           <div data-in>
-            <p class="lede">Watch conversations live, take one over, book an outcome, and see each shipment's full history beside the TMS record.</p>
+            <p class="lede">Watch conversations live, take one over, book an outcome, and see each shipment's full history beside the TMS record. Disputed visits are counted by city.</p>
             <a class="btn" href="/ops">Open the ops console</a>
             <p class="small">Test logins are in the <a href="https://github.com/avaramahmood/Delivery-NDR-Rescue#test-logins-ops-console">project README</a>.</p>
           </div>
@@ -119,8 +149,11 @@
           <div data-in><h3>STOP means stop</h3><p>One word, and the customer never hears from us again about that order.</p></div>
           <div data-in><h3>No loose promises</h3><p>No refunds, discounts or free delivery, from the agent or the desk.</p></div>
           <div data-in><h3>A person when it matters</h3><p>If it can't understand, it says so and hands the chat to the desk.</p></div>
+          <div data-in><h3>Quiet customers get a call</h3><p>One reminder, then the open chat rings and asks the question aloud. After that, a person takes over.</p></div>
+          <div data-in><h3>Booked on a yes</h3><p>A maybe is never treated as a yes, and a second yes never books twice.</p></div>
+          <div data-in><h3>Phone numbers stay masked</h3><p>The desk sees only part of the number, and customers can't look up anyone else's order.</p></div>
         </div>
-        <footer><span>Pilot for Dellivery. Re-attempts today to 3 days ahead, never on Sunday.</span><a href="https://github.com/avaramahmood/Delivery-NDR-Rescue">Source code</a></footer>
+        <footer><span>Pilot for Dellivery. Re-attempts today to 3 days ahead, never on Sunday. Demo orders only, and no real money moves.</span><a href="https://github.com/avaramahmood/Delivery-NDR-Rescue">Source code</a></footer>
       </div>
     </section>
   </main>

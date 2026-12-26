@@ -55,6 +55,9 @@ Both hooks also work on the Render URL directly.
 | Bonus | The same call to a real phone | Built and tested in code, **not live**: needs a paid calling account | `src/voice/twilio.ts`; set `TWILIO_*` to switch on |
 | Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
+| Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
+| Extra | Disputed visits by city | Done | `src/metrics.ts`, "Courier disputed" in the console |
+| Extra | 148 new full chats in five ways of writing | 134 right on the first try with the round 4 reader, 144 after fixing the rules | `test/chats/unseen.txt`; `node scripts/chats.ts unseen`. Read since, so now a regression set |
 | Extra | Labelled simulated TMS | Done | A separate sample shipment can be booked while the sandbox is unavailable. |
 | Extra | Grounded policy answers with abstention, LLM fallback with masking, RBAC, observability panel, public demo | Done | `src/agent/kb.ts`, `llm.ts`, `src/auth.ts`, `src/obs.ts` |
 
@@ -62,7 +65,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 193 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 202 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |

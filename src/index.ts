@@ -9,6 +9,7 @@ import { BrandRegistry } from './brands.ts';
 import { PolicyKb } from './agent/kb.ts';
 import { IntentClassifier } from './agent/llm.ts';
 import { Poller } from './poller.ts';
+import { deskAlert } from './alerts.ts';
 import { createApp, createTick } from './server.ts';
 import { Observability, log } from './obs.ts';
 import { IntentModel } from './agent/intentModel.ts';
@@ -46,7 +47,7 @@ const phone = TwilioDialer.fromEnv(process.env, config.publicUrl, config.session
 // Without a phone account the call rings inside the customer's open chat page instead.
 const webDialer = phone ? null : new WebDialer();
 const voice = phone ?? webDialer;
-const agent = new Agent({ store, writer, tmsFor, config: config.agent, brands, kb: PolicyKb.load(), classifier, intentModel, reader, voice });
+const agent = new Agent({ store, writer, tmsFor, config: config.agent, brands, kb: PolicyKb.load(), classifier, intentModel, reader, voice, alert: deskAlert(process.env.DESK_ALERT_WEBHOOK, `${config.publicUrl || ''}/ops`, log) });
 const opsTms = config.tms.apiKey ? tmsFor(config.tms.apiKey) : null;
 const poller =
   opsTms && config.poll.enabled

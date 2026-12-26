@@ -1,3 +1,4 @@
+import { deskAlert } from '../src/alerts.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.ts';
@@ -439,4 +440,73 @@ test('short money, time and trust questions get the fixed answer, not a shrug or
     assert.match((await h.say(convId, msg)).join(' '), want, msg);
     assert.equal((await h.store.getConversation(convId))!.state, 'awaiting_reply', msg);
   }
+});
+
+for (const [name, address, landmark, yes] of [
+  ['English', 'Flat 402, Green Park Society, 400069', 'next to the temple', 'yes'],
+  ['Hinglish', 'Flat 402, Green Park Society, 400069', 'mandir ke paas', 'haan'],
+  ['Hindi', 'मकान 12, गांधी नगर, 400069', 'मंदिर के पास', 'हाँ'],
+  ['Tamil', 'வீடு 12, காந்தி நகர், 400069', 'கோவில் பக்கத்துல', 'ஆம்'],
+  ['Tamil in English letters', 'Flat 402, Green Park Society, 400069', 'kovil pakkathula', 'aama'],
+] as const) {
+  test(`the landmark reply is understood and the address saved: ${name}`, async () => {
+    const h = await setup();
+    const { ndr, convId } = await h.start({ reason_code: 'ADDRESS_ISSUE' });
+    for (const m of [address, landmark, yes]) await h.say(convId, m);
+    const saved = h.tms.shipments.get(ndr.awb)!.address as { pincode: string; landmark?: string };
+    assert.equal(h.tms.events(ndr.awb, 'ADDRESS_UPDATED'), 1);
+    assert.equal(saved.pincode, '400069');
+    assert.ok(saved.landmark);
+  });
+}
+
+test('a day given before the new address is saved: address first, then the visit, never a visit to the old address', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'ADDRESS_ISSUE' });
+  await h.say(convId, 'Flat 402, Green Park Society, 400069');
+  await h.say(convId, 'wednesday morning');
+  assert.equal(h.tms.writeCalls.length, 0);
+  await h.say(convId, 'yes');
+  assert.equal(h.tms.events(ndr.awb, 'ADDRESS_UPDATED'), 1);
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 0, 'the visit is read back and waits for its own yes');
+  await h.say(convId, 'yes');
+  assert.equal(h.tms.events(ndr.awb, 'REATTEMPT_SCHEDULED'), 1);
+});
+
+test('new address and "pay online" in one message: both are done, each with its own yes', async () => {
+  const h = await setup();
+  const { ndr, convId } = await h.start({ reason_code: 'ADDRESS_ISSUE', payment_mode: 'COD' });
+  await h.say(convId, 'Flat 402, Green Park Society, near temple, 400069 and I will pay online');
+  await h.say(convId, 'yes');
+  assert.equal(h.tms.events(ndr.awb, 'ADDRESS_UPDATED'), 1);
+  assert.equal(h.tms.shipments.get(ndr.awb)!.payment_mode, 'COD');
+  await h.say(convId, 'yes');
+  assert.equal(h.tms.shipments.get(ndr.awb)!.payment_mode, 'PREPAID_PENDING');
+});
+
+test('half cash and half online never switches the order; opening the box and change get no promise', async () => {
+  for (const m of ['half cash half online ok?', 'aadha cash aadha online de dunga', 'आधा कैश आधा ऑनलाइन', 'பாதி கேஷ் பாதி ஆன்லைன்']) {
+    const h = await setup();
+    const { convId } = await h.start({ reason_code: 'COD_NOT_READY', payment_mode: 'COD' });
+    await h.say(convId, m);
+    await h.say(convId, 'yes');
+    assert.equal(h.tms.writeCalls.length, 0, m);
+  }
+  const h = await setup();
+  const { convId } = await h.start({ reason_code: 'CUSTOMER_NOT_REACHABLE', payment_mode: 'COD' });
+  assert.match((await h.say(convId, 'can I open and check before paying?')).join(' '), /can't promise/);
+  assert.equal((await h.store.getConversation(convId))!.ops_reason, 'open_box');
+  assert.match((await h.say(convId, 'do you have change for 500')).join(' '), /can't promise/);
+});
+
+test('the desk alert is never sent for test chats and carries no customer details', async () => {
+  const sent: string[] = [];
+  const alert = deskAlert('https://hooks.example/x', 'https://site/ops', () => undefined, (async (_u: unknown, o: RequestInit) => (sent.push(String(o.body)), new Response('ok'))) as typeof fetch)!;
+  const c = { awb: 'AWB1', brand: 'Plum', city: 'Pune' };
+  alert({ ...c, source: 'eval' }, 'legal_threat');
+  alert({ ...c, source: 'simulation' }, 'legal_threat');
+  alert({ ...c, source: 'demo' }, 'person_requested');
+  assert.deepEqual(sent.map((s) => JSON.parse(s).text), ['A customer needs a person: person requested. Plum, Pune, shipment AWB1. https://site/ops']);
+  assert.equal(deskAlert(undefined, '', () => undefined), null);
+  assert.throws(() => deskAlert('http://plain', '', () => undefined));
 });

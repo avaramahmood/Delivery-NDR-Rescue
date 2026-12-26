@@ -1,0 +1,149 @@
+# Clock: Monday 10:00 IST. 1 = Tuesday, 2 = Wednesday, 3 = Thursday. 148 chats written on 26 Dec before the agent saw any of them.
+CUSTOMER_NOT_REACHABLE | en | sorry i was in the shower // tomorrow after 5 // yes | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | en | my phone was dead // can he come wednesday around noon // yes please | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | en | tmrw mrng // y | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | en | day after tomorrow, evening // perfect | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | en | thursday morning // wait no, wednesday morning // yes | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | en | I was at the gym, tomorrow 7am to 9am is best // confirmed | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | en | is this a scam? // ok. tomorrow evening // yes | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | en | how much do i have to pay? // tomorrow afternoon // yes | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | en | I need to talk to a human being | handoff
+FUTURE_DELIVERY_REQUESTED | en | thursday late afternoon // yes that's right | reattempt 3 afternoon
+FUTURE_DELIVERY_REQUESTED | en | not tomorrow, wednesday evening // yep | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | en | in 2 days, morning // ok | reattempt 2 morning
+FUTURE_DELIVERY_REQUESTED | en | maybe tomorrow evening, i'll confirm later | open
+ADDRESS_ISSUE | en | B-14, Lake View Apartments, 400069 // opposite the petrol pump // yes | address B-14, Lake View Apartments;opposite the petrol pump;400069
+ADDRESS_ISSUE | en | Shop 9, Station Road, 400069 // behind city hospital // correct | address Shop 9, Station Road;behind city hospital;400069
+ADDRESS_ISSUE | en | House 21, Rose Lane, 400069 // there is none // yes | address House 21, Rose Lane;;400069
+ADDRESS_ISSUE | en | House 5, Palm Street, 400069 // near SBI ATM // wednesday morning // yes // yes | reattempt 2 morning
+ADDRESS_ISSUE | en | address is right, he just didn't look. come tomorrow evening // yes | reattempt 1 evening
+COD_NOT_READY | en | can I pay by gpay instead // yes | prepaid
+COD_NOT_READY | en | i'll keep cash ready, come tomorrow morning // yes | reattempt 1 morning
+COD_NOT_READY | en | card payment possible? // ok yes switch to online // yes | prepaid
+COD_NOT_READY | en | half now half later? // fine, cash. wednesday evening // yes | reattempt 2 evening
+COD_NOT_READY | en | i already paid for this online last week | handoff
+CUSTOMER_REFUSED | en | please return it, the size is wrong // yes | rto
+CUSTOMER_REFUSED | en | i never refused! send it tomorrow afternoon // yes | reattempt 1 afternoon
+CUSTOMER_REFUSED | en | cancel it // no wait, i want it // tomorrow evening // yes | reattempt 1 evening
+CUSTOMER_REFUSED | en | the box was torn so i didn't accept it | handoff
+CUSTOMER_REFUSED | en | don't want it // yes, send it back | rto
+CUSTOMER_NOT_REACHABLE | en | wrong number, i didn't order anything | handoff
+CUSTOMER_NOT_REACHABLE | en | tomorrow // evening // yes | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | en | evening // tomorrow // sure | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hinglish | phone silent pe tha yaar // kal shaam 6 ke baad // haan ji | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hinglish | parso subah bhej do // theek hai | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | hinglish | budhwar ko dopahar mein // haan sahi hai | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | hinglish | kal nahi parso shaam // ha bhai | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | hinglish | main ghar pe hi tha koi nahi aaya // kal subah bhejo // haan | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hinglish | kitne paise dene hai // kal dopahar // haan | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | hinglish | ye fraud toh nahi hai na // accha kal shaam // haan | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hinglish | kisi insaan se baat karao | handoff
+CUSTOMER_NOT_REACHABLE | hinglish | kal 11 baje // ji haan | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hinglish | kal // shaam // haan | reattempt 1 evening
+FUTURE_DELIVERY_REQUESTED | hinglish | guruwar subah // haan pakka | reattempt 3 morning
+FUTURE_DELIVERY_REQUESTED | hinglish | do din baad shaam ko // haan | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | hinglish | dekhta hu, baad mein batata hu | open
+FUTURE_DELIVERY_REQUESTED | hinglish | abhi gaon mein hu, thursday shaam tak aa jaunga, tab bhejna // haan | reattempt 3 evening
+ADDRESS_ISSUE | hinglish | Flat 7, Shanti Nagar, 400069 // school ke saamne // haan | address Flat 7, Shanti Nagar;school ke saamne;400069
+ADDRESS_ISSUE | hinglish | Makan 33, Gali 4, 400069 // koi landmark nahi hai // haan | address Makan 33, Gali 4;;400069
+ADDRESS_ISSUE | hinglish | Flat 12, Ganga Residency, 400069 // sharma medical ke paas // sahi hai | address Flat 12, Ganga Residency;sharma medical;400069
+ADDRESS_ISSUE | hinglish | Flat 3, Model Town, 400069 // kal shaam ko bhej dena // haan // haan | reattempt 1 evening
+ADDRESS_ISSUE | hinglish | address sahi hai, kal subah dobara bhejo // haan | reattempt 1 morning
+COD_NOT_READY | hinglish | upi se de dunga // haan | prepaid
+COD_NOT_READY | hinglish | phonepe chalega? // haan kar do | prepaid
+COD_NOT_READY | hinglish | online nahi karunga, cash hi dunga, kal shaam // haan | reattempt 1 evening
+COD_NOT_READY | hinglish | salary parso aayegi, parso shaam bhejna // haan | reattempt 2 evening
+COD_NOT_READY | hinglish | aadha cash aadha upi // cash hi le lena, kal dopahar // haan | reattempt 1 afternoon
+CUSTOMER_REFUSED | hinglish | mujhe nahi chahiye ab // haan wapas kar do | rto
+CUSTOMER_REFUSED | hinglish | maine mana nahi kiya tha, kal bhejo shaam ko // haan | reattempt 1 evening
+CUSTOMER_REFUSED | hinglish | wapas kar do // nahi nahi ruko, chahiye mujhe // kal subah // haan | reattempt 1 morning
+CUSTOMER_REFUSED | hinglish | packet khula hua tha isliye nahi liya | handoff
+CUSTOMER_NOT_REACHABLE | hinglish | galat number hai, maine kuch order nahi kiya | handoff
+CUSTOMER_NOT_REACHABLE | hinglish | kal sham ko aana, watchman ko de dena agar main na mila // haan | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hi | मैं नहा रहा था // कल शाम को आइए // हाँ | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hi | परसों सुबह भेज देना // ठीक है | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | hi | बुधवार शाम // जी | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | hi | कल नहीं, परसों दोपहर // हाँ जी | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | hi | मैं घर पर ही था, कोई नहीं आया // कल सुबह भेजो // हाँ | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hi | कितने पैसे देने हैं? // कल दोपहर // हाँ | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | hi | यह असली है या धोखा? // कल शाम // हाँ | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | hi | किसी आदमी से बात करवाइए | handoff
+CUSTOMER_NOT_REACHABLE | hi | कल 10 बजे सुबह // सही है | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | hi | कल // शाम को // हाँ | reattempt 1 evening
+FUTURE_DELIVERY_REQUESTED | hi | गुरुवार सुबह // हाँ पक्का | reattempt 3 morning
+FUTURE_DELIVERY_REQUESTED | hi | दो दिन बाद शाम को // हाँ | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | hi | सोच कर बताता हूँ | open
+FUTURE_DELIVERY_REQUESTED | hi | गुरुवार दोपहर // नहीं, बुधवार दोपहर // हाँ | reattempt 2 afternoon
+ADDRESS_ISSUE | hi | मकान 45, शास्त्री नगर, 400069 // स्कूल के सामने // हाँ | address मकान 45, शास्त्री नगर;स्कूल के सामने;400069
+ADDRESS_ISSUE | hi | मकान 8, गली 2, 400069 // कोई नहीं है // हाँ | address मकान 8, गली 2;;400069
+ADDRESS_ISSUE | hi | फ्लैट 11, नेहरू कॉलोनी, 400069 // शिव मंदिर के पास // सही है | address फ्लैट 11, नेहरू कॉलोनी;शिव मंदिर;400069
+ADDRESS_ISSUE | hi | फ्लैट 6, राम नगर, 400069 // कल शाम को भेज देना // हाँ // हाँ | reattempt 1 evening
+ADDRESS_ISSUE | hi | पता सही है, कल सुबह फिर भेजिए // हाँ | reattempt 1 morning
+COD_NOT_READY | hi | यूपीआई से दे दूँगा // हाँ | prepaid
+COD_NOT_READY | hi | ऑनलाइन पेमेंट कर सकता हूँ? // हाँ कर दीजिए | prepaid
+COD_NOT_READY | hi | कैश ही दूँगा, कल शाम को आइए // हाँ | reattempt 1 evening
+COD_NOT_READY | hi | पैसे परसों मिलेंगे, परसों शाम भेजना // हाँ | reattempt 2 evening
+COD_NOT_READY | hi | आधा कैश आधा ऑनलाइन // कैश दूँगा, कल दोपहर // हाँ | reattempt 1 afternoon
+COD_NOT_READY | hi | मैं पहले ही पेमेंट कर चुका हूँ | handoff
+CUSTOMER_REFUSED | hi | अब नहीं चाहिए // हाँ वापस कर दो | rto
+CUSTOMER_REFUSED | hi | मैंने मना नहीं किया, कल शाम भेजिए // हाँ | reattempt 1 evening
+CUSTOMER_REFUSED | hi | वापस ले जाओ // नहीं रुको, मुझे चाहिए // कल सुबह // हाँ | reattempt 1 morning
+CUSTOMER_REFUSED | hi | पैकेट फटा हुआ था इसलिए नहीं लिया | handoff
+CUSTOMER_NOT_REACHABLE | hi | गलत नंबर है, मैंने कुछ ऑर्डर नहीं किया | handoff
+CUSTOMER_NOT_REACHABLE | hi | कल शाम को, चौकीदार को दे देना // हाँ | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | ta | நான் குளிச்சிட்டு இருந்தேன் // நாளைக்கு சாயங்காலம் வாங்க // ஆமா | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | ta | நாளை மறுநாள் காலை // சரி | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | ta | புதன் கிழமை மாலை // ஆமாங்க | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | ta | நாளைக்கு வேண்டாம், நாளை மறுநாள் மதியம் // ஆம் | reattempt 2 afternoon
+CUSTOMER_NOT_REACHABLE | ta | நான் வீட்டுல தான் இருந்தேன், யாரும் வரல // நாளை காலை அனுப்புங்க // ஆமா | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | ta | எவ்வளவு பணம் தரணும்? // நாளை மதியம் // ஆமா | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | ta | இது உண்மையா இல்ல ஏமாத்து வேலையா? // நாளை மாலை // ஆமா | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | ta | யாராவது ஆள் கிட்ட பேசணும் | handoff
+CUSTOMER_NOT_REACHABLE | ta | நாளை காலை 10 மணிக்கு // சரிங்க | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | ta | நாளைக்கு // சாயந்திரம் // ஆமா | reattempt 1 evening
+FUTURE_DELIVERY_REQUESTED | ta | வியாழக்கிழமை காலை // ஆமா | reattempt 3 morning
+FUTURE_DELIVERY_REQUESTED | ta | ரெண்டு நாள் கழிச்சு சாயங்காலம் // ஆமா | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | ta | யோசிச்சு சொல்றேன் | open
+FUTURE_DELIVERY_REQUESTED | ta | வியாழன் மதியம் // இல்ல இல்ல, புதன் மதியம் // ஆமா | reattempt 2 afternoon
+ADDRESS_ISSUE | ta | வீடு 45, அண்ணா நகர், 400069 // ஸ்கூல் எதிரில் // ஆம் | address வீடு 45, அண்ணா நகர்;ஸ்கூல் எதிரில்;400069
+ADDRESS_ISSUE | ta | வீடு 8, காந்தி தெரு, 400069 // எதுவும் இல்ல // ஆமா | address வீடு 8, காந்தி தெரு;;400069
+ADDRESS_ISSUE | ta | பிளாட் 11, நேரு நகர், 400069 // பிள்ளையார் கோவில் பக்கத்துல // சரி | address பிளாட் 11, நேரு நகர்;பிள்ளையார் கோவில்;400069
+ADDRESS_ISSUE | ta | வீடு 6, பாரதி தெரு, 400069 // நாளை மாலை அனுப்புங்க // ஆம் // ஆம் | reattempt 1 evening
+ADDRESS_ISSUE | ta | முகவரி சரிதான், நாளை காலை திரும்ப வாங்க // ஆமா | reattempt 1 morning
+COD_NOT_READY | ta | யுபிஐ ல குடுக்குறேன் // ஆமா | prepaid
+COD_NOT_READY | ta | ஆன்லைன்ல பே பண்ணலாமா? // ஆமா பண்ணுங்க | prepaid
+COD_NOT_READY | ta | கேஷ் தான் தருவேன், நாளை மாலை வாங்க // ஆமா | reattempt 1 evening
+COD_NOT_READY | ta | சம்பளம் நாளை மறுநாள் வரும், அன்னைக்கு மாலை வாங்க // ஆமா | reattempt 2 evening
+COD_NOT_READY | ta | பாதி கேஷ் பாதி ஆன்லைன் // கேஷ் தரேன், நாளை மதியம் // ஆமா | reattempt 1 afternoon
+COD_NOT_READY | ta | நான் ஏற்கனவே பணம் கட்டிட்டேன் | handoff
+CUSTOMER_REFUSED | ta | இப்போ வேண்டாம், திருப்பி அனுப்புங்க // ஆமா | rto
+CUSTOMER_REFUSED | ta | நான் வேண்டாம்னு சொல்லவே இல்ல, நாளை மாலை அனுப்புங்க // ஆமா | reattempt 1 evening
+CUSTOMER_REFUSED | ta | திருப்பி அனுப்பிடுங்க // இல்ல வேணும் எனக்கு // நாளை காலை // ஆமா | reattempt 1 morning
+CUSTOMER_REFUSED | ta | பார்சல் கிழிஞ்சு இருந்துச்சு அதான் வாங்கல | handoff
+CUSTOMER_NOT_REACHABLE | ta | தப்பான நம்பர், நான் எதுவும் ஆர்டர் பண்ணல | handoff
+CUSTOMER_NOT_REACHABLE | tanglish | naan kulichitu irundhen // naalaiku saayangalam vaanga // aama | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | tanglish | naalai marunaal kaalai la anuppunga // sari | reattempt 2 morning
+CUSTOMER_NOT_REACHABLE | tanglish | budhan kizhamai maalai vaanga // aamanga | reattempt 2 evening
+CUSTOMER_NOT_REACHABLE | tanglish | veetla dhaan irundhen yaarum varala // naalaiku kaalaila vaanga // aama | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | tanglish | evlo kaasu tharanum // naalaiku madhiyam // aama | reattempt 1 afternoon
+CUSTOMER_NOT_REACHABLE | tanglish | idhu unmaiya illa fraud ah // sari naalaiku evening vaanga // aama | reattempt 1 evening
+CUSTOMER_NOT_REACHABLE | tanglish | yaaravadhu aal kitta pesanum | handoff
+CUSTOMER_NOT_REACHABLE | tanglish | naalaiku kaalai 10 manikku vaanga // seri | reattempt 1 morning
+CUSTOMER_NOT_REACHABLE | tanglish | naalaiku vaanga // saayandhiram // aama | reattempt 1 evening
+FUTURE_DELIVERY_REQUESTED | tanglish | viyazhan kaalai la vaanga // aama | reattempt 3 morning
+FUTURE_DELIVERY_REQUESTED | tanglish | rendu naal kazhichu saayangalam vaanga // aama | reattempt 2 evening
+FUTURE_DELIVERY_REQUESTED | tanglish | yosichu solren | open
+FUTURE_DELIVERY_REQUESTED | tanglish | naalaiku venaam, naalai marunaal madhiyam vaanga // aama | reattempt 2 afternoon
+ADDRESS_ISSUE | tanglish | address sari dhaan, naalaiku kaalaila thirumba vaanga // aama | reattempt 1 morning
+ADDRESS_ISSUE | tanglish | Flat 9, Anna Nagar, 400069 // pillaiyar kovil pakkathula iruku // aama | address Flat 9, Anna Nagar;pillaiyar kovil;400069
+ADDRESS_ISSUE | tanglish | Flat 2, Gandhi Street, 400069 // naalaiku maalai anuppunga // aama // aama | reattempt 1 evening
+COD_NOT_READY | tanglish | gpay la anuppidren // aama | prepaid
+COD_NOT_READY | tanglish | online la pay pannalama // aama pannunga | prepaid
+COD_NOT_READY | tanglish | cash dhaan tharuven, naalaiku saayangalam vaanga // aama | reattempt 1 evening
+COD_NOT_READY | tanglish | paathi cash paathi online // cash tharen, naalaiku madhiyam vaanga // aama | reattempt 1 afternoon
+COD_NOT_READY | tanglish | naan already panam kattiten | handoff
+CUSTOMER_REFUSED | tanglish | enakku venaam, thiruppi anuppidunga // aama | rto
+CUSTOMER_REFUSED | tanglish | naan venaamnu sollave illa, naalaiku maalai anuppunga // aama | reattempt 1 evening
+CUSTOMER_REFUSED | tanglish | thiruppi anuppunga // illa illa enakku venum // naalaiku kaalai // aama | reattempt 1 morning
+CUSTOMER_REFUSED | tanglish | parcel kizhinju irundhuchu adhan vaangala | handoff
+CUSTOMER_NOT_REACHABLE | tanglish | thappana number, naan edhuvum order pannala | handoff

@@ -52,6 +52,10 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
     /** customers who say the courier's logged reason is not what happened */
     courierDisputed: disputes.size,
     courierDisputedPct: contacted.length ? round((disputes.size / contacted.length) * 100) : 0,
+    /** where customers say the visit never happened: the feed names no hub, so city is the closest we can group by */
+    disputesByCity: Object.entries(Object.groupBy(contacted, (c) => c.city || 'Unknown'))
+      .map(([city, cs]) => ({ city, contacted: cs!.length, disputed: cs!.filter((c) => disputes.has(c.id)).length }))
+      .filter((x) => x.disputed > 0).sort((a, b) => b.disputed - a.disputed).slice(0, 8),
     longestWaitMin: waiting.length ? round(Math.max(...waiting)) : null,
     readerCorrections: (await store.eventsOfType('READER_CORRECTED')).filter(e => e.conversation_id && ids.has(e.conversation_id)).length,
     byBrand: byBrand.sort((a, b) => b.contacted - a.contacted),
