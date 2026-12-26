@@ -23,9 +23,20 @@
 .end { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 72px; } .end p { color: #fff; font-size: 21px; font-weight: 600; margin-right: auto; }
 .plan .end .btn, .plan .switch .btn { background: #fff; color: var(--ink); border: 1px solid #fff; min-height: 50px; padding: 0 24px; } .plan .end .btn.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); } .plan .end .btn:hover, .plan .switch .btn:hover { background: #dfe1e6; } .plan .end .btn.ghost:hover { background: rgba(255,255,255,.1); }
 
+/* engineering page: numbers before and after, and the wait that mattered most */
+.change td:nth-child(2) { color: var(--soft); white-space: nowrap; } .change td:nth-child(3) { color: #fff; font-weight: 700; white-space: nowrap; } .change td:last-child, .asked td:last-child { color: var(--soft); font-weight: 400; font-size: 16px; line-height: 1.5; max-width: 46ch; } .asked td:first-child { width: 36%; }
+.change.speed td:nth-child(2) { color: #fff; font-weight: 700; } .change.speed td:nth-child(3) { color: var(--soft); font-weight: 400; }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 44px; } .versus > div { padding: clamp(22px, 3vw, 36px); border-radius: 6px 22px 6px 6px; border: 1px solid var(--rule); } .versus b { display: block; font-size: clamp(56px, 9vw, 116px); font-weight: 800; letter-spacing: -.05em; line-height: 1; margin: 14px 0 16px; font-variant-numeric: tabular-nums; } .versus p { max-width: 38ch; } .versus .win { background: var(--blue); border-color: var(--blue); } .versus .win p { color: #fff; }
+.cases { margin-top: 44px; } .cases article { display: grid; grid-template-columns: 1fr 1.5fr; gap: 40px; align-items: start; padding: 24px 0; border-top: 1px solid var(--rule); } .cases q { quotes: none; justify-self: start; padding: 11px 17px; border-radius: 18px 18px 18px 4px; background: #fff; color: var(--ink); font-size: 18px; font-weight: 600; line-height: 1.35; } .cases .sys q { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; } .cases p { max-width: 62ch; }
+.weeks.next li { grid-template-columns: 170px 1fr; } .weeks.next p { max-width: 66ch; } .weeks.next li:last-child::before { border-color: var(--blue); background: #0b0c0e; }
+
 @media (max-width: 899px) {
   html { scroll-padding-top: 76px; } .plan main { padding-bottom: env(safe-area-inset-bottom); } .plan .nav.solid { background: rgba(8,9,11,.94); }
   .asks > div { grid-template-columns: 1fr; gap: 6px; } .asks .ask-head { display: none; } .asks p:last-child { padding-left: 14px; border-left: 2px solid var(--blue); margin-top: 4px; }
   .weeks li { grid-template-columns: 1fr; gap: 10px; padding-left: 40px; } .switch, .cols { grid-template-columns: 1fr; gap: 28px; } .left div { grid-template-columns: 1fr; gap: 6px; }
   .goals td { font-size: 16px; padding: 14px 10px 14px 0; } .end .btn, .switch .btn { width: 100%; } .end p { width: 100%; margin-bottom: 6px; } .jump { gap: 2px 22px; } .jump a { padding: 11px 0; } footer a { display: inline-block; padding: 11px 0; }
+  .weeks.next li { grid-template-columns: 1fr; } .versus, .cases article { grid-template-columns: 1fr; gap: 14px; }
+  .change thead, .asked thead { position: absolute; left: -999px; } .change tr, .asked tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; padding: 16px 0; border-top: 1px solid var(--rule); } .asked tr { grid-template-columns: 1fr; } .change td, .asked td { padding: 0; border: 0; } .change td:first-child, .change td:last-child { grid-column: 1 / -1; } .asked td:first-child { width: auto; }
+  .speed td:nth-child(2)::before { content: 'Typical '; font-weight: 400; color: var(--soft); } .speed td:nth-child(3)::before { content: 'Slowest '; }
+  
 }

@@ -1,4 +1,4 @@
-// Our own trained reader: a small MuRIL student (43 situations; English, Hindi, Hinglish, Tamil, Tanglish).
+// Our own trained reader: a small MuRIL student (49 meanings; English, Hindi, Hinglish, Tamil, Tanglish).
 // It only says what a message means. Rules own STOP, dates and pincodes; the engine owns every reply and write.
 // Runs inside this process, so customer text never leaves the server. If the model files or the runtime are
 // missing, load() returns null and the agent falls back to the rules and the small n-gram model.

@@ -7,7 +7,7 @@ What a message means is decided by **our own trained model, running inside our s
 - **Live app**: https://dellivery-ndr-three.vercel.app (try it as a customer from the home page, no login needed)
 - **Ops console**: https://dellivery-ndr-three.vercel.app/ops
 - **Backend** (same API, also serves the UI): https://dellivery-ndr-api-erl1.onrender.com/healthz
-- Docs: [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
+- Docs: [discovery note](docs/discovery.md) · [pilot plan](docs/pilot-plan.md) · [engineering story](docs/engineering.md) · [architecture](ARCHITECTURE.md) · [handoff plan](docs/HANDOFF.md) · [eval results](docs/eval-results.md) · [model card](docs/model-card.md) · [automated checks](https://github.com/avaramahmood/Delivery-NDR-Rescue/actions)
 
 ## Test logins (ops console)
 
@@ -72,7 +72,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 229 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 234 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
@@ -92,7 +92,7 @@ For a cash reattempt, compare the door word in the chat with the courier note in
 
 ## Concurrent confirmations
 
-`npm run burst` starts 25 chats on one key, then submits all 25 confirmations together through the real client and rate limiter against a local TMS. In a local run, all 25 booked exactly once. With the default 28 requests per minute, the initial reads left three slots for writes. The other 22 confirmations waited about a minute (median 60.2 s, p95 60.7 s). The chat displays a waiting message after three seconds. A live sandbox may also add retries or competing traffic.
+`npm run burst` starts 25 chats on one key, then submits all 25 confirmations together through the real client and rate limiter against a local TMS. In a local run, all 25 booked exactly once. Opened with one read each, the reads left three slots for writes, so the other 22 waited about a minute (median 59 s). Opened from one feed page, as the pilot does (`npm run burst -- --feed`), the median wait was 0.5 s. The chat displays a waiting message after three seconds. A live sandbox may also add retries or competing traffic.
 
 ## How it works (short)
 
@@ -111,7 +111,7 @@ Requires Node 24+ (TypeScript runs natively, no build step).
 npm ci
 npm run model            # download our trained reader (108 MB, checksum verified); without it the app runs on rules
 cp .env.example .env     # then fill in; see "Configuration"
-npm test                 # unit + integration tests
+npm test                 # unit + integration tests (on Windows a file is sometimes marked failed although every test passed: the local SQLite add-on crashes on exit; Linux and the live site are not affected)
 npm run eval             # replay the 300 sample conversations + adversarial suite
 npm run eval -- --chaos  # same, with every TMS write response lost
 npm run chats            # the harder practice chats

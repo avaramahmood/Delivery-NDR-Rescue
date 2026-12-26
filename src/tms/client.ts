@@ -117,7 +117,7 @@ export class TmsClient implements TmsApi {
     if (q.status) params.set('status', q.status);
     params.set('page', String(q.page ?? 1));
     params.set('per_page', String(q.perPage ?? 50));
-    return this.request('GET', `/v1/ndr?${params}`, NdrPageSchema);
+    return this.request('GET', `/v1/ndr?${params}`, NdrPageSchema, { background: true }); // only the poller reads the feed
   }
 
   async *iterateNdrs(q: { status?: 'open' | 'closed'; perPage?: number }): AsyncGenerator<Ndr> {
@@ -172,7 +172,7 @@ export class TmsClient implements TmsApi {
     method: string,
     path: string,
     schema: S | undefined,
-    opts: { body?: unknown; idempotencyKey?: string } = {},
+    opts: { body?: unknown; idempotencyKey?: string; background?: boolean } = {},
   ): Promise<z.infer<S>> {
     const headers: Record<string, string> = { authorization: `Bearer ${this.apiKey}`, accept: 'application/json' };
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
@@ -183,7 +183,7 @@ export class TmsClient implements TmsApi {
     let throttled = 0;
     let lastError: TmsError | undefined;
     while (attempt < this.maxAttempts) {
-      await this.limiter.acquire(this.apiKey);
+      await this.limiter.acquire(this.apiKey, opts.background);
       const started = Date.now();
       const span = (status: number, error?: string) =>
         this.observer?.({ method, path, attempt: attempt + 1, status, ms: Date.now() - started, idempotencyKey: opts.idempotencyKey, error });

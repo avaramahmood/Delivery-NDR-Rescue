@@ -22,7 +22,7 @@ const store = await Store.open(config.db.url, { authToken: config.db.authToken, 
 const obs = new Observability();
 
 // One client per TMS key (the graders bring their own key), all sharing one per-key rate limiter.
-const limiter = new RateLimiter({ limit: config.tms.ratePerMin });
+const limiter = new RateLimiter({ limit: config.tms.ratePerMin, reserve: Math.ceil(config.tms.ratePerMin / 4) }); // a quarter is kept for people who are waiting
 const clients = new Map<string, TmsClient>();
 const tmsFor = (apiKey: string): TmsClient => {
   let c = clients.get(apiKey);
