@@ -55,6 +55,7 @@ const OPS_REASON = {
   self_pickup: 'The customer wants to collect the parcel. Check if the hub allows it.',
 };
 const EVENT_LABEL = {
+  OPENED_IN_ANOTHER_CHAT: 'Closed: this parcel was opened in another chat', TEST_CHAT_ENDED: 'Test chat left the queue after 12 quiet hours',
   NDR_RECEIVED: 'NDR received from TMS',
   CUSTOMER_CONTACTED: 'Customer contacted',
   CONTACT_SUPPRESSED_OPTED_OUT: 'Contact skipped: customer opted out',
@@ -173,6 +174,7 @@ function boot() {
     $('f-lang').append(el('option', { value: v, text: t }));
     $('n-lang').append(el('option', { value: v, text: t }));
   }
+  $('f-when').addEventListener('input', () => { S.pickedTime = true; refresh(); });
   for (const id of ['q', 'f-state', 'f-reason', 'f-lang', 'f-source', 'f-sort', 'f-needs']) $(id).addEventListener('input', () => refresh());
   const fromUrl = new URLSearchParams(location.search).get('c');
   if (fromUrl) select(fromUrl);
@@ -202,21 +204,29 @@ function changed(key, value) {
 
 // ------------------------------------------------------------------ metrics
 
-const fmtMin = (m) => (m === null || m === undefined ? 'n/a' : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`);
+const fmtMin = (m) => (m === null || m === undefined ? 'n/a' : m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : m < 60 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`);
+
+/** the source and time filters, as the numbers and the list both use them */
+const scope = () => ({ ...($('f-source').value ? { source: $('f-source').value } : {}), ...($('f-when').value ? { hours: $('f-when').value } : {}) });
+const WIDER = { 24: '168', 168: '' };
 
 async function loadMetrics() {
-  const source = $('f-source').value;
-  const m = await call(`/api/ops/metrics${source ? `?source=${source}` : ''}`);
+  const m = await call(`/api/ops/metrics?${new URLSearchParams(scope())}`);
+  // a quiet day would show an empty console, so the first view widens until there is something to see
+  if (!S.pickedTime && $('f-when').value && m.contacted < 5) {
+    $('f-when').value = WIDER[$('f-when').value];
+    return void loadList(), loadMetrics();
+  }
   if (!changed('metrics', m)) return;
   const cells = [
-    ['Contacted', m.contacted, `${m.queued} not contacted yet`],
+    ['Contacted', m.contacted, m.queued ? `${m.queued} not contacted yet` : 'everyone in this view'],
     ['Replied', m.replied, `${m.replyRatePct}% of contacted`],
     ['Resolved', m.resolved, `${m.rto} returns confirmed`],
     ['Rescued', m.rescued, `${m.rescuedPct}% of contacted`],
-    ['Median time to resolve', fmtMin(m.medianTimeToResolveMin), `90th percentile ${fmtMin(m.p90TimeToResolveMin)}`],
-    ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} model calls, ₹${m.llmCostInr.toFixed(2)} total`],
+    ['Median time to resolve', m.resolved ? fmtMin(m.medianTimeToResolveMin) : 'n/a', m.resolved ? `90th percentile ${fmtMin(m.p90TimeToResolveMin)}` : 'nothing resolved yet'],
+    ['Cost per rescue', `₹${m.costPerRescuedInr.toFixed(2)}`, `${m.llmCalls} outside AI calls, ₹${m.llmCostInr.toFixed(2)} total`],
     ['Courier disputed', m.courierDisputed, m.disputesByCity.some((x) => x.unusual) ? `Look at ${m.disputesByCity.filter((x) => x.unusual).map((x) => x.city).join(', ')}` : m.courierDisputed ? 'no city stands out yet' : 'none so far'],
-    ['Need a human', m.needsOps, m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : 'nobody waiting'],
+    ['Waiting for a person', m.needsOps, [m.needsOps && m.longestWaitMin ? `longest wait ${fmtMin(m.longestWaitMin)}` : '', m.neverAnswered ? `${m.neverAnswered} more never answered` : ''].filter(Boolean).join(', ') || 'nobody waiting'],
   ];
   // yellow commercial number plates; the "need a human" plate turns rani pink when someone is waiting
   $('metrics').replaceChildren(
@@ -225,6 +235,10 @@ async function loadMetrics() {
       return el('div', { class: `plate${tone}` }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: String(v) }), el('div', { class: 's', text: s, title: s })]);
     }),
   );
+  const main = $('f-source').value === 'main', span = $('f-when').selectedOptions[0].text.toLowerCase();
+  $('scope').hidden = !main;
+  if (main) $('scope').replaceChildren(document.createTextNode(m.sampleFeed ? `Test chats we and visitors ran, ${span}. ${m.feedLeftOut ? `${m.feedLeftOut} sample parcels from the TMS feed are left out: no real person is behind them to answer. ` : ''}` : `Live chats, ${span}. `),
+    ...(m.feedLeftOut ? [el('button', { type: 'button', text: 'Show everything', onclick: () => { S.pickedTime = true; $('f-source').value = ''; $('f-when').value = ''; refresh(); } })] : []));
   document.title = m.needsOps > 0 ? `(${m.needsOps}) NDR desk` : 'NDR desk';
 }
 
@@ -236,7 +250,7 @@ async function loadList() {
   if ($('f-state').value) p.set('state', $('f-state').value);
   if ($('f-reason').value) p.set('reason', $('f-reason').value);
   if ($('f-lang').value) p.set('language', $('f-lang').value);
-  if ($('f-source').value) p.set('source', $('f-source').value);
+  for (const [k, v] of Object.entries(scope())) p.set(k, v);
   if ($('f-needs').checked) p.set('needsOps', '1');
   p.set('sort', $('f-sort').value);
   const { conversations } = await call(`/api/ops/conversations?${p}`);
@@ -257,7 +271,7 @@ async function loadList() {
             el('span', { class: 'awb', text: c.awb }),
             el('span', { text: REASONS[c.reason_code] ?? c.reason_code }),
             el('span', { class: 'tag', text: LANGS[c.language] ?? c.language }),
-            c.needs_ops ? el('span', { class: 'tag tag-tape', text: 'Needs a human' }) : null,
+            c.needs_ops ? el('span', { class: `tag${c.ops_reason === 'no_reply' ? '' : ' tag-tape'}`, text: c.ops_reason === 'no_reply' ? 'Never answered' : 'Needs a human' }) : null,
             c.mode === 'human' ? el('span', { class: 'tag tag-ink', text: `With ${c.assigned_to ?? 'desk'}` }) : null,
           ]),
           renderTrack(c, { mini: true }),
@@ -785,19 +799,21 @@ $('health').addEventListener('click', async () => {
 // Results against the targets in docs/discovery.md. Too few chats means no verdict.
 $('report').addEventListener('click', async () => {
   $('dlg-report').showModal();
-  const body = $('report-body'), select = $('f-source'), source = select.value;
+  const body = $('report-body'), select = $('f-source');
   try {
-    const m = await call(`/api/ops/metrics${source ? `?source=${source}` : ''}`);
+    const m = await call(`/api/ops/metrics?${new URLSearchParams(scope())}`);
     const table = (heads, rows) => el('table', { class: 'rep' }, [
       el('thead', {}, [el('tr', {}, heads.map((h) => el('th', { scope: 'col', text: h })))]),
       el('tbody', {}, rows.map((r) => el('tr', {}, r.map((x) => (x instanceof Node ? x : el('td', { text: String(x) })))))),
     ]);
+    // chats we opened ourselves say nothing about how real customers behave
+    const people = (n, ok) => (m.sampleFeed ? el('td', { text: 'Needs a real pilot' }) : judge(n, ok));
     const judge = (n, ok) => (n < 30 ? el('td', { text: 'Too early to say' }) : el('td', { class: ok ? 'ok' : 'off', text: ok ? 'On target' : 'Off target' }));
     body.replaceChildren(
-      el('p', { class: 'small', text: `${source ? select.selectedOptions[0].text : 'All sources except the simulated TMS, including demo and test chats'}: ${m.contacted} customers contacted. Verdicts need at least 30.` }),
+      el('p', { class: 'small', text: `${select.value === 'main' ? 'Test chats in the console and through the graders\' hooks' : select.value ? select.selectedOptions[0].text : 'All sources except the simulated TMS, including demo and test chats'}, ${$('f-when').selectedOptions[0].text.toLowerCase()}: ${m.contacted} customers contacted. Verdicts need at least 30.` }),
       table(['Measure', 'Now', '4-week target', 'Verdict'], [
-        ['Customers who reply', `${m.replyRatePct}%`, 'Over 60%', judge(m.contacted, m.replyRatePct > 60)],
-        ['Median time to resolve', m.resolved ? fmtMin(m.medianTimeToResolveMin) : 'n/a', 'Under 2 hours', judge(m.resolved, m.medianTimeToResolveMin < 120)],
+        ['Customers who reply', `${m.replyRatePct}%`, 'Over 60%', people(m.contacted, m.replyRatePct > 60)],
+        ['Median time to resolve', m.resolved ? fmtMin(m.medianTimeToResolveMin) : 'n/a', 'Under 2 hours', people(m.resolved, m.medianTimeToResolveMin < 120)],
         ['AI cost per rescue', m.rescued ? `₹${m.costPerRescuedInr.toFixed(2)}` : 'n/a', 'Under ₹10', judge(m.rescued, m.costPerRescuedInr < 10)],
         ['Shipments with more than one visit booked', m.doubleBookings, 'Zero', el('td', { class: m.doubleBookings ? 'off' : 'ok', text: m.doubleBookings ? 'Check these' : 'On target' })],
         ['Rescued', `${m.rescuedPct}%`, 'Set in week 1', 'Early sign for the return rate'],

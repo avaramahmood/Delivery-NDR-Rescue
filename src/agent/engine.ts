@@ -290,6 +290,14 @@ export class Agent {
   }
 
   async startFromNdr(ndr: Ndr, tenantKey: string, source: ConvSource, traceId?: string) {
+    // the webhook may have opened this parcel a moment ago: one parcel, one chat
+    for (const other of await this.store.silentFeedCases(tenantIdOf(tenantKey), ndr.ndr_id))
+      await this.withLock(other.id, async () => {
+        const c = await this.store.getConversation(other.id);
+        if (!c || c.first_reply_at || c.mode === 'human') return;
+        await this.store.updateConversation(c.id, { state: 'closed', needs_ops: 0 });
+        await this.event(c, 'OPENED_IN_ANOTHER_CHAT', { by: source }, 'system');
+      });
     const conv = await this.enqueue(ndr, tenantKey, source);
     const messages = await this.contact(conv.id, traceId);
     return { conversation: (await this.store.getConversation(conv.id))!, messages };
@@ -1226,6 +1234,17 @@ export class Agent {
       });
     }
     return { reminded, called, handedOff };
+  }
+
+  /** Test chats people walked away from leave the desk's queue. Nothing is deleted, and writing in the chat still works. */
+  async endOldTests(hours = 12): Promise<number> {
+    const old = await this.store.staleTests(new Date(this.now().getTime() - hours * 3_600_000).toISOString());
+    for (const c of old)
+      await this.withLock(c.id, async () => {
+        await this.store.updateConversation(c.id, { needs_ops: 0 });
+        await this.event(c, 'TEST_CHAT_ENDED', { reason: c.ops_reason, hours }, 'system');
+      });
+    return old.length;
   }
 
   private async handOffSilent(c: Conversation) {

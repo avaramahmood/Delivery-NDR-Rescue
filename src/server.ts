@@ -19,7 +19,7 @@ import { menuText, keysFor, confirmPrompt, goodbyeText, menuTwiml, replyTwiml, h
 import type { Poller } from './poller.ts';
 import { EvalStartBody, MessageBody, OpsActionBody, SandboxNdrBody, ROLES, type Role } from './schemas.ts';
 import { issueToken, verifyToken, checkPassword, hasRole, type Session } from './auth.ts';
-import { computeMetrics } from './metrics.ts';
+import { computeMetrics, mainSources } from './metrics.ts';
 import { Observability, log } from './obs.ts';
 import { BrandRegistry } from './brands.ts';
 import { maskPii } from './safety/pii.ts';
@@ -279,11 +279,20 @@ export function createApp(d: AppDeps) {
 
   // every open console asks every few seconds; one table read serves them all
   const metricsCache = new Map<string, { at: number; value: ReturnType<typeof computeMetrics> }>();
-  const metricsFor = (source?: string) => {
-    const key = source ?? '';
+  const view = (req: Request) => {
+    const source = (req.query.source as string | undefined) || undefined;
+    const hours = Math.min(Math.max(Number(req.query.hours) || 0, 0), 24 * 365);
+    return {
+      ...(source === 'main' ? { sources: mainSources(d.config.sampleFeed) } : { source }),
+      // whole minutes, so consoles that ask together share one answer
+      ...(hours ? { since: new Date(Math.floor(Date.now() / 60_000) * 60_000 - hours * 3_600_000).toISOString() } : {}),
+    };
+  };
+  const metricsFor = (filter: Parameters<typeof computeMetrics>[1]) => {
+    const key = JSON.stringify(filter);
     const hit = metricsCache.get(key);
     if (hit && Date.now() - hit.at < d.config.metricsCacheMs) return hit.value;
-    const value = computeMetrics(d.store, { source });
+    const value = computeMetrics(d.store, filter);
     if (metricsCache.size > 20) metricsCache.clear();
     metricsCache.set(key, { at: Date.now(), value });
     value.catch(() => metricsCache.delete(key));
@@ -304,7 +313,7 @@ export function createApp(d: AppDeps) {
         reason: q.reason,
         brand: q.brand,
         language: q.language,
-        source: q.source,
+        ...view(req),
         needsOps: q.needsOps === '1' || q.needsOps === 'true',
         urgentFirst: q.sort === 'urgent',
         q: q.q,
@@ -440,7 +449,7 @@ export function createApp(d: AppDeps) {
     '/api/ops/metrics',
     authed('viewer'),
     asyncH(async (req, res) => {
-      res.json(await metricsFor((req.query.source as string | undefined) || undefined));
+      res.json({ ...(await metricsFor(view(req))), sampleFeed: d.config.sampleFeed });
     }),
   );
 
@@ -713,6 +722,11 @@ export function createTick(d: AppDeps) {
         out.reminders = await d.agent.sweepReminders();
       } catch (e) {
         out.reminders = { error: (e as Error).message };
+      }
+      try {
+        if (d.config.sampleFeed) out.testsEnded = await d.agent.endOldTests();
+      } catch (e) {
+        out.testsEnded = { error: (e as Error).message };
       }
       try {
         if (d.config.retentionDays > 0) {

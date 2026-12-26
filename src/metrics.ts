@@ -18,7 +18,7 @@ function quantile(sorted: number[], q: number): number | null {
   const pos = (sorted.length - 1) * q;
   const lo = Math.floor(pos);
   const hi = Math.ceil(pos);
-  return round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
+  return round(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo), 2);
 }
 
 /** below this many replies a dispute rate says more about luck than about couriers (simulated in docs/pilot-plan.md) */
@@ -64,8 +64,14 @@ export function disputeRates(contacted: Conversation[], disputes: { has(id: stri
     .slice(0, 8);
 }
 
-export async function computeMetrics(store: Store, filter: { source?: string } = {}) {
-  const convs = (await store.allConversations()).filter((c) => filter.source ? c.source === filter.source : c.source !== 'simulation');
+/** The console's first view. The sandbox feed is sample parcels: nobody is behind them to answer, so they would drown the real chats. */
+export const mainSources = (sampleFeed: boolean): string[] => (sampleFeed ? ['demo', 'eval'] : ['poller', 'webhook']);
+
+export async function computeMetrics(store: Store, filter: { source?: string; sources?: string[]; since?: string } = {}) {
+  const all = await store.allConversations();
+  const inTime = (c: Conversation) => !filter.since || (c.contacted_at ?? c.created_at) >= filter.since;
+  const convs = all.filter((c) => inTime(c) && (filter.sources ? filter.sources.includes(c.source) : filter.source ? c.source === filter.source : c.source !== 'simulation'));
+  const feedLeftOut = filter.sources && !filter.sources.includes('poller') ? all.filter((c) => ['poller', 'webhook'].includes(c.source) && c.contacted_at && !c.first_reply_at).length : 0;
   const contacted = convs.filter((c) => c.contacted_at);
   const resolved = convs.filter((c) => c.state === 'resolved');
   const rescued = resolved.filter((c) => c.outcome && RESCUED_OUTCOMES.includes(c.outcome));
@@ -78,7 +84,9 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
 
   const ids = new Set(contacted.map((c) => c.id));
   const disputes = new Map((await store.eventsOfType('COURIER_DISPUTED')).filter((e) => e.conversation_id && ids.has(e.conversation_id)).map((e) => [e.conversation_id!, e]));
-  const waiting = convs.filter((c) => c.needs_ops).map((c) => (Date.now() - new Date(c.updated_at).getTime()) / 60_000);
+  // somebody who wrote and is waiting is urgent; somebody who never answered is a call list
+  const waitingForPerson = convs.filter((c) => c.needs_ops && c.ops_reason !== 'no_reply');
+  const waiting = waitingForPerson.map((c) => (Date.now() - new Date(c.updated_at).getTime()) / 60_000);
   const reasons = Object.entries(Object.groupBy(contacted, (c) => c.reason_code)).map(([reason, cs]) => {
     const ok = cs!.filter((c) => c.state === 'resolved' && c.outcome && RESCUED_OUTCOMES.includes(c.outcome)).length;
     return { reason, contacted: cs!.length, rescued: ok, rescuedPct: round((ok / cs!.length) * 100) };
@@ -110,7 +118,10 @@ export async function computeMetrics(store: Store, filter: { source?: string } =
     rto: convs.filter((c) => c.outcome === 'rto').length,
     optOuts: convs.filter((c) => c.outcome === 'opt_out').length,
     handedOff: convs.filter((c) => c.state === 'handed_off').length,
-    needsOps: convs.filter((c) => c.needs_ops).length,
+    needsOps: waitingForPerson.length,
+    neverAnswered: convs.filter((c) => c.needs_ops && c.ops_reason === 'no_reply').length,
+    /** contacted parcels from the sample feed that this view leaves out */
+    feedLeftOut,
     inHumanMode: convs.filter((c) => c.mode === 'human').length,
     medianTimeToResolveMin: quantile(ttr, 0.5) ?? 0,
     p90TimeToResolveMin: quantile(ttr, 0.9) ?? 0,

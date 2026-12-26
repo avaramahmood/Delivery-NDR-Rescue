@@ -137,6 +137,7 @@
       .tab { flex: 1; min-height: 46px; padding: 8px 4px; font-size: 15px; } .msg { max-width: 86%; font-size: 16px; } .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 10px; } .outcome summary { min-height: 48px; }
       .track-label { font-size: 12px; } .dlg-actions { flex-wrap: wrap; } .dlg-actions .btn { flex: 1 1 auto; } .login form { padding: 22px 18px; }
     }
+    .scope { margin: 0; padding: 0 clamp(12px, 2vw, 24px) 12px; font-size: 14px; color: var(--ink-2); } .scope button { font: inherit; font-weight: 600; color: var(--blue); background: none; border: 0; padding: 4px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   </style>
 </head>
 <body>
@@ -179,6 +180,7 @@
     <div class="fringe bar-fringe" aria-hidden="true"></div>
     <button class="held" id="held" type="button" hidden></button>
     <section class="metrics" id="metrics" aria-label="Pilot metrics"></section>
+    <p class="scope" id="scope" hidden></p>
     <div class="work">
       <aside class="list-col">
         <div class="filters">
@@ -197,6 +199,7 @@
           <select class="select" id="f-reason" aria-label="Failure reason"><option value="">All reasons</option></select>
           <select class="select" id="f-lang" aria-label="Language"><option value="">All languages</option></select>
           <select class="select" id="f-source" aria-label="Source">
+            <option value="main">Live chats</option>
             <option value="">All sources</option>
             <option value="poller">TMS feed</option>
             <option value="webhook">TMS webhook</option>
@@ -204,7 +207,12 @@
             <option value="simulation">Simulated TMS</option>
             <option value="eval">Automated tests</option>
           </select>
-          <select class="select wide" id="f-sort" aria-label="Order">
+          <select class="select" id="f-when" aria-label="Time">
+            <option value="24">Last 24 hours</option>
+            <option value="168">Last 7 days</option>
+            <option value="">All time</option>
+          </select>
+          <select class="select" id="f-sort" aria-label="Order">
             <option value="urgent">Waiting for a person first</option>
             <option value="recent">Latest activity first</option>
           </select>

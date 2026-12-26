@@ -250,3 +250,53 @@ test('automatic clean-up is off unless a number of days is set, and never touche
     assert.notEqual((await h.store.getConversation(open))!.customer_name, 'Erased');
   }
 });
+
+test('the desk queue: a customer who wrote is waiting, one who never answered is only on the call list', async () => {
+  const h = await boot();
+  const quiet = h.tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.agent.startFromNdr(quiet, 'k', 'poller');
+  const silent = (await h.store.findConversationByNdr(tenantIdOf('k'), quiet.ndr_id))!;
+  await h.store.updateConversation(silent.id, { needs_ops: 1, ops_reason: 'no_reply', state: 'handed_off' });
+  await h.say('I want to talk to a person');
+  const all = (await h.as('viewer', 'GET', '/api/ops/metrics')).body;
+  assert.deepEqual([all.needsOps, all.neverAnswered, all.contacted], [1, 1, 2]);
+  const main = (await h.as('viewer', 'GET', '/api/ops/metrics?source=main')).body;
+  assert.deepEqual([main.needsOps, main.neverAnswered, main.contacted, main.feedLeftOut], [1, 0, 1, 1]);
+  const list = (await h.as('viewer', 'GET', '/api/ops/conversations?sort=urgent')).body.conversations;
+  assert.deepEqual(list.map((c: any) => c.id), [h.id, silent.id]);
+  assert.equal((await h.as('viewer', 'GET', '/api/ops/conversations?source=main')).body.conversations.length, 1);
+});
+
+test('time filter: old chats leave the numbers and the list', async () => {
+  const h = await boot();
+  await h.store.updateConversation(h.id, { contacted_at: '2020-01-01T00:00:00.000Z' });
+  assert.equal((await h.as('viewer', 'GET', '/api/ops/metrics?hours=24')).body.contacted, 0);
+  assert.equal((await h.as('viewer', 'GET', '/api/ops/conversations?hours=24')).body.conversations.length, 0);
+  assert.equal((await h.as('viewer', 'GET', '/api/ops/metrics')).body.contacted, 1);
+});
+
+test('test chats leave the queue after 12 quiet hours, keep their record, and still answer; real cases stay', async () => {
+  const h = await boot();
+  await h.say('I want to talk to a person');
+  const real = h.tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  await h.agent.startFromNdr(real, 'k', 'poller');
+  const r = (await h.store.findConversationByNdr(tenantIdOf('k'), real.ndr_id))!;
+  await h.store.updateConversation(r.id, { needs_ops: 1, ops_reason: 'no_reply' });
+  assert.equal(await h.agent.endOldTests(), 0);
+  h.move(13 * 3_600_000);
+  assert.equal(await h.agent.endOldTests(), 1);
+  assert.equal((await h.conv()).needs_ops, 0);
+  assert.equal((await h.store.getConversation(r.id))!.needs_ops, 1);
+  assert.ok((await h.store.listMessages(h.id)).length >= 2);
+  assert.ok((await h.say('tomorrow evening')).length > 0);
+});
+
+test('one parcel, one chat: a silent webhook case closes when the same parcel is opened by a tester', async () => {
+  const h = await boot();
+  const ndr = h.tms.addNdr({ reason_code: 'CUSTOMER_NOT_REACHABLE' });
+  const hook = await h.agent.enqueue(ndr, 'k', 'webhook');
+  await h.agent.contact(hook.id);
+  const { conversation } = await h.agent.startByAwb(ndr.awb, 'k', 'eval');
+  assert.equal((await h.store.getConversation(hook.id))!.state, 'closed');
+  assert.equal(conversation.state, 'awaiting_reply');
+});

@@ -186,6 +186,9 @@ export type ConversationFilter = {
   brand?: string;
   language?: string;
   source?: string;
+  sources?: string[];
+  /** contacted (or created) at or after this time */
+  since?: string;
   needsOps?: boolean;
   /** longest-waiting cases that need a person first, then the newest */
   urgentFirst?: boolean;
@@ -278,6 +281,11 @@ export class Store {
     eq('brand', 'brand', f.brand);
     eq('language', 'language', f.language);
     eq('source', 'source', f.source);
+    if (f.sources?.length) where.push(`source IN (${f.sources.map((s, i) => ((args[`s${i}`] = s), `:s${i}`)).join(',')})`);
+    if (f.since) {
+      where.push('COALESCE(contacted_at, created_at) >= :since');
+      args.since = f.since;
+    }
     if (f.needsOps) where.push('needs_ops = 1');
     if (f.q) {
       where.push('(awb LIKE :q OR customer_name LIKE :q)');
@@ -285,7 +293,7 @@ export class Store {
     }
     const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
     return this.many<Conversation>(
-      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${f.urgentFirst ? 'needs_ops DESC, CASE WHEN needs_ops = 1 THEN updated_at END ASC, ' : ''}updated_at DESC LIMIT ${limit}`,
+      `SELECT * FROM conversations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${f.urgentFirst ? "needs_ops DESC, needs_ops = 1 AND COALESCE(ops_reason, '') = 'no_reply', CASE WHEN needs_ops = 1 THEN updated_at END ASC, " : ''}updated_at DESC LIMIT ${limit}`,
       args,
     );
   }
@@ -313,6 +321,16 @@ export class Store {
 
   conversationsInStates(states: ConvState[]): Promise<Conversation[]> {
     return this.many<Conversation>(`SELECT * FROM conversations WHERE state IN (${states.map(() => '?').join(',')})`, states).then((cs) => cs.map((c) => this.opened(c)));
+  }
+
+  /** Test chats still asking for a person long after the tester left. */
+  staleTests(before: string): Promise<Conversation[]> {
+    return this.many<Conversation>("SELECT * FROM conversations WHERE needs_ops = 1 AND mode = 'bot' AND source IN ('demo','eval','simulation') AND updated_at < ?", [before]).then((cs) => cs.map((c) => this.opened(c)));
+  }
+
+  /** Feed cases for this NDR where the customer has not written anything. */
+  silentFeedCases(tenantId: string, ndrId: string): Promise<Conversation[]> {
+    return this.many<Conversation>("SELECT * FROM conversations WHERE tenant_id = ? AND ndr_id = ? AND source IN ('poller','webhook') AND first_reply_at IS NULL AND mode = 'bot' AND state <> 'closed'", [tenantId, ndrId]).then((cs) => cs.map((c) => this.opened(c)));
   }
 
   allConversations(): Promise<Conversation[]> {
