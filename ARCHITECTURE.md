@@ -94,6 +94,7 @@ new parcel while the brand is paused ──▶ stays queued; a customer who writ
 waiting ── 1 reminder, then silence ──▶ handed_off (needs_ops)
 resolved (visit) ── day of the visit ──▶ "someone home, cash ready?" ── no, or unclear twice ──▶ needs_ops (visit stays booked)
 unclear twice / pincode rejected 3x ──▶ handed_off
+5 messages with no progress / 3 unsure readings / 4 different choices ──▶ needs_ops (the bot keeps helping; a finished booking clears it)
 new address + a day or "pay online" ──▶ address saved first, then the next step gets its own "yes"
 ops takeover: mode = human, bot silent, desk messages and acts through the same writer
 ```
@@ -122,6 +123,7 @@ ops takeover: mode = human, bot silent, desk messages and acts through the same 
 | Hosting | One instance (Render) + Turso | Serverless functions | The rate limiter and per-conversation locks are in memory. One process makes "30 req/min per key" exact. Scaling out would need the limiter in Redis |
 | Region | Virginia, next to Turso | Singapore, nearer to customers | ~15 DB queries per message: 5 ms vs ~230 ms each. TMS calls are few |
 | Retrieval | BM25 + char-trigram, local | Embedding vector search | No PII leaves for embeddings, works offline, handles Hinglish spelling drift; 5 policy entries don't need dense retrieval |
+| A chat that is getting nowhere | Ask the desk to look, and let the bot continue | Hand it over after a fixed number of messages | An address sent in pieces needs many messages and is going fine. Cutting off someone about to say yes would lose the rescue |
 | Customer says no to the check before a visit | A person decides, and the visit stays booked until then | Cancel or move it automatically | The TMS has no call to cancel a visit, and a second booking gets the courier penalised. The bot must not say a visit is cancelled when it isn't |
 | New address and a day in one message | Read both back together; one yes saves the address, then the visit | A separate yes for each | Customers stop after the first yes and the visit is never booked. The address is still saved first, so no visit goes to the old one. If the TMS is slow, or a brand is on approval, the visit gets its own yes |
 | Opt-out scope | Per shipment (configurable to per phone) | Per phone | The sandbox gives every NDR the same phone number; per phone would silence unrelated tests. Production should use `phone` |
@@ -137,6 +139,7 @@ The failure that would *not* raise an error, how we would notice, and what guard
 | Rate limiter | A second instance doubles the real request rate | Single-instance deployment; default 28/min under the TMS's 30; 429s counted in the health panel |
 | Write executor | TMS forgets an idempotency key (TTL) and a late retry double-books | Background retry reads the shipment back first and never re-sends if the write landed; one-booking-per-NDR guard |
 | Engine | A conversation stuck waiting forever | Reminder sweep: one reminder, then hand-off with `needs_ops`; every waiting state is covered |
+| Stuck-chat check | Every message looks fine but the chat goes nowhere | `flow.ts` counts progress, not messages. If it flagged healthy chats the desk would learn to ignore it, so the reason is shown on each flag |
 | NLU | A new phrasing understood as the wrong intent (e.g. "bus stop" as STOP) | Confirmation before every write; adversarial suite; eval on 300 samples on every change |
 | Reader | Confidently wrong on a new phrasing | A yes needs the rules to agree, read-back before every write, each reading and its confidence is shown to the desk, and one tap turns a mistake into a training example |
 | Language detection | Short replies ("ok") flip the language | Short neutral replies keep the conversation's language; tested |

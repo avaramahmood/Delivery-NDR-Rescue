@@ -23,6 +23,7 @@ import { promiseViolation } from '../safety/guard.ts';
 import type { PolicyKb } from './kb.ts';
 import { BrandControl } from '../control.ts';
 import { tidySpeech } from '../voice/spoken.ts';
+import { CONCERNS, step, type Flow } from './flow.ts';
 import type { DeskAlert } from '../alerts.ts';
 import type { IntentClassifier } from './llm.ts';
 import type { IntentModel } from './intentModel.ts';
@@ -55,6 +56,8 @@ export type AgentDeps = {
 };
 
 type Pending = {
+  /** is this chat getting anywhere? see flow.ts */
+  flow?: Flow;
   /** the visit in `next` was read back together with this change */
   both?: boolean;
   kind?: 'reattempt' | 'address' | 'prepaid' | 'rto';
@@ -96,6 +99,8 @@ type Turn = {
   out: string[];
   patch: Partial<Conversation>;
   traceId?: string;
+  /** how sure the reader was about this message; undefined when the rules read it exactly */
+  confidence?: number;
   fromLlm?: boolean;
   fromModel?: boolean;
   /** a person was already asked for before this message, so the desk isn't alerted twice */
@@ -355,7 +360,20 @@ export class Agent {
     const parsed = await this.understand(turn, text);
     if (waiting?.approval && !parsed.optOut && !(await this.reopen(turn, parsed, text))) return this.flush(turn);
     await this.route(turn, parsed, text);
+    await this.watch(turn, waiting?.flow);
     return this.flush(turn);
+  }
+
+  /** Asks a person to look at a chat that is getting nowhere. The bot carries on, and a finished booking clears the flag. */
+  private async watch(t: Turn, before?: Flow): Promise<void> {
+    const state = t.patch.state ?? t.conv.state;
+    if (!WAITING.includes(state) || t.patch.outcome) return; // done, with a person, or a fresh start after a saved change
+    const pending = this.pending(t);
+    const { flow, concern } = step(before, { settled: pending, confirming: state === 'awaiting_confirm', confidence: t.confidence });
+    t.patch.pending = { ...pending, flow };
+    if (!concern || t.conv.needs_ops || t.patch.needs_ops) return;
+    await this.needsPerson(t, concern);
+    this.say(t, 'review_note');
   }
 
   /** The brand is paused: a person answers. The customer is told once, and STOP still works. */
@@ -402,6 +420,7 @@ export class Agent {
     try {
       const started = performance.now();
       const r = await this.reader.read(text);
+      t.confidence = r.confidence;
       const fused = fuse(p, r, text);
       await this.event(t.conv, 'READER_READ', { intent: r.intent, confidence: r.confidence, used: fused !== p, ms: Math.round(performance.now() - started), ranked: r.ranked }, 'agent', t.traceId);
       return fused;
@@ -1209,7 +1228,7 @@ export class Agent {
     const kind = pending.kind!;
     const outcome = OUTCOME_FOR[kind];
     const { payload } = this.payloadFor(t.conv, pending);
-    const keepAlert = t.conv.needs_ops && (t.conv.state === 'resolving' || t.conv.ops_reason === 'courier_disputed' || DOOR_ISSUES.has(t.conv.ops_reason ?? ''));
+    const keepAlert = t.conv.needs_ops && !CONCERNS.has(t.conv.ops_reason ?? '') && (t.conv.state === 'resolving' || t.conv.ops_reason === 'courier_disputed' || DOOR_ISSUES.has(t.conv.ops_reason ?? ''));
     Object.assign(t.patch, {
       state: 'resolved',
       outcome,

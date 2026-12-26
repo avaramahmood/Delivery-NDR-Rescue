@@ -198,6 +198,12 @@ export const T = {
     hi: 'और डिलीवरी {date}, {slot} में होगी। एक "हाँ" से दोनों पक्के हो जाएँगे।',
     ta: 'மேலும் {date}, {slot} டெலிவரி செய்வோம். ஒரு "ஆம்" இரண்டையும் உறுதிசெய்யும்.',
   },
+  review_note: {
+    en: "I've also asked our delivery team to look at this chat. You can keep replying here.",
+    hinglish: 'Maine delivery team ko bhi ye chat dekhne ko kaha hai. Aap yahan reply karte rahein.',
+    hi: 'मैंने डिलीवरी टीम को भी यह चैट देखने को कहा है। आप यहाँ जवाब देते रहें।',
+    ta: 'எங்கள் டெலிவரி குழுவையும் இந்த உரையாடலைப் பார்க்கச் சொல்லியிருக்கிறேன். நீங்கள் இங்கே தொடர்ந்து பதிலளிக்கலாம்.',
+  },
   day_check: {
     en: 'Your {brand} delivery is on {date}, {slot}. Will someone be home to take it? Reply YES, or NO if it no longer works.',
     hinglish: 'Aapki {brand} delivery {date}, {slot} ko hai. Kya ghar par koi hoga? HAAN likhein, ya ab nahi ho payega toh NAHI likhein.',

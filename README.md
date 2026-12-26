@@ -64,6 +64,7 @@ Both hooks also work on the Render URL directly.
 | Bonus | Voice messages in the chat: speak a reply, hear any message | Done | Mic, speaker and "Listen" in the chat, `web/voice.js`. Uses the browser's own voices and speech recognition: works best in Chrome, Edge and Safari; Firefox can read aloud but not listen; a device without a Tamil or Hindi voice says so. Spoken pincodes are joined in `src/voice/spoken.ts` |
 | Extra | Disputed visits and missing deliveries | Done | Desk alert, courier proof request and `COURIER_DISPUTED` metric |
 | Extra | Check before the visit: "Will someone be home, with ₹499 ready?" About two hours before the slot, once. Yes keeps the booking, no goes to the desk before the trip, "pay online" switches the order | Done | `sweepDayChecks` in `src/agent/engine.ts`, `test/daycheck.test.ts`. In a demo chat, tap "Skip to delivery day" after booking |
+| Extra | Notices a chat that is getting nowhere: 5 messages with nothing new settled, 3 unsure readings in a row, or 4 different choices. The desk is asked to look while the bot keeps helping; a finished booking clears it | Done | `src/agent/flow.ts`, `test/flow.test.ts`. An address sent in pieces counts as progress |
 | Extra | Door word on COD reattempts | Done | Shared through the booking note and customer confirmation. The courier says it first. |
 | Extra | Desk alert to Slack or Google Chat when a customer needs a person | Built and tested in code, **off until a link is set** | `src/alerts.ts`, `DESK_ALERT_WEBHOOK`; sends reason, brand, city and AWB, never customer details |
 | Extra | Pilot report: results against the 4-week targets, rescued by reason, disputes by city | Done | Console, "Pilot report". No verdict under 30 chats, and on this demo the reply rate and time to resolve say "Needs a real pilot" |
@@ -83,7 +84,7 @@ Both hooks also work on the Render URL directly.
 
 | Check | Result |
 |---|---|
-| Unit + integration tests | `npm test` runs 269 tests, including safety, simulation, retry and desk cases |
+| Unit + integration tests | `npm test` runs 275 tests, including safety, simulation, retry and desk cases |
 | 300 sample conversations (TMS state vs. gold) | 300/300, reply in the customer's script 100% |
 | Adversarial suite (injection, STOP variants, Sundays, lost writes, TMS down, address in pieces…) | 26/26 |
 | Harder full chats, messy on purpose (`npm run chats`) | 32/32 on the practice set |
